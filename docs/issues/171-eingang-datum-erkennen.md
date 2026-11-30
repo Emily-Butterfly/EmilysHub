@@ -13,18 +13,18 @@
 
 ## Akzeptanzkriterien
 
-- [ ] Beim Einsortieren als **To-do** sucht die App in der ersten Zeile nach Datum und Uhrzeit
-- [ ] Erkannt werden: heute, morgen, übermorgen; Wochentage ausgeschrieben und kurz („Donnerstag“, „Do“, „nächsten Montag“); „am 3.12.“, „3.12.2026“, „3. Dezember“; „in 3 Tagen“, „in 2 Wochen“; „nächste Woche“ (Montag) und „am Wochenende“ wie im Menü (§1); Uhrzeiten „um 15 Uhr“, „15:30“, „15.30 Uhr“ (nicht „halb 4“)
-- [ ] Ein Wochentag ist der nächste solche Tag, heute ausgenommen; ein Datum ohne Jahr, das schon vorbei ist, liegt im nächsten Jahr
-- [ ] Erkanntes wird Fälligkeit und Uhrzeit im Editor und fällt aus dem Titel; der Editor sagt, was erkannt wurde („Erkannt: Do., 3. Dez., 15:00“), alles bleibt änderbar; gespeichert wird erst mit „Speichern“
-- [ ] Nicht Erkanntes bleibt wie bisher; bei Zweifel (zwei Daten) wird nichts erkannt
-- [ ] Reine Logik ohne Android, in einem eigenen Modul
-- [ ] SPEC.md §16 nennt es
+- [x] Beim Einsortieren als **To-do** sucht die App in der ersten Zeile nach Datum und Uhrzeit
+- [x] Erkannt werden: heute, morgen, übermorgen; Wochentage ausgeschrieben und kurz („Donnerstag“, „Do“, „nächsten Montag“); „am 3.12.“, „3.12.2026“, „3. Dezember“; „in 3 Tagen“, „in 2 Wochen“; „nächste Woche“ (Montag) und „am Wochenende“ wie im Menü (§1); Uhrzeiten „um 15 Uhr“, „15:30“, „15.30 Uhr“ (nicht „halb 4“)
+- [x] Ein Wochentag ist der nächste solche Tag, heute ausgenommen; ein Datum ohne Jahr, das schon vorbei ist, liegt im nächsten Jahr
+- [x] Erkanntes wird Fälligkeit und Uhrzeit im Editor und fällt aus dem Titel; der Editor sagt, was erkannt wurde („Erkannt: Do., 3. Dez., 15:00“), alles bleibt änderbar; gespeichert wird erst mit „Speichern“
+- [x] Nicht Erkanntes bleibt wie bisher; bei Zweifel (zwei Daten) wird nichts erkannt
+- [x] Reine Logik ohne Android, in einem eigenen Modul
+- [x] SPEC.md §16 nennt es
 
 ## Tests
 
-- [ ] Unit: jede Form oben, Groß- und Kleinschreibung, Monatswechsel, Jahreswechsel, Wochentag heute, zwei Daten, Uhrzeit ohne Datum (heute), nichts erkannt
-- [ ] UI: Eingang → To-do mit vorbelegter Fälligkeit und gekürztem Titel
+- [x] Unit: jede Form oben, Groß- und Kleinschreibung, Monatswechsel, Jahreswechsel, Wochentag heute, zwei Daten, Uhrzeit ohne Datum (heute), nichts erkannt
+- [x] UI: Eingang → To-do mit vorbelegter Fälligkeit und gekürztem Titel
 
 ## Entscheidungen
 

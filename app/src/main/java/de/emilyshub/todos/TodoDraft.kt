@@ -7,7 +7,9 @@ import de.emilyshub.routines.Checklists
 import de.emilyshub.routines.Priority
 import de.emilyshub.routines.RoutineDraft
 import java.io.Serializable
+import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
 
 /** What keeps a [TodoDraft] from being saved, each shown at its field in the editor. */
 enum class TodoProblem {
@@ -52,6 +54,11 @@ data class TodoDraft(
     val style: RemindingStyle = RemindingStyle(),
     /** When it wakes besides when it is due, if it does (SPEC.md §5); some days before only with a [due] day, left out without. */
     val wake: WakeTime? = null,
+    /**
+     * Due over the weekend, from its Saturday until its Sunday, as "Am Wochenende" in the menu of Heute (SPEC.md §1), from
+     * "am Wochenende" in an Eingang entry sorted in (#171); only while it is due on a Saturday, and only as it is made.
+     */
+    val overWeekend: Boolean = false,
 ) : Serializable {
 
     val problems: Set<TodoProblem>
@@ -90,7 +97,11 @@ data class TodoDraft(
         end = end.takeIf { recurrence != null && due != Due.None } ?: RecurrenceEnd.Never,
         showsDaysBefore = showsDaysBefore.takeIf { due != Due.None },
         wake = wake.takeIf { it !is WakeTime.Before || due != Due.None },
+        overWeekend = weekendUntil != null,
     )
+
+    /** The Sunday it is due until over a weekend, while it is due on a Saturday; none otherwise. */
+    private val weekendUntil: LocalDate? get() = due.date?.takeIf { overWeekend && it.dayOfWeek == DayOfWeek.SATURDAY }?.plusDays(1)
 
     /**
      * The draft due [due] instead. If [recurrenceFollows], one coming again monthly or yearly comes again on the day of
@@ -115,6 +126,7 @@ data class TodoDraft(
             seriesNumber = seriesNumber,
             showsDaysBefore = showsDaysBefore,
             style = style,
+            dueUntil = weekendUntil,
         ).withWake(wake)
 
     companion object {

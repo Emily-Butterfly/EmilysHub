@@ -23,6 +23,10 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.emilyshub.data.Saving
 import de.emilyshub.languages.CardDraft
+import de.emilyshub.todos.Due
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -34,7 +38,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlarmManager
 import org.robolectric.shadows.ShadowToast
-import java.time.Duration
 
 /**
  * The Eingang (SPEC.md §16, #93): a thought captured in Heute with a line and "Fertig", and sorted in later from the
@@ -151,6 +154,38 @@ class InboxScreenTest {
         assertEquals(emptyList<String>(), texts())
         val todo = runBlocking { app.todos.open().first().single().todo }
         assertEquals("Zahnarzt anrufen" to "wegen Kontrolle", todo.title to todo.description)
+    }
+
+    @Test
+    fun `sorted in as a to-do, a date and time in its first line are its due, out of its title, and saved only with Speichern`() {
+        app.inbox("Zahnarzt Do 15 Uhr\nKarte mitnehmen")
+
+        launchApp().use {
+            openInbox()
+            compose.onNode(hasText("To-do") and hasClickAction()).performClick()
+            compose.onNode(hasSetTextAction() and hasText("Titel")).assertTextContains("Zahnarzt")
+            compose.onNodeWithText("Erkannt: Do., 29. Okt., 15:00").assertIsDisplayed()
+            assertEquals(emptyList<Long>(), runBlocking { app.todos.open().first() }.map { it.todo.id })
+
+            compose.onNode(hasText("Speichern") and hasClickAction()).performClick()
+        }
+        val todo = runBlocking { app.todos.open().first().single().todo }
+        assertEquals("Zahnarzt", todo.title)
+        assertEquals(Due.At(LocalDate.parse("2026-10-29"), LocalTime.of(15, 0)), todo.due)
+    }
+
+    @Test
+    fun `sorted in as a to-do, am Wochenende is due over the weekend, as in the menu`() {
+        app.inbox("Fenster putzen am Wochenende")
+
+        launchApp().use {
+            openInbox()
+            compose.onNode(hasText("To-do") and hasClickAction()).performClick()
+            compose.onNodeWithText("Erkannt: Sa., 24. Okt. bis So., 25. Okt.").assertIsDisplayed()
+            compose.onNode(hasText("Speichern") and hasClickAction()).performClick()
+        }
+        val todo = runBlocking { app.todos.open().first().single().todo }
+        assertEquals("Fenster putzen" to LocalDate.parse("2026-10-25"), todo.title to todo.dueUntil)
     }
 
     @Test

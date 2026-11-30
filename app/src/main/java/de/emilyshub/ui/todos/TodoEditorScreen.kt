@@ -47,6 +47,8 @@ import de.emilyshub.Day
 import de.emilyshub.R
 import de.emilyshub.data.InputText
 import de.emilyshub.data.Saving
+import de.emilyshub.inbox.DueInText
+import de.emilyshub.inbox.FoundDue
 import de.emilyshub.inbox.Inbox
 import de.emilyshub.inbox.Sorting
 import de.emilyshub.notes.NoteLink
@@ -61,6 +63,7 @@ import de.emilyshub.todos.TodoProblem
 import de.emilyshub.todos.Todos
 import de.emilyshub.ui.SectionTitle
 import de.emilyshub.ui.clockTime
+import de.emilyshub.ui.dateLine
 import de.emilyshub.ui.differsAsSaved
 import de.emilyshub.ui.fields.ChecklistFields
 import de.emilyshub.ui.fields.DateDialog
@@ -125,7 +128,18 @@ fun TodoEditorScreen(
     val sorting = (target as? TodoEditorTarget.FromInbox)?.sorting
     // What is edited, as it was saved: known at once for a new one, read first for one saved.
     var editing by rememberSaveable { mutableStateOf(if (todoId == null) TodoEditing.New else null) }
-    var draft by rememberSaveable { mutableStateOf(TodoDraft(title = sorting?.title.orEmpty(), description = sorting?.rest.orEmpty())) }
+    // Sorted in from the Eingang, a date and time in its first line are its due, out of its title (#171).
+    val found by rememberSaveable { mutableStateOf(sorting?.let { DueInText.find(it.title, day.today()) }) }
+    var draft by rememberSaveable {
+        mutableStateOf(
+            TodoDraft(
+                title = found?.title ?: sorting?.title.orEmpty(),
+                description = sorting?.rest.orEmpty(),
+                due = found?.due ?: Due.None,
+                overWeekend = found?.overWeekend == true,
+            ),
+        )
+    }
     // The form as a new one starts out, to tell whether anything was typed.
     val fresh = rememberSaveable { draft }
     // Chosen here, a recurrence follows the day the to-do is due; one saved keeps its day when the to-do is put off.
@@ -233,11 +247,14 @@ fun TodoEditorScreen(
                     .fillMaxWidth()
                     .focusRequester(firstField.requester),
             )
+            // What was found in the Eingang entry, while it is still the due (#171).
+            found?.takeIf { it.due == draft.due }?.let { Text(foundText(it), style = MaterialTheme.typography.bodyMedium) }
             DueFields(
                 due = draft.due,
                 today = day.today(),
                 start = todos.nextFullHour(),
-                onChange = { draft = draft.dueOn(it, recurrenceFollows = recurrenceChosen) },
+                // Another day, chosen here, is no longer over the weekend, as in the menu (SPEC.md §1).
+                onChange = { draft = draft.dueOn(it, recurrenceFollows = recurrenceChosen).copy(overWeekend = false) },
             )
             OutlinedTextField(
                 value = draft.description,
@@ -436,4 +453,13 @@ private fun DueFields(due: Due, today: LocalDate, start: LocalDateTime, onChange
             onDismiss = { choosingTime = false },
         )
     }
+}
+
+/** "Erkannt: Do., 3. Dez., 15:00", over a weekend to its Sunday (#171). */
+@Composable
+private fun foundText(found: FoundDue): String {
+    val date = checkNotNull(found.due.date)
+    val day = if (found.overWeekend) stringResource(R.string.todo_found_weekend, date.dateLine(), date.plusDays(1).dateLine()) else date.dateLine()
+    val due = (found.due as? Due.At)?.let { stringResource(R.string.todo_found_time, day, it.time.clockTime()) } ?: day
+    return stringResource(R.string.todo_found, due)
 }

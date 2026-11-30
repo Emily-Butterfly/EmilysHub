@@ -444,6 +444,9 @@
 
     <string name="todos_empty">Noch keine To-dos. Mit „+“ legst du eines an.</string>
     <string name="todo_create">To-do anlegen</string>
+    <string name="todo_found">Erkannt: %1$s</string>
+    <string name="todo_found_time">%1$s, %2$s</string>
+    <string name="todo_found_weekend">%1$s bis %2$s</string>
     <string name="todo_new">Neues To-do</string>
     <string name="todo_edit">To-do bearbeiten</string>
     <string name="todo_title">Titel</string>
