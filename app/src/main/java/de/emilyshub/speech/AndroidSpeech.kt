@@ -21,13 +21,15 @@ class AndroidSpeech(private val context: Context) : Speech {
 
     override suspend fun voices(): List<OfflineVoice> = withEngine { tts -> tts.voices?.let(::offlineOf) }.orEmpty()
 
-    override suspend fun speak(voice: String, text: String) {
+    override suspend fun speak(voice: String, text: String, rate: Float) {
         withEngine { tts ->
             // None at all: the engine no longer answers.
             val all = tts.voices ?: return@withEngine null
             val chosen = all.find { it.name == voice && it.isOffline() } ?: return@withEngine Unit
             // Set and still the one asked for: an engine that took another instead reads nothing.
             if (tts.setVoice(chosen) == TextToSpeech.SUCCESS && tts.voice?.name == voice) {
+                // Each time, as the engine keeps the rate it was last given (#175).
+                tts.setSpeechRate(rate)
                 tts.speak(text, TextToSpeech.QUEUE_FLUSH, ON_THE_PHONE, "card")
             }
             Unit

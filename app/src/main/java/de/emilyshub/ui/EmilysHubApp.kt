@@ -399,6 +399,7 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
                     languages = hub.languages,
                     wishes = hub.wishes,
                     flashcards = hub.flashcards,
+                    speech = hub.speech,
                     day = hub.day,
                     languageId = top.languageId,
                     examId = top.examId,

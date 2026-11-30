@@ -977,3 +977,14 @@ val MIGRATION_68_69 = object : Migration(68, 69) {
         db.execSQL("ALTER TABLE `languages` DROP COLUMN `hide_vowel_marks`")
     }
 }
+
+/**
+ * 69 → 70: the Hör-Abfrage (SPEC.md §15; #175): whether a language's practice listens, reading until chosen, and the
+ * rate its "Langsamer" reads at, 70 % until chosen.
+ */
+val MIGRATION_69_70 = object : Migration(69, 70) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `languages` ADD COLUMN `listening` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `languages` ADD COLUMN `slower_percent` INTEGER NOT NULL DEFAULT 70")
+    }
+}

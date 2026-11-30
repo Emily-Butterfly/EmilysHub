@@ -105,6 +105,14 @@ interface LanguageDao {
     @Query("UPDATE languages SET show_roots = :shown WHERE id = :languageId")
     suspend fun setShowRoots(languageId: Long, shown: Boolean)
 
+    /** Whether the practice of the language's cards is the Hör-Abfrage (SPEC.md §15; #175). */
+    @Query("UPDATE languages SET listening = :listening WHERE id = :languageId")
+    suspend fun setListening(languageId: Long, listening: Boolean)
+
+    /** The rate "Langsamer" reads the language's cards at in the Hör-Abfrage, in percent (SPEC.md §15; #175). */
+    @Query("UPDATE languages SET slower_percent = :percent WHERE id = :languageId")
+    suspend fun setSlowerPercent(languageId: Long, percent: Int)
+
     /** Whether the practice of the language's cards asks for the answer typed (SPEC.md §15; #153). */
     @Query("UPDATE languages SET typed_answers = :typed WHERE id = :languageId")
     suspend fun setTypedAnswers(languageId: Long, typed: Boolean)

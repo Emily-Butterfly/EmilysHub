@@ -1093,6 +1093,164 @@ class VocabularyScreenTest {
     }
 
     @Test
+    fun `listening, the front is read aloud and not shown, again and slower, and uncovered all is shown`() {
+        val arabic = language("Arabisch")
+        app.speech.voices += OfflineVoice("ar-local", Locale("ar"))
+        runBlocking {
+            app.languages.setVoice(arabic, "ar-local")
+            // Listening, the vowel marks play no part.
+            app.flashcards.setVowelMarksHidden(arabic, VowelMarksHidden.Always)
+            app.flashcards.create(arabic, CardDraft("كِتَاب", "Buch", transcription = "kitāb", note = "auch: Heft"))
+        }
+
+        launchApp().use {
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Abfrage: lesen").performClick()
+            compose.onNodeWithText("Hören").performClick()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Abfrage: hören").assertIsDisplayed()
+            compose.onNodeWithText("Langsamer: 70 %").performClick()
+            compose.onNodeWithText("Langsamer vorlesen").assertIsDisplayed()
+            compose.onNode(hasText("70 %") and isSelected()).assertIsDisplayed()
+            compose.onNodeWithText("60 %").performClick()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Langsamer: 60 %").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNode(hasText("Üben") and hasClickAction()).performClick()
+
+            // Heard as it appears, not shown, with or without its vowel marks.
+            compose.waitForIdle()
+            compose.onNodeWithText("كِتَاب").assertDoesNotExist()
+            compose.onNodeWithText("كتاب").assertDoesNotExist()
+            assertEquals(listOf("ar-local" to "كِتَاب"), app.speech.spoken)
+            compose.onNodeWithText("Nochmal hören").performClick()
+            compose.onNodeWithText("Langsamer").performClick()
+            assertEquals(3, app.speech.spoken.size)
+            assertEquals(listOf(1f, 1f, 0.6f), app.speech.rates)
+
+            compose.onNodeWithText("Aufdecken").performClick()
+            listOf("كِتَاب", "Buch", "kitāb", "auch: Heft").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+            compose.onNodeWithText("Nochmal hören").assertDoesNotExist()
+            listOf("Nochmal", "Schwer", "Gut", "Leicht").forEach { compose.onNode(hasText(it) and hasClickAction()).assertIsDisplayed() }
+            assertEquals("nothing more read without being asked", 3, app.speech.spoken.size)
+        }
+        val asked = runBlocking { app.flashcards.answering(arabic).first() }
+        assertEquals(true to 60, asked.listening to asked.slowerPercent)
+    }
+
+    @Test
+    fun `listening is not offered without a voice chosen or on the phone`() {
+        val arabic = language("Arabisch")
+        card(arabic, "kitab", "Buch")
+        app.speech.voices += OfflineVoice("ar-other", Locale("ar"))
+
+        launchApp().use {
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Abfrage: aufdecken").assertIsDisplayed()
+            compose.onNodeWithText("Abfrage: lesen").assertDoesNotExist()
+            compose.onNodeWithText("Langsamer", substring = true).assertDoesNotExist()
+        }
+        runBlocking { app.languages.setVoice(arabic, "ar-gone") }
+        launchApp().use {
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Abfrage: lesen").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `listening from its back, it is asked as ever and its front read aloud once uncovered`() {
+        val arabic = language("Arabisch")
+        app.speech.voices += OfflineVoice("ar-local", Locale("ar"))
+        runBlocking {
+            app.languages.setVoice(arabic, "ar-local")
+            app.flashcards.setListening(arabic, listening = true)
+            val write = (app.flashcards.create(arabic, CardDraft("كَتَبَ", "schreiben", bothWays = true)) as Saving.Saved).id
+            app.flashcards.answer(write, Rating.Easy)
+        }
+        // The next day, its front is not due, its back new.
+        app.clock.now = app.clock.now.plus(1, ChronoUnit.DAYS)
+
+        launchApp().use {
+            openLanguages()
+            compose.onNode(hasText("Üben") and hasClickAction()).performClick()
+            compose.onNodeWithText("Rückrichtung").assertIsDisplayed()
+            compose.onNodeWithText("schreiben").assertIsDisplayed()
+            compose.onNodeWithText("Nochmal hören").assertDoesNotExist()
+            assertEquals("not before it is uncovered", emptyList<Pair<String, String>>(), app.speech.spoken)
+            compose.onNodeWithText("Aufdecken").performClick()
+            compose.onNodeWithText("كَتَبَ").assertIsDisplayed()
+            assertEquals(listOf("ar-local" to "كَتَبَ"), app.speech.spoken)
+        }
+    }
+
+    @Test
+    fun `listening and typed, the meaning is typed`() {
+        val arabic = language("Arabisch")
+        app.speech.voices += OfflineVoice("ar-local", Locale("ar"))
+        runBlocking {
+            app.languages.setVoice(arabic, "ar-local")
+            app.flashcards.setListening(arabic, listening = true)
+            app.flashcards.setTypedAnswers(arabic, typed = true)
+        }
+        card(arabic, "قلم", "Stift")
+
+        launchApp().use {
+            openLanguages()
+            compose.onNode(hasText("Üben") and hasClickAction()).performClick()
+            compose.onNodeWithText("قلم").assertDoesNotExist()
+            compose.onNodeWithText("Nochmal hören").assertIsDisplayed()
+            field("Antwort").performTextInput("Stift")
+            compose.onNodeWithText("Prüfen").performClick()
+            compose.onNodeWithText("Richtig").assertIsDisplayed()
+            compose.onNodeWithText("قلم").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `with its voice gone, the practice reads again and says so once`() {
+        val arabic = language("Arabisch")
+        app.speech.voices += OfflineVoice("ar-other", Locale("ar"))
+        runBlocking {
+            app.languages.setVoice(arabic, "ar-gone")
+            app.flashcards.setListening(arabic, listening = true)
+        }
+        card(arabic, "kitab", "Buch")
+
+        launchApp().use {
+            openLanguages()
+            compose.onNode(hasText("Üben") and hasClickAction()).performClick()
+            compose.onNodeWithText("kitab").assertIsDisplayed()
+            compose.onNodeWithText("Die Stimme ist nicht mehr auf dem Handy", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("Nochmal hören").assertDoesNotExist()
+        }
+        assertEquals(false, runBlocking { app.flashcards.answering(arabic).first() }.listening)
+        launchApp().use {
+            openLanguages()
+            compose.onNode(hasText("Üben") and hasClickAction()).performClick()
+            compose.onNodeWithText("kitab").assertIsDisplayed()
+            compose.onNodeWithText("Die Stimme ist nicht mehr auf dem Handy", substring = true).assertDoesNotExist()
+        }
+        assertTrue("nothing read", app.speech.spoken.isEmpty())
+    }
+
+    @Test
+    fun `a voice taken away reads the practice again`() {
+        val arabic = language("Arabisch")
+        runBlocking {
+            app.languages.setVoice(arabic, "ar-local")
+            app.flashcards.setListening(arabic, listening = true)
+            app.languages.setVoice(arabic, null)
+        }
+        assertEquals(false, runBlocking { app.flashcards.answering(arabic).first() }.listening)
+    }
+
+    @Test
     fun `a language's limit is set in the tab's menu, and the start page tells what waits beyond it`() {
         val arabic = language("Arabisch")
         dueCards(arabic, 25)

@@ -367,6 +367,27 @@ class BackupsTest {
     }
 
     @Test
+    fun `a backup keeps the Hör-Abfrage and its rate, and one from before them loads reading at 70 percent`() {
+        someOfEverything()
+        val arabic = runBlocking { app.languages.languages().first().single().language.id }
+        runBlocking {
+            app.flashcards.setListening(arabic, listening = true)
+            app.flashcards.setSlowerPercent(arabic, 50)
+        }
+        val now = exported()
+        val older = sealed(asOf(69, contentOf(now)), attachmentsOf(now))
+        changeEverything()
+
+        restore(now)
+        val kept = checkNotNull(runBlocking { app.testDatabase.languages().language(arabic) })
+        assertEquals(true to 50, kept.listening to kept.slowerPercent)
+
+        restore(older)
+        val before = checkNotNull(runBlocking { app.testDatabase.languages().language(arabic) })
+        assertEquals(false to 70, before.listening to before.slowerPercent)
+    }
+
+    @Test
     fun `a backup keeps the Karten-Ziele, and one from before them loads without any`() {
         val made = someOfEverything()
         val now = exported()

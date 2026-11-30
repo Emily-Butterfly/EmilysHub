@@ -1598,6 +1598,16 @@
     <string name="cards_answering_reveal">Aufdecken</string>
     <string name="cards_answering_typed">Eintippen</string>
     <string name="cards_answering_text">Ob die Antwort aufgedeckt oder eingetippt wird, in der täglichen Abfrage wie beim Thema und der Prüfung üben. Bewertet wird in beiden Fällen von Hand.</string>
+    <string name="cards_listening">Lesen oder hören</string>
+    <string name="cards_listening_read_value">Abfrage: lesen</string>
+    <string name="cards_listening_listen_value">Abfrage: hören</string>
+    <string name="cards_listening_read">Lesen</string>
+    <string name="cards_listening_listen">Hören</string>
+    <string name="cards_listening_text">Beim Hören liest die Stimme der Sprache die Vorderseite vor, statt sie zu zeigen; „Aufdecken“ zeigt sie. In der Rückrichtung wird sie aufgedeckt vorgelesen. Ist die Stimme nicht mehr auf dem Handy, fragt die Abfrage wieder lesend.</string>
+    <string name="cards_slower">Langsamer vorlesen</string>
+    <string name="cards_slower_value">Langsamer: %1$d %%</string>
+    <string name="cards_slower_option">%1$d %%</string>
+    <string name="cards_slower_text">Wie schnell „Langsamer“ beim Hören vorliest, gemessen am gewohnten Tempo.</string>
     <string name="cards_today_due_new">Heute: %1$d fällig · %2$d neu</string>
     <string name="cards_today_due">Heute: %1$d fällig</string>
     <string name="cards_today_new">Heute: %1$d neu</string>
@@ -1620,6 +1630,9 @@
     <string name="card_both_ways_off_text">Was für die Rückrichtung geplant wurde, geht beim Speichern verloren. Die Hinrichtung bleibt, wie sie ist.</string>
     <string name="card_both_ways_off">Nicht mehr abfragen</string>
     <string name="practice_reveal">Aufdecken</string>
+    <string name="practice_listen_again">Nochmal hören</string>
+    <string name="practice_listen_slower">Langsamer</string>
+    <string name="practice_voice_gone">Die Stimme ist nicht mehr auf dem Handy. Die Abfrage fragt wieder lesend.</string>
     <string name="practice_check">Prüfen</string>
     <string name="practice_unknown">Weiß nicht</string>
     <string name="practice_answer">Antwort</string>

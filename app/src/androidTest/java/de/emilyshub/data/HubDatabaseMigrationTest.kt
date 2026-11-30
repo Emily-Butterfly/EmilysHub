@@ -1453,6 +1453,26 @@ class HubDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun `version 69 moves to version 70 with each language read at Langsamer 70 percent, and then listening is kept`() {
+        createAtVersion(69) {
+            it.execSQL("INSERT INTO languages (id, name, archived, new_cards_per_day, voice, typed_answers, vowel_marks_hidden) VALUES (1, 'Thai', 0, 10, 'th-local', 1, 'always')")
+            it.execSQL("INSERT INTO cards (id, language_id, front, back, transcription, note) VALUES (1, 1, 'หนังสือ', 'Buch', 'nang-sue', '')")
+        }
+
+        withMigratedDatabase { database ->
+            val languages = database.languages()
+            val thai = checkNotNull(languages.language(1))
+            assertEquals(false to 70, thai.listening to thai.slowerPercent)
+            assertEquals("the rest of the language stays", listOf("th-local", true, VowelMarksHidden.Always), listOf(thai.voice, thai.typedAnswers, thai.vowelMarksHidden))
+            languages.setListening(1, listening = true)
+            languages.setSlowerPercent(1, 60)
+            val listened = checkNotNull(languages.language(1))
+            assertEquals(true to 60, listened.listening to listened.slowerPercent)
+            assertEquals("its cards stay", "หนังสือ", database.cards().card(1)?.front)
+        }
+    }
+
     /** Every to-do, open or ticked off, with its checklist, tags and places. */
     private suspend fun HubDatabase.allTodos(): List<TodoWithDetails> = todos().observeOpenOrDoneSince(Instant.EPOCH).first()
 

@@ -277,16 +277,28 @@ class Flashcards(
 
     /**
      * How the language [languageId] asks its cards (SPEC.md §15; #153), as it changes: whether the answer is typed
-     * rather than uncovered, the language a keyboard is asked for to type in it, and when its side is asked without
-     * its vowel marks (#154, #174); uncovered, with the marks, once it is gone.
+     * rather than uncovered, the language a keyboard is asked for to type in it, when its side is asked without
+     * its vowel marks (#154, #174), and whether it is listened to, with its voice and its rate "Langsamer" (#175);
+     * uncovered, with the marks, read, once it is gone.
      */
     fun answering(languageId: Long): Flow<Answering> = flow {
         emitAll(
             languages.observeLanguages().map { all ->
-                all.find { it.id == languageId }?.let { Answering(it.typedAnswers, Language.keyboardLocale(it.name), it.vowelMarksHidden) } ?: Answering()
+                all.find { it.id == languageId }?.let {
+                    Answering(
+                        it.typedAnswers, Language.keyboardLocale(it.name), it.vowelMarksHidden,
+                        listening = it.listening, voice = it.voice, slowerPercent = Listening.slower(it.slowerPercent),
+                    )
+                } ?: Answering()
             }.distinctUntilChanged(),
         )
     }.flowOn(io)
+
+    /** Whether the practice of the language [languageId] is the Hör-Abfrage (#175), or reads again. */
+    suspend fun setListening(languageId: Long, listening: Boolean) = write { languages.setListening(languageId, listening) }
+
+    /** The rate "Langsamer" reads the cards of the language [languageId] at in the Hör-Abfrage, in percent (#175), as [Listening.slower] has it. */
+    suspend fun setSlowerPercent(languageId: Long, percent: Int) = write { languages.setSlowerPercent(languageId, Listening.slower(percent)) }
 
     /** When the practice of the language [languageId] asks its side without its vowel marks (#154, #174). */
     suspend fun setVowelMarksHidden(languageId: Long, hidden: VowelMarksHidden) = write { languages.setVowelMarksHidden(languageId, hidden) }
@@ -722,7 +734,15 @@ class Flashcards(
 
 /**
  * How a language asks its cards: [typed], the answer is typed rather than uncovered, with a keyboard in [locale] where
- * known (#153); [vowelMarksHidden], when its side is asked without its vowel marks (#154, #174).
+ * known (#153); [vowelMarksHidden], when its side is asked without its vowel marks (#154, #174); [listening], the
+ * Hör-Abfrage chosen, with the language's [voice] (#157) and its rate "Langsamer" in percent ([slowerPercent], #175).
  */
-data class Answering(val typed: Boolean = false, val locale: Locale? = null, val vowelMarksHidden: VowelMarksHidden = VowelMarksHidden.Never)
+data class Answering(
+    val typed: Boolean = false,
+    val locale: Locale? = null,
+    val vowelMarksHidden: VowelMarksHidden = VowelMarksHidden.Never,
+    val listening: Boolean = false,
+    val voice: String? = null,
+    val slowerPercent: Int = Listening.SLOWER_DEFAULT,
+)
 

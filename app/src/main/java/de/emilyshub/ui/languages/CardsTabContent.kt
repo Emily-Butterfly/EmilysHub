@@ -64,8 +64,10 @@ import de.emilyshub.languages.CardsTab
 import de.emilyshub.languages.DailyLimits
 import de.emilyshub.languages.Flashcards
 import de.emilyshub.languages.Language
+import de.emilyshub.languages.Listening
 import de.emilyshub.languages.VocabFile
 import de.emilyshub.languages.VowelMarksHidden
+import de.emilyshub.speech.Speech
 import de.emilyshub.ui.ChoiceChip
 import de.emilyshub.ui.DirectedBy
 import de.emilyshub.ui.PlaceholderScreen
@@ -87,7 +89,8 @@ import kotlin.math.roundToInt
  * Atop, how many are due today with "Üben" ([onPractice]), or that today's are done, as on the start page, while the
  * language is not archived. Its menu sets how many new cards a day takes, whether the practice asks for the answer
  * uncovered or typed (#153), once a card of the language has vowel marks when the question leaves them out: never,
- * for sure cards or always (#154, #174),
+ * for sure cards or always (#154, #174), while a voice of [speech] without network is chosen for it whether the
+ * practice reads or listens, and how slow "Langsamer" reads then (#175),
  * whether its cards show their Wurzel ("Wurzeln", #172), which the search then finds them by, and imports cards from a text file picked in Android's file dialog, after a preview.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -101,8 +104,12 @@ internal fun CardsTabContent(
     onOpenCard: (Long) -> Unit,
     onPractice: () -> Unit,
     onPractiseMissed: () -> Unit = {},
+    speech: Speech? = null,
 ) {
     val tab by remember(flashcards, languageId) { flashcards.tab(languageId) }.collectAsState(initial = null)
+    val answering by remember(flashcards, languageId) { flashcards.answering(languageId) }.collectAsState(initial = Answering())
+    // The phone's voices without network, for the Hör-Abfrage (#175): asked only once a voice is chosen.
+    val voices = if (speech != null && answering.voice != null) rememberOfflineVoices(speech) else null
     val today by remember(day) { day.dates() }.collectAsState(initial = day.today())
     val workload by remember(flashcards, day, languageId) { day.dates().flatMapLatest { flashcards.workloads.of(languageId, it) } }
         .collectAsState(initial = null)
@@ -115,10 +122,11 @@ internal fun CardsTabContent(
     var settingNew by rememberSaveable { mutableStateOf(false) }
     var settingAnswering by rememberSaveable { mutableStateOf(false) }
     var settingVowelMarks by rememberSaveable { mutableStateOf(false) }
+    var settingListening by rememberSaveable { mutableStateOf(false) }
+    var settingSlower by rememberSaveable { mutableStateOf(false) }
     var settingLimit by rememberSaveable { mutableStateOf(false) }
     // The Protokoll being exported (#178).
     var exportingLog by rememberSaveable { mutableStateOf(false) }
-    val answering by remember(flashcards, languageId) { flashcards.answering(languageId) }.collectAsState(initial = Answering())
     // A file picked and read, to look at before its cards are made; not kept past the screen.
     var picked by remember { mutableStateOf<CardFile?>(null) }
     val scope = rememberCoroutineScope()
@@ -191,6 +199,11 @@ internal fun CardsTabContent(
                         it != VowelMarksHidden.Never || shown.cards.any { row -> InputText.hasVowelMarks(row.card.front) }
                     },
                     onSetVowelMarks = { settingVowelMarks = true },
+                    // Only while its voice is on the phone; otherwise the practice reads (#175).
+                    listening = answering.listening.takeIf { Listening.offered(answering.voice, voices.orEmpty()) },
+                    slowerPercent = answering.slowerPercent,
+                    onSetListening = { settingListening = true },
+                    onSetSlower = { settingSlower = true },
                     onRoots = { roots -> scope.launchNow { flashcards.setRootsShown(languageId, roots) } },
                     onSetNew = { settingNew = true },
                     onSetLimit = { settingLimit = true },
@@ -323,6 +336,26 @@ internal fun CardsTabContent(
             onDismiss = { settingVowelMarks = false },
         )
     }
+    if (settingListening) {
+        ListeningDialog(
+            listening = answering.listening,
+            onChoose = { listening ->
+                settingListening = false
+                scope.launchNow { flashcards.setListening(languageId, listening) }
+            },
+            onDismiss = { settingListening = false },
+        )
+    }
+    if (settingSlower) {
+        SlowerDialog(
+            percent = answering.slowerPercent,
+            onChoose = { percent ->
+                settingSlower = false
+                scope.launchNow { flashcards.setSlowerPercent(languageId, percent) }
+            },
+            onDismiss = { settingSlower = false },
+        )
+    }
 }
 
 /**
@@ -379,7 +412,8 @@ private fun DirectedLine(text: String, maxLines: Int) {
 /**
  * The menu of the tab: how many new cards a day takes, how many ways a day's workload asks at most (#156), whether the practice asks for the answer [typed] (#153), whether
  * the question leaves out the vowel marks, as [vowelMarksHidden] says, chosen in a dialog ([onSetVowelMarks]) and not
- * offered while it is none (#154, #174), whether its cards show their Wurzel, ticked as [CardsTab.roots] says ([onRoots], #172), cards from a file of
+ * offered while it is none (#154, #174), whether the practice reads or listens, as [listening] says ([onSetListening]),
+ * and the rate of "Langsamer", [slowerPercent] ([onSetSlower]), both not offered while [listening] is none (#175), whether its cards show their Wurzel, ticked as [CardsTab.roots] says ([onRoots], #172), cards from a file of
  * the phone ([onImport]), a Vokabeldatei to take over ([onSyncVocabs], #165), the Protokoll of its answers to save
  * as a file ([onExportLog], #178), and the Lernstand to write into a Vokabeldatei ([onWriteProgress], #173).
  */
@@ -389,6 +423,10 @@ private fun CardsMenu(
     typed: Boolean,
     vowelMarksHidden: VowelMarksHidden?,
     onSetVowelMarks: () -> Unit,
+    listening: Boolean?,
+    slowerPercent: Int,
+    onSetListening: () -> Unit,
+    onSetSlower: () -> Unit,
     onRoots: (Boolean) -> Unit,
     onSetNew: () -> Unit,
     onSetLimit: () -> Unit,
@@ -431,6 +469,22 @@ private fun CardsMenu(
                     onClick = {
                         expanded = false
                         onSetVowelMarks()
+                    },
+                )
+            }
+            listening?.let { listened ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(if (listened) R.string.cards_listening_listen_value else R.string.cards_listening_read_value)) },
+                    onClick = {
+                        expanded = false
+                        onSetListening()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.cards_slower_value, slowerPercent)) },
+                    onClick = {
+                        expanded = false
+                        onSetSlower()
                     },
                 )
             }
@@ -549,6 +603,41 @@ private fun VowelMarksDialog(hidden: VowelMarksHidden, onChoose: (VowelMarksHidd
                 Text(stringResource(R.string.cards_hide_vowel_marks_text), modifier = Modifier.padding(bottom = 8.dp))
                 VowelMarksHidden.entries.forEach { choice ->
                     RadioOption(stringResource(vowelMarksOption(choice)), selected = choice == hidden) { onChoose(choice) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Asks whether the practice of the language reads its cards or, the Hör-Abfrage, [listening] to them (#175). */
+@Composable
+private fun ListeningDialog(listening: Boolean, onChoose: (Boolean) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.cards_listening)) },
+        text = {
+            Column(Modifier.selectableGroup()) {
+                Text(stringResource(R.string.cards_listening_text), modifier = Modifier.padding(bottom = 8.dp))
+                RadioOption(stringResource(R.string.cards_listening_read), selected = !listening) { onChoose(false) }
+                RadioOption(stringResource(R.string.cards_listening_listen), selected = listening) { onChoose(true) }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Asks how slow "Langsamer" reads in the Hör-Abfrage (#175), of [Listening.SLOWER], from [percent]. */
+@Composable
+private fun SlowerDialog(percent: Int, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.cards_slower)) },
+        text = {
+            Column(Modifier.selectableGroup()) {
+                Text(stringResource(R.string.cards_slower_text), modifier = Modifier.padding(bottom = 8.dp))
+                Listening.SLOWER.forEach { step ->
+                    RadioOption(stringResource(R.string.cards_slower_option, step), selected = step == percent) { onChoose(step) }
                 }
             }
         },

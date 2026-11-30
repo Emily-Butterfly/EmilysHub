@@ -44,6 +44,13 @@ data class Language(
      * chosen or a Vokabeldatei with roots taken over, and then as [Roots.shownByDefault] has it by its name.
      */
     @ColumnInfo(name = "show_roots") val showRoots: Boolean? = null,
+    /**
+     * Whether its practice is the Hör-Abfrage, its front read aloud by its [voice] and not shown (SPEC.md §15; #175):
+     * reading until chosen, and again once the voice is gone.
+     */
+    @ColumnInfo(name = "listening", defaultValue = "0") val listening: Boolean = false,
+    /** The rate "Langsamer" reads at in the Hör-Abfrage, in percent of the usual one, of [Listening.SLOWER] (#175). */
+    @ColumnInfo(name = "slower_percent", defaultValue = "70") val slowerPercent: Int = Listening.SLOWER_DEFAULT,
 ) {
     /** Whether its cards show their Wurzel (#172): as chosen, else for Arabic only. */
     val rootsShown: Boolean get() = showRoots ?: Roots.shownByDefault(name)
@@ -60,13 +67,24 @@ data class Language(
 
         /**
          * The language a keyboard is asked for to type in the language named [name] (#153): the one called so in German,
-         * as for its voices (#157); none for a name that is no language, as nowhere else does a language have a code.
+         * else in English (#175), as for its voices (#157); none for a name that is no language, as nowhere else does a
+         * language have a code.
          */
         fun keyboardLocale(name: String): Locale? {
             val wanted = name.trim()
             if (wanted.isEmpty()) return null
-            return Locale.getISOLanguages().asSequence().map(Locale::forLanguageTag)
-                .firstOrNull { it.getDisplayLanguage(Locale.GERMAN).equals(wanted, ignoreCase = true) }
+            val all = Locale.getISOLanguages().map(Locale::forLanguageTag)
+            return all.firstOrNull { it.getDisplayLanguage(Locale.GERMAN).equals(wanted, ignoreCase = true) }
+                ?: all.firstOrNull { it.getDisplayLanguage(Locale.ENGLISH).equals(wanted, ignoreCase = true) }
+        }
+
+        /**
+         * Whether [locale] speaks the language named [name] (#157, #175): its language called so in German, as the app
+         * is, or in English, so that "Thai" counts as "Thailändisch" and "Arabic" as "Arabisch".
+         */
+        fun isCalled(locale: Locale, name: String): Boolean {
+            val wanted = name.trim()
+            return wanted.isNotEmpty() && listOf(Locale.GERMAN, Locale.ENGLISH).any { locale.getDisplayLanguage(it).equals(wanted, ignoreCase = true) }
         }
     }
 }
