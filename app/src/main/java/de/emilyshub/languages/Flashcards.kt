@@ -475,6 +475,21 @@ class Flashcards(
         CardImport.fromFile(picked.bytes)
     }
 
+    /** Whether the language [languageId] has answers in its Protokoll, so that there is something to export (#178). */
+    suspend fun hasReviews(languageId: Long): Boolean = withContext(io) { dao.reviewsOfLanguage(languageId).isNotEmpty() }
+
+    /**
+     * Writes the Protokoll of the language [languageId] to the file at [address], picked in Android's save dialog
+     * (SPEC.md §15; #178), as [ReviewLogExport] has it: only the answers to its cards. Nothing is kept.
+     */
+    suspend fun exportReviews(languageId: Long, address: String): ReviewLogSaving = withContext(io + NonCancellable) {
+        val reviews = dao.reviewsOfLanguage(languageId)
+        if (reviews.isEmpty()) return@withContext ReviewLogSaving.Empty
+        val name = languages.language(languageId)?.name.orEmpty()
+        val file = ReviewLogExport.of(name, reviews, clock.instant(), clock.zone)
+        if (documents.write(address, file.toByteArray())) ReviewLogSaving.Saved(reviews.size) else ReviewLogSaving.Failed
+    }
+
     /** The Vokabeldatei at [address], picked in Android's file dialog (#165): read, never kept. */
     suspend fun readVocabFile(address: String): VocabFile = withContext(io) {
         val picked = documents.read(address, VocabFiles.MAX_BYTES + 1) ?: return@withContext VocabFile.NotVocabFile

@@ -1606,6 +1606,15 @@
     <string name="cards_import_not_text">Die Datei ist kein Text in UTF-8 und wird nicht gelesen.</string>
     <string name="cards_import_none">Keine Zeile der Datei liest sich als Karte. Je Zeile: Vorderseite, Rückseite, Umschrift, Notiz, Beispielsatz, getrennt mit Tabulator oder Semikolon.</string>
     <string name="vocab_file_sync">Vokabeldatei abgleichen</string>
+    <string name="review_log_export">Protokoll exportieren</string>
+    <string name="review_log_export_hint">Die Datei ist nicht verschlüsselt. Sie enthält nur die Antworten zu den Karten dieser Sprache, ohne die Texte der Karten.</string>
+    <string name="review_log_export_continue">Weiter</string>
+    <string name="review_log_export_empty">Zu den Karten dieser Sprache gibt es noch keine Antworten.</string>
+    <string name="review_log_export_failed">Das Protokoll konnte nicht gespeichert werden.</string>
+    <plurals name="review_log_export_saved">
+        <item quantity="one">Protokoll gespeichert: %d Antwort</item>
+        <item quantity="other">Protokoll gespeichert: %d Antworten</item>
+    </plurals>
     <string name="vocab_file_summary">%1$d neu · %2$d geändert · %3$d unverändert</string>
     <string name="vocab_file_up_to_date">Alles schon aktuell</string>
     <string name="vocab_file_take_over">Übernehmen</string>

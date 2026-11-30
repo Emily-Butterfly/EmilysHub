@@ -285,6 +285,7 @@ Aus der Durchsicht der App vom 30.11.2026; die Nutzerin hat den Ideen zugestimmt
 | 159 | [To-dos: „Am Wochenende“ gilt Samstag und Sonntag](159-todos-wochenende.md) | 🤖 | – |
 | 165 | [Vokabeltrainer: Vokabeldatei abgleichen](165-vokabeln-vokabeldatei-abgleichen.md) | 🤖 | – |
 | 166 | [Vokabeltrainer: nicht gewusste Karten nach Verlassen weiter üben](166-vokabeln-nicht-gewusste-ueben.md) | 🤖 | – |
+| 178 | [Vokabeltrainer: Protokoll der Antworten als Datei exportieren](178-vokabeln-protokoll-export.md) | 🤖 | – |
 
 ## Ohne Ticket
 

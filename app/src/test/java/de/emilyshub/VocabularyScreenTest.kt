@@ -238,6 +238,37 @@ class VocabularyScreenTest {
     }
 
     @Test
+    fun `the Protokoll is saved as a file after saying it is not encrypted, and says so while there is none`() {
+        val arabic = language("Arabisch")
+        card(arabic, "كتاب", "Buch")
+        val book = cardOf(arabic, "كتاب").id
+
+        launchApp().use { scenario ->
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Protokoll exportieren").performClick()
+            compose.onNodeWithText("Zu den Karten dieser Sprache gibt es noch keine Antworten.").assertIsDisplayed()
+            compose.onNodeWithText("OK").performClick()
+
+            runBlocking { app.flashcards.answer(book, Rating.Good) }
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Protokoll exportieren").performClick()
+            compose.onNodeWithText("Die Datei ist nicht verschlüsselt", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("Weiter").performClick()
+            compose.waitForIdle()
+            val request = scenario.pickFile(Uri.parse("content://protokoll"))
+            assertEquals(Intent.ACTION_CREATE_DOCUMENT, request.action)
+            assertEquals("Protokoll Arabisch ${LocalDate.now(app.clock)}.json", request.getStringExtra(Intent.EXTRA_TITLE))
+            compose.waitUntil(5_000) { "content://protokoll" in app.lessonDocuments.written }
+            compose.waitForIdle()
+            assertEquals("Protokoll gespeichert: 1 Antwort", ShadowToast.getTextOfLatestToast())
+        }
+        val text = String(app.lessonDocuments.written.getValue("content://protokoll"))
+        assertTrue("its answer is in it", "\"card_id\": ${book * 2}" in text)
+    }
+
+    @Test
     fun `the day's workload done, the other language with the most open is practised next in its place`() {
         val arabic = language("Arabisch")
         val italian = language("Italienisch")
