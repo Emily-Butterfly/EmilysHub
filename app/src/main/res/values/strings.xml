@@ -1682,6 +1682,18 @@
         <item quantity="one">Protokoll gespeichert: %d Antwort</item>
         <item quantity="other">Protokoll gespeichert: %d Antworten</item>
     </plurals>
+    <string name="vocab_progress_write">Lernstand in Vokabeldatei schreiben</string>
+    <plurals name="vocab_progress_hint">
+        <item quantity="one">In der neuen Fassung bekommt %d Vokabel mit Karte ihren Status und Fehlerzähler, alles andere bleibt; die gewählte Datei wird nicht geändert. Die Datei ist nicht verschlüsselt.</item>
+        <item quantity="other">In der neuen Fassung bekommen %d Vokabeln mit Karte ihren Status und Fehlerzähler, alles andere bleibt; die gewählte Datei wird nicht geändert. Die Datei ist nicht verschlüsselt.</item>
+    </plurals>
+    <string name="vocab_progress_continue">Weiter</string>
+    <string name="vocab_progress_none_with_card">Keine Vokabel der Datei hat eine Karte in dieser Sprache.</string>
+    <string name="vocab_progress_failed">Die Vokabeldatei konnte nicht gespeichert werden.</string>
+    <plurals name="vocab_progress_saved">
+        <item quantity="one">Lernstand gespeichert: %d Vokabel</item>
+        <item quantity="other">Lernstand gespeichert: %d Vokabeln</item>
+    </plurals>
     <string name="vocab_file_summary">%1$d neu · %2$d geändert · %3$d unverändert</string>
     <string name="vocab_file_up_to_date">Alles schon aktuell</string>
     <string name="vocab_file_take_over">Übernehmen</string>

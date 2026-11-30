@@ -135,6 +135,11 @@ internal fun CardsTabContent(
     val pickVocabs = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launchNow { pickedVocabs = flashcards.readVocabFile(uri.toString()) }
     }
+    // The Vokabeldatei picked to write the Lernstand into (#173), by its address.
+    var progressSource by rememberSaveable { mutableStateOf<String?>(null) }
+    val pickProgress = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) progressSource = uri.toString()
+    }
     val shown = tab ?: return
 
     // One deleted meanwhile filters no more; none hakt any more, neither does that filter.
@@ -189,6 +194,7 @@ internal fun CardsTabContent(
                     // Known by what it holds, not its name: "vokabeln.json.txt" reads as one too.
                     onSyncVocabs = { pickVocabs.launch(VOCAB_FILE_TYPES) },
                     onExportLog = { exportingLog = true },
+                    onWriteProgress = { pickProgress.launch(VOCAB_FILE_TYPES) },
                 )
             }
         }
@@ -262,6 +268,7 @@ internal fun CardsTabContent(
         else -> CardFileRefusedDialog(file, onDismiss = { picked = null })
     }
     if (exportingLog) ReviewLogExportDialog(flashcards, languageId, today, onDone = { exportingLog = false })
+    progressSource?.let { source -> VocabProgressDialog(flashcards, languageId, source, onDone = { progressSource = null }) }
     when (val file = pickedVocabs) {
         null -> Unit
         is VocabFile.Read if file.vocabs.isNotEmpty() -> VocabFilePreviewDialog(flashcards, languageId, file, onDismiss = { pickedVocabs = null })
@@ -358,8 +365,8 @@ private fun DirectedLine(text: String, maxLines: Int) {
  * The menu of the tab: how many new cards a day takes, how many ways a day's workload asks at most (#156), whether the practice asks for the answer [typed] (#153), whether
  * the question leaves out the vowel marks, ticked or not as [hideVowelMarks] says and not offered while it is none
  * (#154), whether its cards show their Wurzel, ticked as [CardsTab.roots] says ([onRoots], #172), cards from a file of
- * the phone ([onImport]), a Vokabeldatei to take over ([onSyncVocabs], #165), and the
- * Protokoll of its answers to save as a file ([onExportLog], #178).
+ * the phone ([onImport]), a Vokabeldatei to take over ([onSyncVocabs], #165), the Protokoll of its answers to save
+ * as a file ([onExportLog], #178), and the Lernstand to write into a Vokabeldatei ([onWriteProgress], #173).
  */
 @Composable
 private fun CardsMenu(
@@ -374,6 +381,7 @@ private fun CardsMenu(
     onImport: () -> Unit,
     onSyncVocabs: () -> Unit,
     onExportLog: () -> Unit,
+    onWriteProgress: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -442,6 +450,13 @@ private fun CardsMenu(
                 onClick = {
                     expanded = false
                     onExportLog()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.vocab_progress_write)) },
+                onClick = {
+                    expanded = false
+                    onWriteProgress()
                 },
             )
         }

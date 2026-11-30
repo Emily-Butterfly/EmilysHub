@@ -36,6 +36,8 @@ import de.emilyshub.languages.LessonEditing
 import de.emilyshub.languages.Rating
 import de.emilyshub.languages.TeacherDraft
 import de.emilyshub.languages.TeacherEditing
+import de.emilyshub.languages.VocabFile
+import de.emilyshub.languages.VocabFiles
 import de.emilyshub.routines.OccurrenceStatus
 import de.emilyshub.routines.RoutineStatus
 import de.emilyshub.speech.OfflineVoice
@@ -266,6 +268,41 @@ class VocabularyScreenTest {
         }
         val text = String(app.lessonDocuments.written.getValue("content://protokoll"))
         assertTrue("its answer is in it", "\"card_id\": ${book * 2}" in text)
+    }
+
+    @Test
+    fun `the Lernstand is written into a new fassung of the Vokabeldatei picked, after saying it is not encrypted`() {
+        val arabic = language("Arabisch")
+        val json = """{"vokabeln": [{"ar_unvokalisiert": "قهوة", "bedeutung": "der Kaffee", "status": "neu", "fehler_zaehler": 0}]}"""
+        val file = app.lessonDocuments.put("vokabeln.json", json.toByteArray())
+        val vocabs = (VocabFiles.read(json.toByteArray()) as VocabFile.Read).vocabs
+        runBlocking {
+            app.flashcards.takeOver(arabic, vocabs, emptySet(), bothWays = false)
+            app.flashcards.answer(cardOf(arabic, "قهوة").id, Rating.Good)
+        }
+
+        launchApp().use { scenario ->
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Lernstand in Vokabeldatei schreiben").performClick()
+            val pick = scenario.pickFile(Uri.parse(file))
+            assertEquals(Intent.ACTION_OPEN_DOCUMENT, pick.action)
+            compose.onNodeWithText("Die Datei ist nicht verschlüsselt", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("Weiter").performClick()
+            compose.waitForIdle()
+            val save = scenario.pickFile(Uri.parse("content://neu"))
+            assertEquals(Intent.ACTION_CREATE_DOCUMENT, save.action)
+            assertEquals("vokabeln.json", save.getStringExtra(Intent.EXTRA_TITLE))
+            compose.waitUntil(5_000) { "content://neu" in app.lessonDocuments.written }
+            compose.waitForIdle()
+            assertEquals("Lernstand gespeichert: 1 Vokabel", ShadowToast.getTextOfLatestToast())
+        }
+        assertEquals(
+            json.replace("\"neu\"", "\"in_arbeit\""),
+            String(app.lessonDocuments.written.getValue("content://neu")),
+        )
+        assertEquals("the file picked stays as it was", json, String(app.lessonDocuments.files.getValue(file).bytes))
     }
 
     @Test

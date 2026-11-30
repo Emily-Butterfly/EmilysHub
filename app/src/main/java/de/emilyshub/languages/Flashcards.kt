@@ -513,6 +513,21 @@ class Flashcards(
         if (documents.write(address, file.toByteArray())) ReviewLogSaving.Saved(reviews.size) else ReviewLogSaving.Failed
     }
 
+    /**
+     * The Vokabeldatei at [address], picked in Android's file dialog, as a new fassung with the Lernstand of the cards
+     * of the language [languageId] written into it (SPEC.md §15, Abgleich; #173), as [VocabProgressFiles] has it. The
+     * file picked is only read.
+     */
+    suspend fun vocabProgress(languageId: Long, address: String): ProgressFile = withContext(io) {
+        val picked = documents.read(address, VocabFiles.MAX_BYTES + 1) ?: return@withContext ProgressFile.Refused(VocabFile.NotVocabFile)
+        VocabProgressFiles.write(picked.bytes, dao.of(languageId), dao.reviewsOfLanguage(languageId))
+    }
+
+    /** Writes [written], a Vokabeldatei with the Lernstand, to the file at [address], picked in Android's save dialog (#173); whether it worked. */
+    suspend fun saveVocabProgress(address: String, written: ProgressFile.Written): Boolean = withContext(io + NonCancellable) {
+        documents.write(address, written.text.toByteArray())
+    }
+
     /** The Vokabeldatei at [address], picked in Android's file dialog (#165): read, never kept. */
     suspend fun readVocabFile(address: String): VocabFile = withContext(io) {
         val picked = documents.read(address, VocabFiles.MAX_BYTES + 1) ?: return@withContext VocabFile.NotVocabFile
