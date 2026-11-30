@@ -448,7 +448,6 @@ class MeinWarumScreenTest {
             compose.mainClock.autoAdvance = false
             compose.mainClock.advanceTimeBy(SLIDE_MILLIS + FRAME_MILLIS)
             // At once, not one fading into the other.
-            compose.onNodeWithText("Lina").assertDoesNotExist()
             showing("Das Meer")
             compose.mainClock.autoAdvance = true
         }
@@ -465,8 +464,8 @@ class MeinWarumScreenTest {
             compose.mainClock.autoAdvance = false
             compose.mainClock.advanceTimeBy(SLIDE_MILLIS + FADE_MILLIS / 2)
             // Both, the one going and the one coming, in the same place.
-            val going = compose.onNodeWithText("Lina").fetchSemanticsNode().boundsInRoot
-            val coming = compose.onNodeWithText("Das Meer").fetchSemanticsNode().boundsInRoot
+            val going = onScreen("Lina")
+            val coming = onScreen("Das Meer")
             assertEquals(going.center.x, coming.center.x, 1f)
             compose.mainClock.autoAdvance = true
             compose.waitForIdle()
@@ -491,9 +490,14 @@ class MeinWarumScreenTest {
         compose.onNode(hasText("Diashow") and hasAnyAncestor(isPopup())).performClick()
     }
 
+    /** Where the reason that says [text] is on the screen, not those laid out beside it. */
+    private fun onScreen(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes()
+        .map { it.boundsInRoot }
+        .single { it.overlaps(compose.onRoot().fetchSemanticsNode().boundsInRoot) }
+
     /** That the slideshow shows the reason that says [text], and only it. */
     private fun showing(text: String) {
-        compose.onNodeWithText(text).assertIsDisplayed()
+        onScreen(text)
         compose.onAllNodesWithText(if (text == "Lina") "Das Meer" else "Lina").fetchSemanticsNodes()
             .forEach { node -> assertFalse("$text alone", node.boundsInRoot.overlaps(compose.onRoot().fetchSemanticsNode().boundsInRoot)) }
     }

@@ -44,12 +44,6 @@ enum class PlanSection(val stored: String) {
 
     /** "Was mich sicherer macht". */
     Safety("safety"),
-    ;
-
-    companion object {
-        /** The section kept as [stored]; none for one the app does not know, as a backup of a newer version may have. */
-        fun of(stored: String): PlanSection? = entries.find { it.stored == stored }
-    }
 }
 
 /** How the user changed a [PlanSection]: under her own [title], none for the app's, or [hidden]. Without a row, neither. */
@@ -158,7 +152,7 @@ class SafetyPlan(
 
     /** Adds [text] as an entry at the end of [section]; refused, with nothing saved, for its problems. */
     suspend fun add(section: PlanSection, text: String): Saving<PlanProblem> {
-        val cleaned = cleaned(text)
+        val cleaned = InputText.singleLine(text)
         problemsOf(cleaned).takeIf { it.isNotEmpty() }?.let { return Saving.Refused(it) }
         return write {
             database().withTransaction {
@@ -170,7 +164,7 @@ class SafetyPlan(
 
     /** The entry [id] with [text] in its place; refused, with nothing saved, for its problems, or if it is gone. */
     suspend fun change(id: Long, text: String): Saving<PlanProblem> {
-        val cleaned = cleaned(text)
+        val cleaned = InputText.singleLine(text)
         problemsOf(cleaned).takeIf { it.isNotEmpty() }?.let { return Saving.Refused(it) }
         return write {
             database().withTransaction {
@@ -225,8 +219,6 @@ class SafetyPlan(
         }
     }
 
-    private fun cleaned(text: String) = InputText.singleLine(text)
-
     private fun problemsOf(text: String): Set<PlanProblem> = buildSet {
         if (!InputText.isVisible(text)) add(PlanProblem.Empty)
         if (InputText.lengthOf(text) > ENTRY_MAX) add(PlanProblem.TooLong)
@@ -238,7 +230,7 @@ class SafetyPlan(
         /** The longest entry, in characters (SPEC.md §18). */
         const val ENTRY_MAX = 300
 
-        /** The longest heading of a section, in characters. */
+        /** The longest heading of a section, in characters (SPEC.md §18). */
         const val TITLE_MAX = 100
     }
 }

@@ -821,13 +821,13 @@ Ein **Grund** ist ein Eintrag auf dem Board:
 
 - Im Menü (⋮) der Ansicht, solange das Board einen Grund hat; beim Bearbeiten nicht. Für einen schweren Moment, in dem nichts zu entscheiden sein soll.
 - Ein Grund nach dem anderen, groß wie beim Öffnen eines Grundes, in der eigenen Reihenfolge, endlos: nach dem letzten wieder der erste. Alle 8 Sekunden geht er weich in den nächsten über; ist auf dem Handy „Animationen entfernen“ eingeschaltet, ohne Übergang.
-- Antippen hält an und lässt weiterlaufen; Wischen blättert; Zurück beendet die Diashow. Knöpfe („Diashow beenden“, „Anhalten“ oder „Weiterlaufen“) zeigen sich nur kurz nach dem Antippen. Der Bildschirm bleibt an, solange sie läuft. Nichts hält fest, dass sie lief.
+- Antippen hält an und lässt weiterlaufen; Wischen blättert; Zurück beendet die Diashow. Knöpfe („Diashow beenden“, „Anhalten“ oder „Weiterlaufen“) zeigen sich nur kurz nach dem Antippen; TalkBack bietet das Antippen selbst an. Fotos lassen sich hier nicht zoomen. Ein einzelner Grund bleibt stehen. Der Bildschirm bleibt an, solange sie läuft. Nichts hält fest, dass sie lief.
 
 ### Mein Plan
 
 Ein **Plan für schwere Momente** neben dem Board: in eigenen Worten, was in einer Krise der Reihe nach hilft, nach dem Vorbild der Safety Planning Intervention (Stanley B, Brown GK, Cognitive and Behavioral Practice 2012; 19(2): 256–264).
 
-- Im Menü (⋮) der Ansicht „Mein Plan“, auch bei leerem Board. Beim ersten Öffnen leer, mit „Hier schreibst du in eigenen Worten auf, was dir in einem schweren Moment hilft, eins nach dem anderen.“ und „Plan schreiben“.
+- Im Menü (⋮) der Ansicht „Mein Plan“, auch bei leerem Board. Solange er keinen Eintrag hat, steht dort „Hier schreibst du in eigenen Worten auf, was dir in einem schweren Moment hilft, eins nach dem anderen.“ und „Plan schreiben“.
 - Sechs Abschnitte, der Reihe nach: **Woran ich merke, dass es schwer wird** · **Was ich selbst tun kann** · **Menschen und Orte, die mich ablenken** · **Menschen, die ich um Hilfe bitten kann** · **Fachliche Hilfe** · **Was mich sicherer macht**. Jeder ist optional; im Menü seiner Überschrift „Umbenennen“ (bis 100 Zeichen, leer wieder die vorgegebene) und „Ausblenden“ oder „Einblenden“.
 - Je Abschnitt eine Liste kurzer Einträge in eigenen Worten, einzeilig, bis 300 Zeichen; ein leerer wird nicht gespeichert. Ein neuer kommt über „+“ neben der Überschrift ans Ende seines Abschnitts; geschrieben werden Einträge und Überschriften auf einer eigenen Seite. Antippen oder „Ändern“ ändert einen Eintrag, „Nach vorn“ und „Nach hinten“ im Menü verschieben ihn in seinem Abschnitt, „Löschen“ fragt zuvor („Diesen Eintrag löschen?“).
 - **Ansicht**: ruhig und groß lesbar, ein Abschnitt unter dem anderen; leere und ausgeblendete fehlen. Bearbeitet wird über den Stift wie beim Board; Zurück beendet zuerst das Bearbeiten.

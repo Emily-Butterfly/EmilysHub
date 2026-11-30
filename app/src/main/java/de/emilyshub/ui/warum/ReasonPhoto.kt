@@ -57,6 +57,13 @@ internal fun ReasonPhotoImage(reasons: Reasons, file: String, modifier: Modifier
     }
 }
 
+/** The photo in [bytes] as large as there is room, still: as the slideshow shows it, where a tap pauses. */
+@Composable
+internal fun StillPhoto(bytes: ByteArray) {
+    val bitmap = remember(bytes) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) } ?: return
+    Image(bitmap.asImageBitmap(), contentDescription = stringResource(R.string.reason_photo), modifier = Modifier.fillMaxSize())
+}
+
 /**
  * The photo in [bytes] as large as there is room, to zoom into with two fingers up to five times and to move about while
  * zoomed. At its whole size, one finger is left to the pager, which swipes to the next reason.

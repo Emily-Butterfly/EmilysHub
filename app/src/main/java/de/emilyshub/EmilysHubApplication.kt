@@ -302,6 +302,7 @@ open class EmilysHubApplication : Application(), Hub {
     final override val reasons: Reasons by lazy { Reasons({ database }, lessonFiles.vault, io) }
 
     final override val safetyPlan: SafetyPlan by lazy { SafetyPlan({ database }, io) }
+
     final override val boardExport: BoardExport by lazy {
         val typefaces = ReasonFont.entries.associateWith { font ->
             fontResourceOf(font)?.let { runCatching { ResourcesCompat.getFont(this, it) }.getOrNull() } ?: Typeface.DEFAULT

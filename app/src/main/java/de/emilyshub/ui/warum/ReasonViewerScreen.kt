@@ -96,15 +96,15 @@ internal fun Large(reason: Reason, place: String) {
 }
 
 /**
- * A reason's [photo] filling what the screen has, to zoom into with two fingers, its text below it if it has one, and its
+ * A reason's [photo] filling what the screen has, to zoom into with two fingers unless not [zoomable], its text below it if it has one, and its
  * place among all ([place]) told to TalkBack.
  */
 @Composable
-internal fun LargePhoto(reasons: Reasons, reason: Reason, photo: String, place: String) {
+internal fun LargePhoto(reasons: Reasons, reason: Reason, photo: String, place: String, zoomable: Boolean = true) {
     val bytes by produceState<ByteArray?>(null, reasons, photo) { value = reasons.photo(photo) }
     Column(Modifier.fillMaxSize().semantics { stateDescription = place }) {
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentAlignment = Alignment.Center) {
-            bytes?.let { ZoomablePhoto(it) }
+            bytes?.let { if (zoomable) ZoomablePhoto(it) else StillPhoto(it) }
         }
         if (reason.text.isNotEmpty()) {
             ReasonText(

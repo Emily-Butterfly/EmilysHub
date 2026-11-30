@@ -42,6 +42,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import de.emilyshub.R
 import de.emilyshub.warum.Reasons
@@ -69,7 +71,8 @@ fun SlideshowScreen(reasons: Reasons, onBack: () -> Unit) {
     var controls by remember { mutableStateOf(false) }
 
     LaunchedEffect(pager.settledPage, paused) {
-        if (paused) return@LaunchedEffect
+        // One reason alone stays, rather than fading into itself.
+        if (paused || shown.size < 2) return@LaunchedEffect
         delay(SLIDE_MILLIS)
         val next = pager.currentPage + 1
         if (still) pager.scrollToPage(next) else pager.animateScrollToPage(next, animationSpec = tween(FADE_MILLIS))
@@ -81,10 +84,19 @@ fun SlideshowScreen(reasons: Reasons, onBack: () -> Unit) {
         controls = false
     }
 
+    val toggle = stringResource(if (paused) R.string.warum_slideshow_resume else R.string.warum_slideshow_pause)
     Box(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            // The tap, also for TalkBack, which has no buttons to find.
+            .semantics {
+                onClick(label = toggle) {
+                    paused = !paused
+                    taps++
+                    true
+                }
+            }
             .pointerInput(Unit) {
                 detectTapGestures {
                     paused = !paused
@@ -92,11 +104,12 @@ fun SlideshowScreen(reasons: Reasons, onBack: () -> Unit) {
                 }
             },
     ) {
-        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+        // The next one laid out already, its photo read, before it fades in.
+        HorizontalPager(state = pager, beyondViewportPageCount = 1, modifier = Modifier.fillMaxSize()) { page ->
             val reason = shown[page % shown.size]
             val place = stringResource(R.string.warum_reason_of, page % shown.size + 1, shown.size)
             Box(Modifier.fillMaxSize().then(if (still) Modifier else Modifier.fading(pager, page))) {
-                if (reason.photo == null) Large(reason, place) else LargePhoto(reasons, reason, reason.photo, place)
+                if (reason.photo == null) Large(reason, place) else LargePhoto(reasons, reason, reason.photo, place, zoomable = false)
             }
         }
         AnimatedVisibility(
@@ -131,8 +144,11 @@ fun SlideshowScreen(reasons: Reasons, onBack: () -> Unit) {
 /** The [page] staying where it is while it fades into the next, instead of sliding. */
 private fun Modifier.fading(pager: PagerState, page: Int) = graphicsLayer {
     val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
-    translationX = offset * size.width
-    alpha = 1f - abs(offset).coerceIn(0f, 1f)
+    // Only the two fading into each other share the screen; the one laid out beforehand stays beside it.
+    if (abs(offset) < 1f) {
+        translationX = offset * size.width
+        alpha = 1f - abs(offset)
+    }
 }
 
 /** Whether the phone's animations are removed ("Animationen entfernen"): its animator scale is 0. */

@@ -144,6 +144,20 @@ class SafetyPlanScreenTest {
         assertTrue(parts.getValue(PlanSection.Safety).hidden)
     }
 
+    @Test
+    fun `a plan whose sections with entries are all hidden is not said to be empty`() {
+        runBlocking {
+            app.safetyPlan.add(PlanSection.Coping, "Duschen")
+            app.safetyPlan.hide(PlanSection.Coping, hidden = true)
+        }
+        launchApp().use {
+            openPlan()
+            compose.onNode(isHeading() and hasText("Mein Plan")).assertIsDisplayed()
+            compose.onNodeWithText("Plan schreiben").assertDoesNotExist()
+            compose.onNodeWithText("Duschen").assertDoesNotExist()
+        }
+    }
+
     private fun save() = compose.onNode(hasText("Speichern") and hasClickAction()).performClick()
 
     private fun openPlan() {

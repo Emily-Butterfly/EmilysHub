@@ -102,7 +102,7 @@ fun SafetyPlanScreen(plan: SafetyPlan, onBack: () -> Unit) {
         val shown = parts ?: return@Scaffold
         when {
             editing -> Editing(plan, shown, list, contentPadding, onWrite = { writing = it })
-            shown.none { it.shown } -> Empty(contentPadding, onStart = { editing = true })
+            shown.all { it.entries.isEmpty() } -> Empty(contentPadding, onStart = { editing = true })
             else -> LookedAt(shown.filter { it.shown }, contentPadding)
         }
     }
@@ -306,7 +306,7 @@ private fun WritingPage(plan: SafetyPlan, writing: Writing, parts: List<PlanPart
             }
             is Writing.Heading ->
                 // Her heading as the app's: the app's, also once its wording changes.
-                if (plan.rename(writing.section, text.takeIf { it != default }.orEmpty())) onClose() else problem = R.string.text_too_long
+                if (plan.rename(writing.section, text.takeIf { InputText.singleLine(it) != default }.orEmpty())) onClose() else problem = R.string.text_too_long
         }
     }
 
@@ -344,7 +344,8 @@ private fun WritingPage(plan: SafetyPlan, writing: Writing, parts: List<PlanPart
                 value = text,
                 onValueChange = {
                     problem = null
-                    text = it
+                    // An entry is on one line: a line break typed is a space, as it is saved.
+                    text = if (writing is Writing.Entry) it.replace('\n', ' ') else it
                 },
                 label = { Text(stringResource(if (writing is Writing.Entry) R.string.plan_entry else R.string.plan_heading)) },
                 minLines = if (writing is Writing.Entry) 2 else 1,
