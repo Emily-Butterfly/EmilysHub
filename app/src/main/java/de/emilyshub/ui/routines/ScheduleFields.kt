@@ -1,8 +1,12 @@
 package de.emilyshub.ui.routines
 
 import android.os.Build
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,9 +43,11 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import de.emilyshub.R
 import de.emilyshub.reminders.fullScreenAlarmsAllowed
 import de.emilyshub.routines.FollowUps
+import de.emilyshub.routines.OpensTracking
 import de.emilyshub.routines.Repetition
 import de.emilyshub.routines.RoutineDraft
 import de.emilyshub.routines.TimeWindow
+import de.emilyshub.ui.ChoiceChip
 import de.emilyshub.ui.SectionTitle
 import de.emilyshub.ui.SystemSettings
 import de.emilyshub.ui.clockTime
@@ -376,6 +382,34 @@ fun OnRestDaysField(onRestDays: Boolean, onChange: (Boolean) -> Unit) {
         }
     }
 }
+
+/**
+ * "Öffnet in Tracking" (SPEC.md §2; #169): the entry of Tracking the routine's reminder and its menu on Heute open,
+ * nothing by default; saved there, it ticks the routine off. Tracking learns nothing of the routine.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun OpensTrackingField(opens: OpensTracking?, onChange: (OpensTracking?) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.routine_opens_tracking), style = MaterialTheme.typography.titleSmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChoiceChip(stringResource(R.string.routine_opens_tracking_none), chosen = opens == null) { onChange(null) }
+            OpensTracking.entries.forEach { entry -> ChoiceChip(stringResource(entry.label), chosen = opens == entry) { onChange(entry) } }
+        }
+        Text(
+            stringResource(R.string.routine_opens_tracking_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** What the entry is called, "Morgeneintrag" or "Abendeintrag". */
+internal val OpensTracking.label: Int
+    @StringRes get() = when (this) {
+        OpensTracking.Morning -> R.string.routine_opens_tracking_morning
+        OpensTracking.Evening -> R.string.routine_opens_tracking_evening
+    }
 
 private val WORKDAYS: Set<DayOfWeek> = DayOfWeek.entries.take(5).toSet()
 private const val DEFAULT_INTERVAL = 2

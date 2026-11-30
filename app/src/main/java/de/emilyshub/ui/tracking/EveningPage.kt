@@ -52,6 +52,8 @@ internal fun EveningPage(
     contentPadding: PaddingValues,
     onOpen: (TrackingPage) -> Unit,
     onDone: () -> Unit,
+    /** "Fertig": the entry saved as it stands; else the page left as [onDone] has it (#169). */
+    onSaved: () -> Unit = onDone,
 ) {
     var loaded by remember { mutableStateOf<EveningSheet?>(null) }
     LaunchedEffect(page) {
@@ -113,7 +115,7 @@ internal fun EveningPage(
         title = stringResource(R.string.tracking_evening),
         contentPadding = contentPadding,
         doneEnabled = listOf(fluidNumber, mealsNumber, caffeineNumber, alcoholNumber).none { it.wrong },
-        onDone = onDone,
+        onDone = onSaved,
     ) {
         EntryDayField(modules, EntryKind.Evening, day, original.date.takeIf { sheet.stored }, onChange = { day = it })
         EntryHeading(stringResource(R.string.tracking_symptoms_heading))

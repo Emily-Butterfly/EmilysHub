@@ -252,6 +252,12 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
     val back = { stack = stack.pop() }
     // Here, so that they stay while an entry is open and while another tab shows.
     var tabs by rememberSaveable { mutableStateOf(TabViews()) }
+    // An entry of Tracking opened from a routine (#169), once left, saved or not, goes back to where it was opened from.
+    val changeTabs = { changed: TabViews ->
+        val errand = tabs.errand
+        tabs = changed
+        if (errand != null && changed.errand == null && current == TopLevelDestination.More) current = errand.from
+    }
     // Whether Heute shows yesterday, to catch up on (SPEC.md §1): kept while a screen is open over it, but not past
     // another tab, a new start or the lock, after which Heute shows the day it is again.
     var yesterday by remember { mutableStateOf(false) }
@@ -262,6 +268,19 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
     val startRun = rememberStartRun(hub.runs, hub.routines) { occurrence, routine ->
         // Started again from its reminder while it shows, it is not opened twice.
         Destination.Run(occurrence, routine).let { if (stack.top != it) open(it) }
+    }
+    // "Eintragen" on a routine (#169): the entry of Tracking it opens, behind Tracking's lock too; Heute should it have
+    // been answered meanwhile.
+    val track: suspend (Long) -> Unit = { occurrenceId ->
+        val opens = hub.routines.tracking(occurrenceId)
+        if (opens == null) {
+            current = TopLevelDestination.Today
+        } else {
+            val now = hub.day.now().atZone(hub.day.zone())
+            tabs = tabs.track(TrackingErrand.of(occurrenceId, opens, now, from = current))
+            current = TopLevelDestination.More
+        }
+        yesterday = false
     }
     LaunchedEffect(opening) {
         when (opening) {
@@ -276,6 +295,7 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
                 }
                 else -> startRun(run.occurrenceId, run.routineId)
             }
+            is Opening.Track -> track(opening.occurrenceId)
         }
         onOpened()
     }
@@ -292,7 +312,7 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
         // Heute is the start screen: back from any other area returns there before leaving the app.
         BackHandler(enabled = current != TopLevelDestination.Today) { current = TopLevelDestination.Today }
         // What is open in Sonstiges goes back to its list first; within the Doku or Tracking, to the page it was opened from first.
-        BackHandler(enabled = current == TopLevelDestination.More && tabs.more != null) { tabs = tabs.backInMore() }
+        BackHandler(enabled = current == TopLevelDestination.More && tabs.more != null) { changeTabs(tabs.backInMore()) }
         // Back from yesterday leads to Heute.
         BackHandler(enabled = current == TopLevelDestination.Today && yesterday) { yesterday = false }
         TopLevelScaffold(
@@ -317,9 +337,14 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
             folds = folds,
             onFoldsChange = { folds = it },
             tabs = tabs,
-            onTabsChange = { tabs = it },
+            onTabsChange = changeTabs,
             open = open,
             startRun = startRun,
+            track = { occurrenceId -> scope.launchNow { track(occurrenceId) } },
+            onErrandSaved = {
+                tabs.errand?.let { errand -> scope.launchNow { hub.routines.markDone(errand.occurrenceId) } }
+                changeTabs(tabs.closeMore())
+            },
         )
         if (!settings.remindersAsked) {
             AskOnceSomethingReminds(hub.routines, hub.todos, hub.subscriptions) { scope.launchNow { hub.settings.setRemindersAsked() } }
@@ -500,7 +525,8 @@ private fun AskOnceSomethingReminds(routines: Routines, todos: Todos, subscripti
  * The tabs ([current], [onSelect]) with the bar above them, each tab shown as [tabs] has it ([onTabsChange]); what is
  * tapped there opens over them ([open]). What is open in Sonstiges shows its name in the bar, with the arrow back to the
  * list, back within it as [TabViews.backInMore] has it. Heute shows [yesterday] instead, to catch up on, as [onYesterdayChange] has it,
- * and its blocks open as [folds] has it ([onFoldsChange]); "Starten" there starts a run ([startRun]).
+ * and its blocks open as [folds] has it ([onFoldsChange]); "Starten" there starts a run ([startRun]), "Eintragen" opens a
+ * routine's entry of Tracking ([track], #169), which once saved there says so ([onErrandSaved]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -516,6 +542,8 @@ private fun TopLevelScaffold(
     onTabsChange: (TabViews) -> Unit,
     open: (Destination) -> Unit,
     startRun: (occurrenceId: Long, routineId: Long) -> Unit,
+    track: (occurrenceId: Long) -> Unit,
+    onErrandSaved: () -> Unit,
 ) {
     // Only while Heute shows, for its list and its flame alike, so that both turn to the new day together; none until
     // all of it is there.
@@ -668,6 +696,7 @@ private fun TopLevelScaffold(
                     onOpenTodo = { openTodo(TodoEditorTarget.Edit(it)) },
                     onOpenRoutine = { openRoutine(RoutineEditorTarget.Edit(it)) },
                     onStartRun = { startRun(it.occurrenceId, it.routineId) },
+                    onTrack = { track(it.occurrenceId) },
                     onPractise = { open(Destination.Practice(it)) },
                 )
             }
@@ -733,6 +762,10 @@ private fun TopLevelScaffold(
                     pages = tabs.tracking,
                     onPagesChange = { onTabsChange(tabs.copy(tracking = it)) },
                     contentPadding = contentPadding,
+                    start = tabs.trackingStart,
+                    errand = tabs.errand?.page,
+                    onErrandSaved = onErrandSaved,
+                    onErrandLeft = { onTabsChange(tabs.closeMore()) },
                 )
                 MoreEntry.Warum -> ReasonsBoard(
                     reasons = hub.reasons,

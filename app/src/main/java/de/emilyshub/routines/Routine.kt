@@ -77,6 +77,8 @@ data class Routine(
      * would be; without, it rests on a Schontag ([OccurrenceStatus.Rested]).
      */
     @ColumnInfo(name = "on_rest_days", defaultValue = "0") val onRestDays: Boolean = false,
+    /** The entry of Tracking it opens, if any ("Öffnet in Tracking", SPEC.md §2; #169); none: it opens Heute as any other. */
+    @ColumnInfo(name = "opens_tracking") val opensTracking: OpensTracking? = null,
 ) {
     /** The times it is due on [date]; none if its repetition skips that day, or it has ended by then. */
     fun timesOn(date: LocalDate): List<LocalTime> =
@@ -213,12 +215,17 @@ data class Reminder(
     val hasChecklist: Boolean = false,
     /** How far apart its routine's follow-ups come, which "Starten" puts it off by. */
     val followUpEvery: Duration = FollowUps().every,
+    /** The entry of Tracking its routine opens, if any (#169). */
+    val opensTracking: OpensTracking? = null,
 ) {
     /**
      * Whether "Starten" can run through its checklist (SPEC.md §2, Ablauf-Modus): of a routine with a checklist alone; a
      * joint reminder has none.
      */
     val startable: Boolean get() = hasChecklist && together.isEmpty()
+
+    /** Whether "Eintragen" opens its routine's entry of Tracking (#169): of a routine that opens one, alone; a joint one does not. */
+    val tracks: Boolean get() = opensTracking != null && together.isEmpty()
 
     /** Each occurrence it reminds of, its own first, with its routine's name. */
     val occurrences: List<JointOccurrence>
@@ -256,6 +263,8 @@ data class DueRoutine(
     val coveredBy: String? = null,
     /** The language whose day's workload of cards does it, if any (SPEC.md §15; #106). */
     val vocabulary: VocabularyLanguage? = null,
+    /** The entry of Tracking its routine opens, if any (#169). */
+    val opensTracking: OpensTracking? = null,
 )
 
 /** The language a routine is done by, its cards' workload done (SPEC.md §15; #106): by its id and [name]. */

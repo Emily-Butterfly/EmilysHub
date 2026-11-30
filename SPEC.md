@@ -91,6 +91,7 @@ Startbildschirm ist **Heute**. **Sonstiges** ist eine Liste mit **Ziele** (§6; 
 | Routinen-Ziel (optional) | z. B. „30 Tage Streak“ oder „100 × erledigt“ – für den Fortschritt verknüpfter Ziele (§6) |
 | Erledigt durch Vokabeln | Optional eine Sprache: Ist ihr Tagespensum im Vokabeltrainer geschafft, gilt die Routine an dem Tag als erledigt (§15) |
 | Auch am Schontag | An/aus pro Routine (Standard: aus): fällig wie sonst, statt am Schontag (§1) zu ruhen, etwa für Medikamente |
+| Öffnet in Tracking | Nichts (Standard) · Morgeneintrag · Abendeintrag: „Eintragen“ öffnet den Eintrag des Tages in Tracking (§17, unten) |
 | Status | Aktiv, pausiert, archiviert; Statistik bleibt erhalten |
 
 ### Tracking
@@ -101,6 +102,13 @@ Startbildschirm ist **Heute**. **Sonstiges** ist eine Liste mit **Ziele** (§6; 
 - Pausierte Tage zählen nicht als verpasst.
 - **Ruht**: am Schontag (§1) offen, verpasst oder ausgelassen, bei einer Routine ohne „Auch am Schontag“. Zählt wie ein pausierter Tag weder dafür noch dagegen, erinnert nicht; abgehakt ist sie erledigt wie sonst. Eine Routine „Erledigt durch Vokabeln“ ruht wie die anderen.
 - Am Vortag (§1, Gestern nachtragen) lassen sich verpasste, ausgelassene und offene Fälligkeiten nachträglich als **Erledigt** abhaken; ohne Haken sind sie wieder verpasst.
+
+### Öffnet in Tracking
+
+- Eine Routine mit „Öffnet in Tracking“ führt direkt zum Morgen- oder Abendeintrag des Tages (bis 04:00 der des Vortags, wie in Tracking, §17): das Antippen ihrer Benachrichtigung, „Eintragen“ im Vollbild-Alarm (§3) und „Eintragen“ im Menü der offenen Routine in Heute (§1). Immer erst nach App-Sperre und Tracking-Sperre; ist Tracking noch nicht eingerichtet, öffnet sich dessen Einrichtung.
+- „Fertig“ im Eintrag speichert ihn, hakt die Fälligkeit ab, über die er geöffnet wurde, und führt zurück, woher man kam. Verlassen ohne „Fertig“ (Zurück, anderer Tab) lässt die Routine offen.
+- Tracking speichert nichts über die Routine, die Routine nichts aus Tracking; über den Weg geht nur „gespeichert“. Ein Eintrag, der auf anderem Weg entsteht, hakt nichts ab.
+- Auf dem Sperrbildschirm steht weiter nur, was die Routine dort zeigen darf (§3); das Wort „Tracking“ nie. Ein gemeinsamer Alarm gekoppelter Routinen bietet „Eintragen“ nicht.
 
 ### Gekoppelte Routinen
 
@@ -582,7 +590,7 @@ Ein eigenes Tagebuch zu Befinden, Puls, Blutdruck und Anstrengung, das Muster sa
 - Sperre, Insel-Regeln und Überschreiben gelöschter Daten wie §14: sofort beim Verlassen, im Hintergrund, bei ausgehendem Bildschirm und nach 5 Minuten ohne Eingabe; nicht in Suche, Heute, Statistik oder Benachrichtigungen; keine Verknüpfung mit Routinen oder anderen Bereichen; Tastatur ohne Lernen; Zwischenablage vertraulich.
 - **Ausnahme Messassistent:** Solange ein Stehtest oder eine Ereignismessung läuft, bleibt der Bildschirm an und die 5-Minuten-Sperre ruht. Hintergrund und Bildschirm aus sperren weiter; die Werte bis dahin bleiben erhalten.
 - **Ausnahme Kamera und Speicherdialog:** Für ein Foto (Kamera-App) oder die Arzt-PDF (Speicherdialog) bleibt Tracking offen, nur für diesen einen Ausflug, bis das Ergebnis da ist. Kommt die App ohne Ergebnis wieder nach vorn (über den Launcher etwa), sperrt sie. Bildschirm aus sperrt weiter, zurück nach 5 Minuten oder mehr ohne Berührung auch ([ADR 0003](docs/adr/0003-tracking-photos-in-its-database-trips-out-stay-open.md)).
-- **Erinnern** tut Tracking nicht. Wer erinnert werden will, legt eine normale Routine an (z. B. „Abendeintrag“); sie weiß nichts von Tracking.
+- **Erinnern** tut Tracking nicht. Wer erinnert werden will, legt eine normale Routine an (z. B. „Abendeintrag“); sie weiß nichts von Tracking. Mit „Öffnet in Tracking“ (§2) führt ihre Erinnerung direkt zum Eintrag des Tages, hinter der Tracking-Sperre; gespeichert, ist die Routine erledigt. Tracking erfährt dabei nichts von der Routine, sie nur „gespeichert“.
 - **Backup** in eigener Verschlüsselung wie die Dokumentation (§10); einspielen braucht das Tracking-Passwort, das beim Backup galt. Übernommene Garmin-Werte sind als Kopie im Backup.
 - **Export** nur der Arzt-Zusammenfassung als PDF, nur von Hand (unten).
 - **Alles löschen** im Menü, mit Rückfrage und Eingabe des Passworts.

@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
         private const val EXTRA_RUN_OCCURRENCE = "de.emilyshub.extra.RUN_OCCURRENCE"
         private const val EXTRA_RUN_ROUTINE = "de.emilyshub.extra.RUN_ROUTINE"
         private const val EXTRA_START_OCCURRENCE = "de.emilyshub.extra.START_OCCURRENCE"
+        private const val EXTRA_TRACK_OCCURRENCE = "de.emilyshub.extra.TRACK_OCCURRENCE"
 
         /** The id of the shortcut "Neuer Gedanke" (SPEC.md §16). */
         const val SHORTCUT_CAPTURE = "capture"
@@ -110,6 +111,14 @@ class MainActivity : ComponentActivity() {
             .putExtra(EXTRA_START_OCCURRENCE, occurrenceId)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
+        /**
+         * "Eintragen" on the reminder of the occurrence (#169), or the reminder tapped: opens the entry of Tracking its routine
+         * opens once the app is unlocked, and Tracking too. Nothing is done before the app's lock, as anything may send here.
+         */
+        fun trackFromReminder(context: Context, occurrenceId: Long): Intent = Intent(context, MainActivity::class.java)
+            .putExtra(EXTRA_TRACK_OCCURRENCE, occurrenceId)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
         /** The occurrence whose reminder "Starten" was tapped on; none without a valid one. */
         private fun Intent.startOccurrence(): Long? = getLongExtra(EXTRA_START_OCCURRENCE, 0).takeIf { it > 0 }
 
@@ -131,6 +140,8 @@ class MainActivity : ComponentActivity() {
             // The empty line for a thought, nothing else.
             if (getBooleanExtra(EXTRA_CAPTURE, false)) return Opening.Show(Destination.Capture)
             startOccurrence()?.let { return Opening.StartRun(it) }
+            // An entry of Tracking, only for an open occurrence of a routine that opens one, and behind Tracking's lock.
+            getLongExtra(EXTRA_TRACK_OCCURRENCE, 0).takeIf { it > 0 }?.let { return Opening.Track(it) }
             // A run by valid ids: one not running shows that it ended, as it does in the app.
             val occurrence = getLongExtra(EXTRA_RUN_OCCURRENCE, 0).takeIf { it > 0 }
             val routine = getLongExtra(EXTRA_RUN_ROUTINE, 0).takeIf { it > 0 }

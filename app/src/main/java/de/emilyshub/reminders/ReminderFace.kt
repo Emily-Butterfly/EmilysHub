@@ -27,6 +27,8 @@ data class ReminderFace(
     val onLockScreen: OnLockScreen? = null,
     val each: List<Choice> = emptyList(),
     val startable: Boolean = false,
+    /** Whether "Eintragen" opens its routine's entry of Tracking, as only a routine's that opens one can, never a joint one (#169). */
+    val tracks: Boolean = false,
 ) {
     /** What the lock screen shows of a reminder that allows its name there: the name as [title], and when, [text]. */
     data class OnLockScreen(val title: String, val text: String?)
@@ -51,6 +53,7 @@ data class ReminderFace(
                         emptyList()
                     },
                     startable = reminder.startable,
+                    tracks = reminder.tracks && !due.joint,
                 )
             }
             is DueReminder.OfSubscription -> ReminderFace(

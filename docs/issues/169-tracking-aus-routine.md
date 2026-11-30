@@ -13,19 +13,19 @@ Tracking erinnert bewusst nicht; dafür legt man eine Routine an („Abendeintra
 
 ## Akzeptanzkriterien
 
-- [ ] Routinen-Editor, unter „Mehr Optionen“: **„Öffnet in Tracking“**: nichts (Standard) · Morgeneintrag · Abendeintrag
-- [ ] Gesetzt, öffnen den Eintrag des Tages (bis 04:00 der Vortag, wie in Tracking): das Antippen der Benachrichtigung, „Eintragen“ im Vollbild-Alarm und „Eintragen“ im Menü der Routine in Heute; immer erst nach App-Sperre und Tracking-Sperre
-- [ ] Ist Tracking noch nicht eingerichtet, öffnet sich dessen Einrichtung
-- [ ] Gespeichert, hakt der Eintrag die Fälligkeit der Routine ab, über die er geöffnet wurde, und führt zurück, woher man kam; abgebrochen bleibt sie offen
-- [ ] Tracking speichert nichts über die Routine, die Routine nichts aus Tracking; über den Weg geht nur „gespeichert“
-- [ ] Auf dem Sperrbildschirm steht weiter nur, was die Routine dort zeigen darf (§3); das Wort „Tracking“ nie
-- [ ] Schema-Version eins hoch, Migration mit Test, im Backup (`docs/agents/schema-change.md`)
-- [ ] SPEC.md §2 und §17 (Erinnern) nennen den Weg
+- [x] Routinen-Editor, unter „Mehr Optionen“: **„Öffnet in Tracking“**: nichts (Standard) · Morgeneintrag · Abendeintrag
+- [x] Gesetzt, öffnen den Eintrag des Tages (bis 04:00 der Vortag, wie in Tracking): das Antippen der Benachrichtigung, „Eintragen“ im Vollbild-Alarm und „Eintragen“ im Menü der Routine in Heute; immer erst nach App-Sperre und Tracking-Sperre
+- [x] Ist Tracking noch nicht eingerichtet, öffnet sich dessen Einrichtung
+- [x] Gespeichert, hakt der Eintrag die Fälligkeit der Routine ab, über die er geöffnet wurde, und führt zurück, woher man kam; abgebrochen bleibt sie offen
+- [x] Tracking speichert nichts über die Routine, die Routine nichts aus Tracking; über den Weg geht nur „gespeichert“
+- [x] Auf dem Sperrbildschirm steht weiter nur, was die Routine dort zeigen darf (§3); das Wort „Tracking“ nie
+- [x] Schema-Version eins hoch, Migration mit Test, im Backup (`docs/agents/schema-change.md`)
+- [x] SPEC.md §2 und §17 (Erinnern) nennen den Weg
 
 ## Tests
 
-- [ ] Unit: Ziel je Einstellung, Vortag bis 04:00, gespeichert hakt ab, abgebrochen nicht
-- [ ] UI: aus Heute „Eintragen“ → Tracking-Sperre → Abendeintrag → speichern → Routine erledigt; Editor-Option
+- [x] Unit: Ziel je Einstellung, Vortag bis 04:00, gespeichert hakt ab, abgebrochen nicht
+- [x] UI: aus Heute „Eintragen“ → Tracking-Sperre → Abendeintrag → speichern → Routine erledigt; Editor-Option
 
 ## Entscheidungen
 

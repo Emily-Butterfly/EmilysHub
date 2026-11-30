@@ -304,6 +304,7 @@ fun RoutineEditorScreen(
                 CouplingField(routines, routineId, draft.times.size, draft.coupledWith, onChange = { draft = draft.copy(coupledWith = it) })
                 VocabularyField(offeredLanguages, draft.vocabularyLanguageId, onChange = { draft = draft.copy(vocabularyLanguageId = it) })
                 OnRestDaysField(draft.onRestDays, onChange = { draft = draft.copy(onRestDays = it) })
+                OpensTrackingField(draft.opensTracking, onChange = { draft = draft.copy(opensTracking = it) })
                 FollowUpFields(draft.followUps, onChange = { draft = draft.copy(followUps = it) })
                 RemindingStyleFields(draft.style, tones, onChange = { draft = draft.copy(style = it) })
                 TimeWindowFields(draft.window, onChange = { draft = draft.copy(window = it) })
@@ -357,6 +358,7 @@ private fun optionsSet(draft: RoutineDraft, places: Places, wishes: Wishes, lang
     draft.coupledWith.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.option_coupled, it, it) },
     languages.find { it.id == draft.vocabularyLanguageId }?.let { stringResource(R.string.option_vocabulary, it.name) },
     stringResource(R.string.option_on_rest_days).takeIf { draft.onRestDays },
+    draft.opensTracking?.let { stringResource(R.string.option_opens_tracking, stringResource(it.label)) },
     when {
         draft.followUps == FollowUps() -> null
         draft.followUps.count == 0 -> stringResource(R.string.option_follow_ups_never)

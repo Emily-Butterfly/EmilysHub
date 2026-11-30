@@ -113,6 +113,7 @@ class AlarmActivity : ComponentActivity(), OutsideAppLock {
                         finish()
                     },
                     onStart = ::start,
+                    onTrack = ::track,
                 )
             }
         }
@@ -262,6 +263,17 @@ class AlarmActivity : ComponentActivity(), OutsideAppLock {
         silence()
         drop(alarmed)
         startActivity(MainActivity.startFromReminder(this, alarmed.id))
+    }
+
+    /**
+     * "Eintragen" (#169): the alarm goes on to the next in the queue, and the app opens, behind its lock and Tracking's, at
+     * the entry the routine opens, which saved ticks the one shown off. Until then it stays open.
+     */
+    private fun track() {
+        val alarmed = showing?.alarmed as? Alarmed.Occurrence ?: return
+        silence()
+        drop(alarmed)
+        startActivity(MainActivity.trackFromReminder(this, alarmed.id))
     }
 
     /** What the alarm shows of [alarmed]: its [screen], and what "Später" offers now. */

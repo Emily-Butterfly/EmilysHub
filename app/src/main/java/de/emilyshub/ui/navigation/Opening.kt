@@ -12,4 +12,10 @@ sealed interface Opening : Serializable {
      * Heute if it was answered meanwhile.
      */
     data class StartRun(val occurrenceId: Long) : Opening
+
+    /**
+     * "Eintragen" on the reminder of the occurrence [occurrenceId] (#169), or its reminder tapped: the entry of Tracking its
+     * routine opens, behind Tracking's lock too; Heute if it was answered meanwhile.
+     */
+    data class Track(val occurrenceId: Long) : Opening
 }

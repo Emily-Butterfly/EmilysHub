@@ -38,7 +38,15 @@ import de.emilyshub.ui.island.KeepIslandDraft
  * unfinished, as the page closes and before Tracking locks; what is left empty is "nicht erfasst".
  */
 @Composable
-internal fun MorningPage(tracking: Tracking, modules: TrackingModules, page: TrackingPage.Morning, contentPadding: PaddingValues, onDone: () -> Unit) {
+internal fun MorningPage(
+    tracking: Tracking,
+    modules: TrackingModules,
+    page: TrackingPage.Morning,
+    contentPadding: PaddingValues,
+    onDone: () -> Unit,
+    /** "Fertig": the entry saved as it stands; else the page left as [onDone] has it (#169). */
+    onSaved: () -> Unit = onDone,
+) {
     var loaded by remember { mutableStateOf<MorningSheet?>(null) }
     LaunchedEffect(page) {
         val sheet = modules.entries.morning(page.day)
@@ -78,7 +86,7 @@ internal fun MorningPage(tracking: Tracking, modules: TrackingModules, page: Tra
         contentPadding = contentPadding,
         // Wrong numbers stay to be put right; leaving otherwise saves all but them.
         doneEnabled = listOf(pulseNumber, systolicNumber, diastolicNumber, sleepNumber).none { it.wrong },
-        onDone = onDone,
+        onDone = onSaved,
     ) {
         EntryDayField(modules, EntryKind.Morning, day, original.date.takeIf { sheet.stored }, onChange = { day = it })
         Text(stringResource(R.string.tracking_morning_hint), style = MaterialTheme.typography.bodyMedium)

@@ -32,6 +32,7 @@ import de.emilyshub.routines.ChecklistDraftItem
 import de.emilyshub.routines.FollowUps
 import de.emilyshub.routines.Occurrence
 import de.emilyshub.routines.OccurrenceStatus
+import de.emilyshub.routines.OpensTracking
 import de.emilyshub.routines.Priority
 import de.emilyshub.routines.Repetition
 import de.emilyshub.routines.RoutineDraft
@@ -109,12 +110,13 @@ fun TestApplication.routine(
     nameOnLockScreen: Boolean = false,
     tone: Tone = Tone.Standard,
     coupledWith: Set<Long> = emptySet(),
+    opensTracking: OpensTracking? = null,
 ): Long = runBlocking {
     val draft = RoutineDraft(
         name, description = "", times.map(LocalTime::parse), repetition, followUps,
         RemindingStyle(fullScreen, nameOnLockScreen, tone), window, priority,
         checklist.mapIndexed { i, text -> ChecklistDraftItem(text = text, minutes = minutes.getOrNull(i)) }, tags, places, goal, target, endsOn,
-        coupledWith,
+        coupledWith, opensTracking = opensTracking,
     )
     routines.create(draft)
 }

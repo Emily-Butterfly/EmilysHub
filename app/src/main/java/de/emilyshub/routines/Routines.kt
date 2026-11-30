@@ -304,6 +304,7 @@ class Routines(
                         endsOn = routine.endsOn,
                         coveredBy = occurrence.coveredBy?.let(names::get),
                         vocabulary = routine.vocabularyLanguageId?.let(vocabulary::get),
+                        opensTracking = routine.opensTracking,
                     )
                 }
                 .sortedWith(compareBy<DueRoutine> { it.dueAt.toInstant() }.thenBy(InputText.byName) { it.name })
@@ -335,6 +336,15 @@ class Routines(
     }
 
     suspend fun markDone(occurrenceId: Long) = setStatus(occurrenceId, OccurrenceStatus.Done)
+
+    /**
+     * The entry of Tracking the occurrence opens ("Eintragen", #169): its routine's, while the occurrence is open and its
+     * routine active; none otherwise, as for one answered meanwhile.
+     */
+    suspend fun tracking(occurrenceId: Long): OpensTracking? = withContext(io) {
+        val occurrence = dao.occurrence(occurrenceId)?.takeIf { it.status == OccurrenceStatus.Open } ?: return@withContext null
+        dao.get(occurrence.routineId)?.takeIf { it.status == RoutineStatus.Active }?.opensTracking
+    }
 
     /**
      * The Tagespensum of the language [languageId] is geschafft (SPEC.md §15): each active routine done by it is done
@@ -778,6 +788,7 @@ class Routines(
             routineId = routine.id,
             hasChecklist = of.checklistItemIds.isNotEmpty(),
             followUpEvery = routine.followUps.every,
+            opensTracking = routine.opensTracking,
         )
     }
 

@@ -65,6 +65,7 @@
     <string name="today_waiting_for">Wartet auf %1$s</string>
     <string name="names_or">" oder "</string>
     <string name="today_undo">Rückgängig</string>
+    <string name="today_track">Eintragen</string>
     <string name="rest_day">Schontag</string>
     <string name="today_rest_day">%1$s · Schontag</string>
     <string name="rest_day_is">Schontag: Routinen ruhen, keine Serie bricht.</string>
@@ -1709,6 +1710,12 @@
     <string name="option_vocabulary">durch Vokabeln: %1$s</string>
     <string name="option_on_rest_days">auch am Schontag</string>
     <string name="routine_on_rest_days">Auch am Schontag</string>
+    <string name="option_opens_tracking">öffnet %1$s</string>
+    <string name="routine_opens_tracking">Öffnet in Tracking</string>
+    <string name="routine_opens_tracking_none">Nichts</string>
+    <string name="routine_opens_tracking_morning">Morgeneintrag</string>
+    <string name="routine_opens_tracking_evening">Abendeintrag</string>
+    <string name="routine_opens_tracking_hint">„Eintragen“ in der Erinnerung und in Heute öffnet den Eintrag des Tages. Gespeichert, ist die Routine erledigt. Tracking erfährt nichts von der Routine.</string>
     <string name="routine_on_rest_days_summary">Fällig wie sonst, statt an einem Schontag zu ruhen, etwa für Medikamente.</string>
     <string name="today_by_vocabulary">durch Vokabeln: %1$s</string>
     <string name="wish_card_goal">Karten-Ziel</string>

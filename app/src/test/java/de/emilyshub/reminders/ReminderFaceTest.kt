@@ -2,6 +2,7 @@ package de.emilyshub.reminders
 
 import de.emilyshub.ledger.SubscriptionReminder
 import de.emilyshub.routines.JointOccurrence
+import de.emilyshub.routines.OpensTracking
 import de.emilyshub.routines.Reminder
 import de.emilyshub.todos.Due
 import de.emilyshub.todos.TodoReminder
@@ -39,10 +40,11 @@ class ReminderFaceTest {
         onLockScreen: Boolean = false,
         together: List<JointOccurrence> = emptyList(),
         checklist: Boolean = false,
+        opensTracking: OpensTracking? = null,
     ) = DueReminder.OfOccurrence(
         Reminder(
             1, name, dueAt, dueAt.plusHours(1).toInstant(), RemindingStyle(nameOnLockScreen = onLockScreen), together,
-            routineId = 5, hasChecklist = checklist,
+            routineId = 5, hasChecklist = checklist, opensTracking = opensTracking,
         ),
     )
 
@@ -105,5 +107,16 @@ class ReminderFaceTest {
         val joint = routine(checklist = true, together = listOf(JointOccurrence(2, "Atmen", nameOnLockScreen = false)))
         assertFalse(ReminderFace.of(joint, today, words).startable)
         assertFalse(ReminderFace.of(todo(), today, words).startable)
+    }
+
+    @Test
+    fun `a routine's that opens an entry of Tracking offers Eintragen, never on the lock screen nor a joint one`() {
+        val evening = ReminderFace.of(routine(opensTracking = OpensTracking.Evening), today, words)
+        assertTrue(evening.tracks)
+        // The lock screen shows no more than without, and never says Tracking.
+        assertNull(evening.onLockScreen)
+        val joint = routine(opensTracking = OpensTracking.Evening, together = listOf(JointOccurrence(2, "Atmen", nameOnLockScreen = false)))
+        assertFalse(ReminderFace.of(joint, today, words).tracks)
+        assertFalse(ReminderFace.of(routine(), today, words).tracks)
     }
 }

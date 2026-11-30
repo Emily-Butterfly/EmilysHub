@@ -48,33 +48,58 @@ import java.time.LocalDate
 
 /**
  * Tracking in the tab of Sonstiges (SPEC.md §17): behind its [IslandGate], as the Doku is, and only once unlocked its
- * [pages] ([onPagesChange]). Each unlock starts on its start page.
+ * [pages] ([onPagesChange]). Each unlock starts on [start]: its start page, or with the entry opened from a routine over
+ * it ([errand], #169), whose saving and leaving it tells ([onErrandSaved], [onErrandLeft]).
  */
 @Composable
-internal fun TrackingArea(hub: Hub, pages: TrackingPages, onPagesChange: (TrackingPages) -> Unit, contentPadding: PaddingValues) {
+internal fun TrackingArea(
+    hub: Hub,
+    pages: TrackingPages,
+    onPagesChange: (TrackingPages) -> Unit,
+    contentPadding: PaddingValues,
+    start: TrackingPages = TrackingPages(),
+    errand: TrackingPage? = null,
+    onErrandSaved: () -> Unit = {},
+    onErrandLeft: () -> Unit = {},
+) {
     val tracking = hub.tracking
     IslandGate(
         island = tracking,
         texts = TRACKING_TEXTS,
         contentPadding = contentPadding,
-        // What was open goes with the lock: the next unlock starts on the start page.
-        onLocked = { if (pages != TrackingPages()) onPagesChange(TrackingPages()) },
+        // What was open goes with the lock: the next unlock starts on [start], the start page or an entry opened from a routine.
+        onLocked = { if (pages != start) onPagesChange(start) },
     ) {
         // Health Connect is read only while Tracking is open (SPEC.md §17): once as it opens, then by "Jetzt lesen".
         LaunchedEffect(tracking) { hub.trackingModules.garmin.read() }
-        OpenPage(tracking, hub.trackingModules, pages, onPagesChange, contentPadding)
+        OpenPage(tracking, hub.trackingModules, pages, onPagesChange, contentPadding, errand, onErrandSaved, onErrandLeft)
     }
 }
 
-/** The page of the open Tracking on top of [pages]. */
+/**
+ * The page of the open Tracking on top of [pages]. The entry opened from a routine, [errand] (#169), saved with "Fertig"
+ * says so ([onErrandSaved]); left otherwise, as when it cannot be opened, [onErrandLeft].
+ */
 @Composable
-private fun OpenPage(tracking: Tracking, modules: TrackingModules, pages: TrackingPages, onPagesChange: (TrackingPages) -> Unit, contentPadding: PaddingValues) {
+private fun OpenPage(
+    tracking: Tracking,
+    modules: TrackingModules,
+    pages: TrackingPages,
+    onPagesChange: (TrackingPages) -> Unit,
+    contentPadding: PaddingValues,
+    errand: TrackingPage?,
+    onErrandSaved: () -> Unit,
+    onErrandLeft: () -> Unit,
+) {
     val open = { page: TrackingPage -> onPagesChange(pages.open(page)) }
     val back = { onPagesChange(pages.back()) }
+    val ofErrand = errand != null && pages.top == errand
+    val left = if (ofErrand) onErrandLeft else back
+    val saved = if (ofErrand) onErrandSaved else back
     when (val page = pages.top) {
         TrackingPage.Home -> TrackingHome(tracking, modules, contentPadding, onOpen = open)
-        is TrackingPage.Morning -> MorningPage(tracking, modules, page, contentPadding, onDone = back)
-        is TrackingPage.Evening -> EveningPage(tracking, modules, page, contentPadding, onOpen = open, onDone = back)
+        is TrackingPage.Morning -> MorningPage(tracking, modules, page, contentPadding, onDone = left, onSaved = saved)
+        is TrackingPage.Evening -> EveningPage(tracking, modules, page, contentPadding, onOpen = open, onDone = left, onSaved = saved)
         TrackingPage.Symptoms -> SymptomsPage(tracking, modules.symptoms, contentPadding)
         TrackingPage.Medications -> MedicationsPage(tracking, modules.medications, contentPadding, onOpen = { open(TrackingPage.Medication(it)) })
         is TrackingPage.Medication -> MedicationPage(tracking, modules, page, contentPadding, onDone = back)

@@ -9,6 +9,7 @@ import de.emilyshub.ledger.TotalBudgetKind
 import de.emilyshub.notes.NoteSort
 import de.emilyshub.reminders.Tone
 import de.emilyshub.routines.OccurrenceStatus
+import de.emilyshub.routines.OpensTracking
 import de.emilyshub.routines.Priority
 import de.emilyshub.routines.Repetition
 import de.emilyshub.routines.RoutineDraft
@@ -159,6 +160,12 @@ class Converters {
 
     @TypeConverter
     fun toRoutineStatus(text: String): RoutineStatus = RoutineStatus.entries.first { it.stored == text }
+
+    @TypeConverter
+    fun fromOpensTracking(opens: OpensTracking?): String? = opens?.stored
+
+    @TypeConverter
+    fun toOpensTracking(text: String?): OpensTracking? = text?.let { stored -> OpensTracking.entries.first { it.stored == stored } }
 
     @TypeConverter
     fun fromStatus(status: OccurrenceStatus): String = status.stored

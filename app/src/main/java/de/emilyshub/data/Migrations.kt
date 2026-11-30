@@ -948,3 +948,9 @@ val MIGRATION_65_66 = object : Migration(65, 66) {
     }
 }
 
+/** 66 → 67: a routine may open an entry of Tracking ("Öffnet in Tracking", SPEC.md §2; #169), which none of those there does. */
+val MIGRATION_66_67 = object : Migration(66, 67) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `routines` ADD COLUMN `opens_tracking` TEXT")
+    }
+}

@@ -232,7 +232,13 @@ class ReminderNotifications(
         return builder(channel, face.title, text, alert, offering, publicVersion(face.onLockScreen))
             .setWhen(reminder.dueAt.toInstant().toEpochMilli())
             .setShowWhen(true)
-            .asAlarmIf(reminder.style.fullScreen, Alarmed.Occurrence(reminder.occurrenceId), alert, otherwise = openApp())
+            // Tapped, one whose routine opens an entry of Tracking opens that (#169); the alarm offers "Eintragen" itself.
+            .asAlarmIf(
+                reminder.style.fullScreen,
+                Alarmed.Occurrence(reminder.occurrenceId),
+                alert,
+                otherwise = if (face.tracks) track(reminder.occurrenceId) else openApp(),
+            )
             .apply { actions.forEach(::addAction) }
             .build()
     }
@@ -368,6 +374,17 @@ class ReminderNotifications(
         return Notification.Action.Builder(null, context.getString(R.string.run_start), operation)
             .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setAuthenticationRequired(true) }
             .build()
+    }
+
+    /**
+     * "Eintragen" (#169): opens the app at the entry of Tracking the occurrence's routine opens, behind the app's lock and
+     * Tracking's, as tapping its reminder does.
+     */
+    private fun track(occurrenceId: Long): PendingIntent {
+        val intent = MainActivity.trackFromReminder(context, occurrenceId)
+            // Tells the intents of different occurrences apart, so that each keeps its own extras.
+            .setIdentifier("${tagOf(occurrenceId)}:track")
+        return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
     /** The full-screen alarm for what it is [about], shown over the lock screen too, as [alarmIntent] has it. */

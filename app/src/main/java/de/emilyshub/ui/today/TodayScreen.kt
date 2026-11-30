@@ -117,6 +117,7 @@ fun TodayScreen(
     onOpenTodo: (Long) -> Unit = {},
     onOpenRoutine: (Long) -> Unit = {},
     onStartRun: (DueRoutine) -> Unit = {},
+    onTrack: (DueRoutine) -> Unit = {},
     onPractise: (languageId: Long) -> Unit = {},
     capture: @Composable () -> Unit = {},
 ) {
@@ -141,7 +142,7 @@ fun TodayScreen(
         }
     }
     val unrest: () -> Unit = { scope.launchNow { heute.unrest(today) } }
-    val onHeute = remember(heute, scope, snackbar, tickedMessage, movedMessage, undoLabel, today, onOpenTodo, onOpenRoutine, onStartRun, onPractise) {
+    val onHeute = remember(heute, scope, snackbar, tickedMessage, movedMessage, undoLabel, today, onOpenTodo, onOpenRoutine, onStartRun, onPractise, onTrack) {
         OnHeute(
             today = today,
             // Ticked off, it goes to what is over; the bar brings it back.
@@ -161,6 +162,7 @@ fun TodayScreen(
             openRoutine = onOpenRoutine,
             startRun = onStartRun,
             practise = onPractise,
+            track = onTrack,
         )
     }
     val blocks = day.blocks
@@ -427,7 +429,8 @@ private typealias Act = (suspend Heute.() -> Unit) -> Unit
  * What an entry on Heute offers besides its box (SPEC.md §1): ticking it off, with a bar to undo that ([tickOff]), and
  * its menu, to [move] a to-do to another day from [today], with a bar to undo that too, and to open a to-do or routine in
  * its editor ([openTodo], [openRoutine]), to run through an open routine's checklist step by step ([startRun], SPEC.md §2,
- * Ablauf-Modus), and to practise the cards of the language one is done by ([practise], #106). Yesterday's entries,
+ * Ablauf-Modus), to practise the cards of the language one is done by ([practise], #106), and to open the entry of
+ * Tracking an open routine opens ([track], #169). Yesterday's entries,
  * caught up on, offer none of it.
  */
 private class OnHeute(
@@ -438,6 +441,7 @@ private class OnHeute(
     val openRoutine: (Long) -> Unit,
     val startRun: (DueRoutine) -> Unit,
     val practise: (languageId: Long) -> Unit,
+    val track: (DueRoutine) -> Unit,
 )
 
 /** Ticks [entry] off through [onHeute] where there is one, or unticks it; otherwise as [catchingUp] has it. */
@@ -468,6 +472,10 @@ private fun RoutineEntry(entry: TodayEntry.OfRoutine, today: LocalDate, act: Act
         ) {
             onHeute ?: return@DueRoutineRow
             MoreMenu(routine.name, menuOpen, onExpandedChange = { menuOpen = it }) { close ->
+                // The entry of Tracking it opens, while it is open (#169).
+                if (routine.opensTracking != null && routine.offer == RoutineOffer.SkipOrDrop) {
+                    MoreMenuItem(stringResource(R.string.today_track), close) { onHeute.track(routine) }
+                }
                 if (routine.offer == RoutineOffer.SkipOrDrop) {
                     MoreMenuItem(stringResource(R.string.today_skip), close) { act { skip(routine) } }
                     MoreMenuItem(stringResource(R.string.today_drop), close) { act { drop(routine) } }

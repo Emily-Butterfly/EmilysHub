@@ -24,15 +24,29 @@ data class TabViews(
     val doku: DokuPages = DokuPages(),
     val tracking: TrackingPages = TrackingPages(),
     val warumEditing: Boolean = false,
+    /** The entry of Tracking opened from a routine, while it is open (#169). */
+    val errand: TrackingErrand? = null,
 ) : Serializable {
-    /** With Sonstiges' list showing again, the pages of the Doku and Tracking closed, and Mein Warum no longer edited. */
-    fun closeMore(): TabViews = copy(more = null, doku = DokuPages(), tracking = TrackingPages(), warumEditing = false)
+    /**
+     * With Sonstiges' list showing again, the pages of the Doku and Tracking closed, and Mein Warum no longer edited; an
+     * entry opened from a routine left without being saved (#169).
+     */
+    fun closeMore(): TabViews = copy(more = null, doku = DokuPages(), tracking = TrackingPages(), warumEditing = false, errand = null)
+
+    /** Tracking open at the entry of [errand] (#169), over its start page, which a lock of Tracking goes back to ([trackingStart]). */
+    fun track(errand: TrackingErrand): TabViews =
+        copy(more = MoreEntry.Tracking, tracking = TrackingPages().open(errand.page), warumEditing = false, errand = errand)
+
+    /** The pages Tracking starts on once unlocked: the entry opened from a routine, while it is (#169), else its start page. */
+    val trackingStart: TrackingPages get() = errand?.let { TrackingPages().open(it.page) } ?: TrackingPages()
 
     /**
      * Back within Sonstiges: within the Doku or Tracking to the page it was opened from first, from editing Mein Warum to
-     * looking at it, else to the list ([closeMore]).
+     * looking at it, else to the list ([closeMore]); from an entry opened from a routine, out of Tracking (#169).
      */
     fun backInMore(): TabViews = when {
+        // Back from the entry opened from a routine leaves it unsaved, to where it was opened from (#169).
+        more == MoreEntry.Tracking && errand != null && tracking.top == errand.page -> closeMore()
         more == MoreEntry.Doku && doku.canGoBack -> copy(doku = doku.back())
         more == MoreEntry.Warum && warumEditing -> copy(warumEditing = false)
         more == MoreEntry.Tracking && tracking.canGoBack -> copy(tracking = tracking.back())

@@ -49,6 +49,7 @@ import de.emilyshub.routines.ChecklistTick
 import de.emilyshub.routines.FollowUps
 import de.emilyshub.routines.Occurrence
 import de.emilyshub.routines.OccurrenceStatus
+import de.emilyshub.routines.OpensTracking
 import de.emilyshub.routines.Priority
 import de.emilyshub.routines.Repetition
 import de.emilyshub.routines.RestDay
@@ -1387,6 +1388,24 @@ class HubDatabaseMigrationTest {
             routines.insertRestDay(RestDay(LocalDate.parse("2026-10-23")))
             assertEquals(true, routines.get(1)?.onRestDays)
             assertEquals(true, routines.isRestDay(LocalDate.parse("2026-10-23")))
+        }
+    }
+
+    @Test
+    fun `version 66 moves to version 67 with the routines opening nothing in Tracking and then one opening an entry is kept`() {
+        createAtVersion(66) {
+            it.execSQL(
+                "INSERT INTO routines (id, name, description, times, repetition, planned_from) " +
+                    "VALUES (1, 'Abendeintrag', '', '20:00', 'daily', '2026-10-01T06:00:00Z')",
+            )
+        }
+
+        withMigratedDatabase { database ->
+            val routines = database.routines()
+            val evening = checkNotNull(routines.get(1))
+            assertEquals(null, evening.opensTracking)
+            routines.update(evening.copy(opensTracking = OpensTracking.Evening))
+            assertEquals(OpensTracking.Evening, routines.get(1)?.opensTracking)
         }
     }
 
