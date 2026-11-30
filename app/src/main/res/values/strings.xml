@@ -1555,6 +1555,10 @@
     <string name="card_transcription">Umschrift</string>
     <string name="card_note">Notiz</string>
     <string name="card_example">Beispielsatz</string>
+    <string name="card_root">Wurzel</string>
+    <string name="card_root_family">Gleiche Wurzel: %1$s</string>
+    <string name="card_root_family_label">Gleiche Wurzel:</string>
+    <string name="practice_root">Wurzel %1$s</string>
     <string name="card_example_not_found">Die Vorderseite steht so nicht im Satz; er wird erst nach dem Aufdecken gezeigt.</string>
     <string name="card_topic">Thema</string>
     <string name="card_topic_none">Ohne Thema</string>
@@ -1580,11 +1584,30 @@
     <string name="cards_new_per_day_text">Wie viele neue Karten das Tagespensum höchstens nimmt, von 0 bis 50.</string>
     <string name="cards_answering">Abfrage</string>
     <string name="cards_hide_vowel_marks">Vokalzeichen in der Frage ausblenden</string>
+    <string name="cards_hide_vowel_marks_value">Vokalzeichen ausblenden: %1$s</string>
+    <string name="cards_hide_vowel_marks_never_value">nie</string>
+    <string name="cards_hide_vowel_marks_when_sure_value">bei sicheren Karten</string>
+    <string name="cards_hide_vowel_marks_always_value">immer</string>
+    <string name="cards_hide_vowel_marks_never">Nie</string>
+    <string name="cards_hide_vowel_marks_when_sure">Bei sicheren Karten</string>
+    <string name="cards_hide_vowel_marks_always">Immer</string>
+    <string name="cards_hide_vowel_marks_text">Ob die Vorderseite in der Frage ohne Vokalzeichen steht: nie, bei Karten, die in dieser Richtung sicher sind (zuletzt mindestens 21 Tage Abstand), oder immer. Aufgedeckt steht sie mit ihnen; in der Rückrichtung ändert sich nichts.</string>
+    <string name="cards_roots">Wurzeln</string>
     <string name="cards_answering_reveal_value">Abfrage: aufdecken</string>
     <string name="cards_answering_typed_value">Abfrage: eintippen</string>
     <string name="cards_answering_reveal">Aufdecken</string>
     <string name="cards_answering_typed">Eintippen</string>
     <string name="cards_answering_text">Ob die Antwort aufgedeckt oder eingetippt wird, in der täglichen Abfrage wie beim Thema und der Prüfung üben. Bewertet wird in beiden Fällen von Hand.</string>
+    <string name="cards_listening">Lesen oder hören</string>
+    <string name="cards_listening_read_value">Abfrage: lesen</string>
+    <string name="cards_listening_listen_value">Abfrage: hören</string>
+    <string name="cards_listening_read">Lesen</string>
+    <string name="cards_listening_listen">Hören</string>
+    <string name="cards_listening_text">Beim Hören liest die Stimme der Sprache die Vorderseite vor, statt sie zu zeigen; „Aufdecken“ zeigt sie. In der Rückrichtung wird sie aufgedeckt vorgelesen. Ist die Stimme nicht mehr auf dem Handy, fragt die Abfrage wieder lesend.</string>
+    <string name="cards_slower">Langsamer vorlesen</string>
+    <string name="cards_slower_value">Langsamer: %1$d %%</string>
+    <string name="cards_slower_option">%1$d %%</string>
+    <string name="cards_slower_text">Wie schnell „Langsamer“ beim Hören vorliest, gemessen am gewohnten Tempo.</string>
     <string name="cards_today_due_new">Heute: %1$d fällig · %2$d neu</string>
     <string name="cards_today_due">Heute: %1$d fällig</string>
     <string name="cards_today_new">Heute: %1$d neu</string>
@@ -1607,6 +1630,9 @@
     <string name="card_both_ways_off_text">Was für die Rückrichtung geplant wurde, geht beim Speichern verloren. Die Hinrichtung bleibt, wie sie ist.</string>
     <string name="card_both_ways_off">Nicht mehr abfragen</string>
     <string name="practice_reveal">Aufdecken</string>
+    <string name="practice_listen_again">Nochmal hören</string>
+    <string name="practice_listen_slower">Langsamer</string>
+    <string name="practice_voice_gone">Die Stimme ist nicht mehr auf dem Handy. Die Abfrage fragt wieder lesend.</string>
     <string name="practice_check">Prüfen</string>
     <string name="practice_unknown">Weiß nicht</string>
     <string name="practice_answer">Antwort</string>
@@ -1677,6 +1703,18 @@
         <item quantity="one">Protokoll gespeichert: %d Antwort</item>
         <item quantity="other">Protokoll gespeichert: %d Antworten</item>
     </plurals>
+    <string name="vocab_progress_write">Lernstand in Vokabeldatei schreiben</string>
+    <plurals name="vocab_progress_hint">
+        <item quantity="one">In der neuen Fassung bekommt %d Vokabel mit Karte ihren Status und Fehlerzähler, alles andere bleibt; die gewählte Datei wird nicht geändert. Die Datei ist nicht verschlüsselt.</item>
+        <item quantity="other">In der neuen Fassung bekommen %d Vokabeln mit Karte ihren Status und Fehlerzähler, alles andere bleibt; die gewählte Datei wird nicht geändert. Die Datei ist nicht verschlüsselt.</item>
+    </plurals>
+    <string name="vocab_progress_continue">Weiter</string>
+    <string name="vocab_progress_none_with_card">Keine Vokabel der Datei hat eine Karte in dieser Sprache.</string>
+    <string name="vocab_progress_failed">Die Vokabeldatei konnte nicht gespeichert werden.</string>
+    <plurals name="vocab_progress_saved">
+        <item quantity="one">Lernstand gespeichert: %d Vokabel</item>
+        <item quantity="other">Lernstand gespeichert: %d Vokabeln</item>
+    </plurals>
     <string name="vocab_file_summary">%1$d neu · %2$d geändert · %3$d unverändert</string>
     <string name="vocab_file_up_to_date">Alles schon aktuell</string>
     <string name="vocab_file_take_over">Übernehmen</string>
@@ -1687,6 +1725,7 @@
     <string name="vocab_file_field_back">Rückseite</string>
     <string name="vocab_file_field_note">Notiz</string>
     <string name="vocab_file_field_topic">Thema</string>
+    <string name="vocab_file_field_root">Wurzel</string>
     <string name="vocab_file_too_large">Die Datei ist größer als 3 MB und wird nicht gelesen.</string>
     <string name="vocab_file_too_many">Die Datei hat mehr als 5 000 Vokabeln und wird nicht gelesen.</string>
     <string name="vocab_file_not_vocab_file">Die Datei ist keine Vokabeldatei: ein JSON-Objekt mit der Liste „vokabeln“.</string>

@@ -13,20 +13,20 @@ Der Tutor führt in `vokabeln.json` je Vokabel `status` und `fehler_zaehler` von
 
 ## Akzeptanzkriterien
 
-- [ ] Menü des Reiters Karten: **„Lernstand in Vokabeldatei schreiben“**: Dateiwähler für die aktuelle Vokabeldatei, dann der Speicherdialog (Vorschlag „vokabeln.json“) für die neue Fassung
-- [ ] Die neue Fassung ist die gewählte Datei, in der nur `status` und `fehler_zaehler` der Vokabeln mit Karte neu gesetzt sind; alle anderen Felder, Vokabeln ohne Karte und die Reihenfolge bleiben; in `meta` werden `gesamt_bekannt` und `gesamt_neu` nachgezählt, wenn es sie gibt
-- [ ] `status`: „bekannt“, wenn die Karte sicher ist (in beiden Richtungen, wenn sie so abgefragt wird); „in_arbeit“, wenn sie schon abgefragt wurde; sonst „neu“
-- [ ] `fehler_zaehler`: die Antworten „Nochmal“ im Protokoll der Karte, ohne die allererste Antwort je Richtung (da war sie noch nicht gelernt, wie in der Auswertung)
-- [ ] Zugeordnet wird wie beim Abgleich über den Schlüssel (`id`, sonst `ar_unvokalisiert`)
-- [ ] Vor dem Speichern der Hinweis: Die Datei ist nicht verschlüsselt
-- [ ] **Fortschritt bleibt:** Der Abgleich (#165) übergeht `status` und `fehler_zaehler` weiter; Planung, Protokoll und „sicher“ ändert er nie
-- [ ] SPEC.md §15 nennt es
+- [x] Menü des Reiters Karten: **„Lernstand in Vokabeldatei schreiben“**: Dateiwähler für die aktuelle Vokabeldatei, dann der Speicherdialog (Vorschlag „vokabeln.json“) für die neue Fassung
+- [x] Die neue Fassung ist die gewählte Datei, in der nur `status` und `fehler_zaehler` der Vokabeln mit Karte neu gesetzt sind; alle anderen Felder, Vokabeln ohne Karte und die Reihenfolge bleiben; in `meta` werden `gesamt_bekannt` und `gesamt_neu` nachgezählt, wenn es sie gibt
+- [x] `status`: „bekannt“, wenn die Karte sicher ist (in beiden Richtungen, wenn sie so abgefragt wird); „in_arbeit“, wenn sie schon abgefragt wurde; sonst „neu“
+- [x] `fehler_zaehler`: die Antworten „Nochmal“ im Protokoll der Karte, ohne die allererste Antwort je Richtung (da war sie noch nicht gelernt, wie in der Auswertung)
+- [x] Zugeordnet wird wie beim Abgleich über den Schlüssel (`id`, sonst `ar_unvokalisiert`)
+- [x] Vor dem Speichern der Hinweis: Die Datei ist nicht verschlüsselt
+- [x] **Fortschritt bleibt:** Der Abgleich (#165) übergeht `status` und `fehler_zaehler` weiter; Planung, Protokoll und „sicher“ ändert er nie
+- [x] SPEC.md §15 nennt es
 
 ## Tests
 
-- [ ] Unit: Status je Fall (neu, in Arbeit, sicher, beide Richtungen), Fehlerzähler ohne erste Antwort, Vokabel ohne Karte unverändert, `meta` nachgezählt, Reihenfolge und unbekannte Felder bleiben
-- [ ] Unit: Lernstand schreiben, Datei mit anderem `status` und `fehler_zaehler` abgleichen → Planung, Protokoll und „sicher“ unverändert
-- [ ] UI: Datei wählen, neue Fassung speichern
+- [x] Unit: Status je Fall (neu, in Arbeit, sicher, beide Richtungen), Fehlerzähler ohne erste Antwort, Vokabel ohne Karte unverändert, `meta` nachgezählt, Reihenfolge und unbekannte Felder bleiben
+- [x] Unit: Lernstand schreiben, Datei mit anderem `status` und `fehler_zaehler` abgleichen → Planung, Protokoll und „sicher“ unverändert
+- [x] UI: Datei wählen, neue Fassung speichern
 
 ## Entscheidungen
 

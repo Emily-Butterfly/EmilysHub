@@ -37,6 +37,19 @@ class SpeechTest {
     }
 
     @Test
+    fun `the voices of a language called in English come first too, Thai as Thailändisch`() {
+        val voices = listOf(
+            OfflineVoice("ar-local", Locale("ar")),
+            OfflineVoice("th-local", Locale("th", "TH")),
+        )
+
+        assertEquals(listOf("th-local", "ar-local"), OfflineVoice.offeredTo("Thai", voices).map { it.name })
+        assertEquals(listOf("th-local", "ar-local"), OfflineVoice.offeredTo("Thailändisch", voices).map { it.name })
+        assertEquals(listOf("ar-local", "th-local"), OfflineVoice.offeredTo("Arabic", voices).map { it.name })
+        assertEquals(listOf("ar-local", "th-local"), OfflineVoice.offeredTo("Arabisch", voices).map { it.name })
+    }
+
+    @Test
     fun `a voice is shown by its language and country in German, and its name`() {
         assertEquals("Arabisch (Ägypten) · ar-local", OfflineVoice("ar-local", Locale("ar", "EG")).label)
     }

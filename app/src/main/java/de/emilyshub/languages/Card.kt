@@ -20,7 +20,8 @@ import java.time.LocalDate
  * them. Asked [bothWays] (#141), it is also asked from its back to its front, planned on its own as the [reverse]
  * fields say, as a second card would be. Optionally an [example], a sentence in its language with its front in it, which
  * the practice shows (#155; [ExampleSentence]). Made or changed by a Vokabeldatei (#165; [Reconciliation]), the key of its
- * vocable there ([vocabKey]), none for a card made by hand. Its language cannot be deleted while it is there.
+ * vocable there ([vocabKey]), none for a card made by hand. Optionally its [root], the Wurzel of its word, several of a
+ * phrase split by "/" (#172; [Roots]). Its language cannot be deleted while it is there.
  */
 @Entity(
     tableName = "cards",
@@ -53,6 +54,7 @@ data class Card(
     @ColumnInfo(name = "reverse_interval") val reverseInterval: Int? = null,
     @ColumnInfo(defaultValue = "") val example: String = "",
     @ColumnInfo(name = "vocab_key") val vocabKey: String? = null,
+    @ColumnInfo(defaultValue = "") val root: String = "",
 ) : Serializable {
     /** It asked from its front, and, [bothWays], from its back too: what a day's workload and a topic take. */
     val prompts: List<Prompt> get() = listOfNotNull(Prompt(this), Prompt(this, reverse = true).takeIf { bothWays })
@@ -104,6 +106,9 @@ data class Card(
 
         /** The longest a card's Beispielsatz may be, in characters (#155). */
         const val EXAMPLE_MAX = 500
+
+        /** The longest a card's Wurzel may be, in characters (#172). */
+        const val ROOT_MAX = 100
 
         /** From how long an interval on a card is "sicher", in days, as Anki calls a card "mature". */
         const val SURE_DAYS = 21
@@ -232,6 +237,7 @@ enum class CardProblem {
     TranscriptionTooLong,
     NoteTooLong,
     ExampleTooLong,
+    RootTooLong,
 
     /** Its topic is not of its language, or gone: only when saving. */
     TopicNotOffered,
@@ -239,7 +245,8 @@ enum class CardProblem {
 
 /**
  * A card as typed into its editor: [front], [back], [transcription], [note], [topicId], whether it is asked
- * [bothWays] (#141) and its Beispielsatz, [example] (#155). Serializable, so the editor keeps it.
+ * [bothWays] (#141), its Beispielsatz, [example] (#155), and its Wurzel, [root] (#172). Serializable, so the editor
+ * keeps it.
  */
 data class CardDraft(
     val front: String = "",
@@ -249,22 +256,24 @@ data class CardDraft(
     val topicId: Long? = null,
     val bothWays: Boolean = false,
     val example: String = "",
+    val root: String = "",
 ) : Serializable {
-    /** As it is saved: the front, transcription and example on a single line, the back and note cleaned. */
+    /** As it is saved: the front, transcription, example and root on a single line, the back and note cleaned. */
     fun cleaned() = copy(
         front = InputText.singleLine(front),
         back = InputText.multiLine(back).trim(),
         transcription = InputText.singleLine(transcription),
         note = InputText.multiLine(note).trim(),
         example = InputText.singleLine(example),
+        root = InputText.singleLine(root),
     )
 
     /**
-     * [card] with what is typed here: its sides, transcription, note, topic, whether asked both ways and its
-     * Beispielsatz; what was planned for it stays, but for its back once it is no longer asked so.
+     * [card] with what is typed here: its sides, transcription, note, topic, whether asked both ways, its
+     * Beispielsatz and its Wurzel; what was planned for it stays, but for its back once it is no longer asked so.
      */
     fun applyTo(card: Card): Card {
-        val typed = card.copy(front = front, back = back, transcription = transcription, note = note, topicId = topicId, bothWays = bothWays, example = example)
+        val typed = card.copy(front = front, back = back, transcription = transcription, note = note, topicId = topicId, bothWays = bothWays, example = example, root = root)
         return if (bothWays) typed else typed.withoutReverse()
     }
 
@@ -286,12 +295,13 @@ data class CardDraft(
                 if (InputText.lengthOf(transcription) > Card.TRANSCRIPTION_MAX) add(CardProblem.TranscriptionTooLong)
                 if (InputText.lengthOf(note) > Card.NOTE_MAX) add(CardProblem.NoteTooLong)
                 if (InputText.lengthOf(example) > Card.EXAMPLE_MAX) add(CardProblem.ExampleTooLong)
+                if (InputText.lengthOf(root) > Card.ROOT_MAX) add(CardProblem.RootTooLong)
             }
         }
 
     companion object {
         /** [card] as its editor opens it. */
-        fun of(card: Card) = CardDraft(card.front, card.back, card.transcription, card.note, card.topicId, card.bothWays, card.example)
+        fun of(card: Card) = CardDraft(card.front, card.back, card.transcription, card.note, card.topicId, card.bothWays, card.example, card.root)
     }
 }
 

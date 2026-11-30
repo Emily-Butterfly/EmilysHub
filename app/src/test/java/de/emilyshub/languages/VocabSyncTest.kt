@@ -30,7 +30,7 @@ class VocabSyncTest {
     )
     private val cards = Flashcards({ database }, clock, FakeLessonDocuments(), Dispatchers.Unconfined)
 
-    private val write = Vocab(1, "كتب", "كتب", "كَتَبَ", "schreiben", "Verb (Form I) · Wurzel ك-ت-ب", "Basis-Verben")
+    private val write = Vocab(1, "كتب", "كتب", "كَتَبَ", "schreiben", "Verb (Form I)", "Basis-Verben", root = "ك-ت-ب")
     private val coffee = Vocab(2, "قهوة", "قهوة", "قَهْوَةٌ", "der Kaffee", "Nomen (f.)", "Essen")
 
     @After
@@ -52,13 +52,13 @@ class VocabSyncTest {
         assertTrue(made.all { it.bothWays && it.new })
         val topics = database.languages().topicsOf(arabic).associate { it.id to it.name }
         assertEquals(listOf("Basis-Verben", "Essen"), made.map { topics[it.topicId] })
-        assertEquals("Verb (Form I) · Wurzel ك-ت-ب", made.first().note)
+        assertEquals("Verb (Form I)" to "ك-ت-ب", made.first().note to made.first().root)
 
         assertTrue("taken over, it is up to date", cards.reconciliation(arabic, listOf(write, coffee)).upToDate)
     }
 
     @Test
-    fun `a new fassung changes its cards' fields only, what was planned and all else staying, and leaves out none`() = runBlocking {
+    fun `a new Fassung changes its cards' fields only, what was planned and all else staying, and leaves out none`() = runBlocking {
         val arabic = language()
         cards.takeOver(arabic, listOf(write, coffee), emptySet(), bothWays = false)
         val writing = all(arabic).first()
@@ -139,6 +139,64 @@ class VocabSyncTest {
 
         cards.delete(all(arabic).single().id)
         assertEquals(listOf(write, coffee), cards.reconciliation(arabic, listOf(write, coffee)).added)
+    }
+
+    @Test
+    fun `the first Abgleich with wurzel moves the root out of the note into its field and has the language show roots`() = runBlocking {
+        val persian = (languages.createLanguage("Persisch") as Saving.Saved).id
+        assertEquals(false, database.languages().language(persian)?.rootsShown)
+        // As an Abgleich before #172 left them: the root in the note.
+        val bookKey = Vocab(3, "كتاب", "كتاب", "كِتَاب", "das Buch", root = "ك-ت-ب")
+        val own = Vocab(4, "درس", "درس", "دَرْس", "der Unterricht", "Nomen", root = "د-ر-س")
+        cards.takeOver(persian, listOf(write.copy(root = ""), bookKey.copy(root = ""), own.copy(root = "")), emptySet(), bothWays = false)
+        database.cards().of(persian).forEach { card ->
+            val former = listOf(write, bookKey, own).first { it.key == card.vocabKey }.formerNote
+            val note = if (card.vocabKey == own.key) "von Hand geändert" else former
+            database.cards().update(card.copy(note = note))
+        }
+        assertEquals(false, database.languages().language(persian)?.rootsShown)
+
+        val plan = cards.reconciliation(persian, listOf(write, bookKey, own))
+        val changes = plan.changed.associate { it.vocab.key to it.fields }
+        assertEquals(
+            listOf(FieldChange(VocabField.Note, "Verb (Form I) · Wurzel ك-ت-ب", "Verb (Form I)"), FieldChange(VocabField.Root, "", "ك-ت-ب")),
+            changes["كتب"],
+        )
+        assertEquals(listOf(FieldChange(VocabField.Note, "Wurzel ك-ت-ب", ""), FieldChange(VocabField.Root, "", "ك-ت-ب")), changes["كتاب"])
+        assertEquals(
+            listOf(FieldChange(VocabField.Note, "von Hand geändert", "Nomen"), FieldChange(VocabField.Root, "", "د-ر-س")),
+            changes["درس"],
+        )
+
+        cards.takeOver(persian, listOf(write, bookKey, own), emptySet(), bothWays = false)
+        assertEquals(
+            listOf("Verb (Form I)" to "ك-ت-ب", "" to "ك-ت-ب", "Nomen" to "د-ر-س"),
+            all(persian).map { it.note to it.root },
+        )
+        assertEquals(true, database.languages().language(persian)?.rootsShown)
+        assertTrue(cards.reconciliation(persian, listOf(write, bookKey, own)).upToDate)
+    }
+
+    @Test
+    fun `an Abgleich with roots leaves Wurzeln turned off by hand off`() = runBlocking {
+        val persian = (languages.createLanguage("Persisch") as Saving.Saved).id
+        cards.takeOver(persian, listOf(write), emptySet(), bothWays = false)
+        assertEquals(true, database.languages().language(persian)?.rootsShown)
+        cards.setRootsShown(persian, false)
+
+        cards.takeOver(persian, listOf(write.copy(note = "geändert")), emptySet(), bothWays = false)
+        assertEquals(false, database.languages().language(persian)?.rootsShown)
+    }
+
+    @Test
+    fun `a vocable without a root leaves the card's root and the language as they are`() = runBlocking {
+        val thai = (languages.createLanguage("Thai") as Saving.Saved).id
+        cards.takeOver(thai, listOf(coffee), emptySet(), bothWays = false)
+        val card = all(thai).single()
+        database.cards().update(card.copy(root = "ق-ه-و"))
+
+        assertTrue(cards.reconciliation(thai, listOf(coffee)).upToDate)
+        assertEquals(false, database.languages().language(thai)?.rootsShown)
     }
 
     private suspend fun language() = (languages.createLanguage("Arabisch") as Saving.Saved).id

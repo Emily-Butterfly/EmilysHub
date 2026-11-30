@@ -30,4 +30,5 @@ is refused.
 **Renaming** a table or column is the exception, in the tests only: the migration renames it in a backup of the
 version before as in the app's own database, as backups are brought up to date by the app's migrations; but `asOf`
 builds a backup of that version from today's, under the new name, which that version did not have. A test of a backup
-from before the rename builds it with the old name by hand.
+from before the rename builds it with the old name by hand; where every backup test of an older version needs the old
+column, `asOf` adds it (as `hide_vowel_marks`, replaced in 69).

@@ -33,12 +33,14 @@ data class CardRow(val card: Card, val topic: Topic?, val stuck: Boolean = false
     /**
      * Whether [query] finds it (SPEC.md §15; #107): every word typed in its front, back, transcription, note or
      * Beispielsatz (#155), in whatever case, and Arabic with or without its vowel marks, as the search over all areas
-     * compares; anything for nothing typed.
+     * compares; while its language shows [roots], also in its Wurzel, with or without separators (#172; [Roots.finds]).
+     * Anything for nothing typed.
      */
-    fun matches(query: String): Boolean {
+    fun matches(query: String, roots: Boolean = false): Boolean {
         val words = InputText.searchable(InputText.singleLine(query)).split(' ').filter(String::isNotEmpty)
-        val text = InputText.searchable(listOf(card.front, card.back, card.transcription, card.note, card.example).joinToString(" "))
-        return words.all { it in text }
+        val fields = listOf(card.front, card.back, card.transcription, card.note, card.example) + listOfNotNull(card.root.takeIf { roots })
+        val text = InputText.searchable(fields.joinToString(" "))
+        return words.all { it in text || (roots && Roots.finds(it, card.root)) }
     }
 }
 
@@ -69,9 +71,10 @@ data class CardsSummary(
 
 /**
  * The tab Karten of a language (SPEC.md §15): its [cards] by front, the [topics] of the language to filter them by, by
- * name, how many new cards a day takes ([newPerDay]) and how many ways a day's workload asks at most ([dailyLimit], #156).
+ * name, how many new cards a day takes ([newPerDay]), how many ways a day's workload asks at most ([dailyLimit], #156)
+ * and whether its cards show their Wurzel ([roots], #172).
  */
-data class CardsTab(val cards: List<CardRow>, val topics: List<Topic>, val newPerDay: Int, val dailyLimit: Int? = null)
+data class CardsTab(val cards: List<CardRow>, val topics: List<Topic>, val newPerDay: Int, val dailyLimit: Int? = null, val roots: Boolean = false)
 
 /**
  * A language's workload on a day (SPEC.md §15): the cards [remaining], each the way it is asked ([Prompt]), those due
@@ -274,19 +277,50 @@ class Flashcards(
 
     /**
      * How the language [languageId] asks its cards (SPEC.md §15; #153), as it changes: whether the answer is typed
-     * rather than uncovered, the language a keyboard is asked for to type in it, and whether its side is asked without
-     * its vowel marks (#154); uncovered, with the marks, once it is gone.
+     * rather than uncovered, the language a keyboard is asked for to type in it, when its side is asked without
+     * its vowel marks (#154, #174), and whether it is listened to, with its voice and its rate "Langsamer" (#175);
+     * uncovered, with the marks, read, once it is gone.
      */
     fun answering(languageId: Long): Flow<Answering> = flow {
         emitAll(
             languages.observeLanguages().map { all ->
-                all.find { it.id == languageId }?.let { Answering(it.typedAnswers, Language.keyboardLocale(it.name), it.hideVowelMarks) } ?: Answering()
+                all.find { it.id == languageId }?.let {
+                    Answering(
+                        it.typedAnswers, Language.keyboardLocale(it.name), it.vowelMarksHidden,
+                        listening = it.listening, voice = it.voice, slowerPercent = Listening.slower(it.slowerPercent),
+                    )
+                } ?: Answering()
             }.distinctUntilChanged(),
         )
     }.flowOn(io)
 
-    /** Whether the practice of the language [languageId] asks its side without its vowel marks (#154). */
-    suspend fun setHideVowelMarks(languageId: Long, hide: Boolean) = write { languages.setHideVowelMarks(languageId, hide) }
+    /** Whether the practice of the language [languageId] is the Hör-Abfrage (#175), or reads again. */
+    suspend fun setListening(languageId: Long, listening: Boolean) = write { languages.setListening(languageId, listening) }
+
+    /** The rate "Langsamer" reads the cards of the language [languageId] at in the Hör-Abfrage, in percent (#175), as [Listening.slower] has it. */
+    suspend fun setSlowerPercent(languageId: Long, percent: Int) = write { languages.setSlowerPercent(languageId, Listening.slower(percent)) }
+
+    /** When the practice of the language [languageId] asks its side without its vowel marks (#154, #174). */
+    suspend fun setVowelMarksHidden(languageId: Long, hidden: VowelMarksHidden) = write { languages.setVowelMarksHidden(languageId, hidden) }
+
+    /** Whether the cards of the language [languageId] show their Wurzel (SPEC.md §15; #172), as it changes; not once it is gone. */
+    fun rootsShown(languageId: Long): Flow<Boolean> = flow {
+        emitAll(languages.observeLanguages().map { all -> all.find { it.id == languageId }?.rootsShown == true }.distinctUntilChanged())
+    }.flowOn(io)
+
+    /** Whether the cards of the language [languageId] show their Wurzel (#172), chosen in the menu of the tab Karten. */
+    suspend fun setRootsShown(languageId: Long, shown: Boolean) = write { languages.setShowRoots(languageId, shown) }
+
+    /**
+     * The Wortfamilie of the Wurzel [root] in the language [languageId] (SPEC.md §15; #172), the card [except] aside, as
+     * it changes: [Roots.family]; none while the language does not show roots.
+     */
+    fun family(languageId: Long, root: String, except: Long?): Flow<List<Card>> = flow {
+        val family = combine(languages.observeLanguages(), dao.observeOf(languageId)) { all, cards ->
+            if (all.find { it.id == languageId }?.rootsShown != true) emptyList() else Roots.family(root, languageId, except, cards)
+        }
+        emitAll(family.distinctUntilChanged())
+    }.flowOn(io)
 
     /** Whether the practice of the language [languageId] asks for the answer typed rather than uncovered (#153). */
     suspend fun setTypedAnswers(languageId: Long, typed: Boolean) = write { languages.setTypedAnswers(languageId, typed) }
@@ -305,6 +339,7 @@ class Flashcards(
                 topics = own.sortedWith(compareBy(InputText.byName) { it.name }),
                 newPerDay = language.newCardsPerDay,
                 dailyLimit = language.dailyLimit,
+                roots = language.rootsShown,
             )
         }
         emitAll(tab)
@@ -490,6 +525,21 @@ class Flashcards(
         if (documents.write(address, file.toByteArray())) ReviewLogSaving.Saved(reviews.size) else ReviewLogSaving.Failed
     }
 
+    /**
+     * The Vokabeldatei at [address], picked in Android's file dialog, as a new Fassung with the Lernstand of the cards
+     * of the language [languageId] written into it (SPEC.md §15, Abgleich; #173), as [VocabProgressFiles] has it. The
+     * file picked is only read.
+     */
+    suspend fun vocabProgress(languageId: Long, address: String): ProgressFile = withContext(io) {
+        val picked = documents.read(address, VocabFiles.MAX_BYTES + 1) ?: return@withContext ProgressFile.Refused(VocabFile.NotVocabFile)
+        VocabProgressFiles.write(picked.bytes, dao.of(languageId), dao.reviewsOfLanguage(languageId))
+    }
+
+    /** Writes [written], a Vokabeldatei with the Lernstand, to the file at [address], picked in Android's save dialog (#173); whether it worked. */
+    suspend fun saveVocabProgress(address: String, written: ProgressFile.Written): Boolean = withContext(io + NonCancellable) {
+        documents.write(address, written.text.toByteArray())
+    }
+
     /** The Vokabeldatei at [address], picked in Android's file dialog (#165): read, never kept. */
     suspend fun readVocabFile(address: String): VocabFile = withContext(io) {
         val picked = documents.read(address, VocabFiles.MAX_BYTES + 1) ?: return@withContext VocabFile.NotVocabFile
@@ -505,7 +555,8 @@ class Flashcards(
      * Takes [vocabs] over into the cards of the language [languageId] (SPEC.md §15, Abgleich; #165), as
      * [Reconciliation] tells it on the cards as they are then: the topics they name that it lacks are made, the
      * vocables added become new cards, asked [bothWays] or not, but those of the entries [leftOut], and the cards
-     * changed take their vocable's front, back, note, topic and key, all else on them staying. No card goes. All at once.
+     * changed take their vocable's front, back, note, topic, Wurzel and key, all else on them staying. No card goes. All
+     * at once. A file with roots has the language show them, unless "Wurzeln" was chosen for it by hand (#172).
      */
     suspend fun takeOver(languageId: Long, vocabs: List<Vocab>, leftOut: Set<Int>, bothWays: Boolean): VocabsTaken = write {
         database().withTransaction {
@@ -517,21 +568,27 @@ class Flashcards(
             }
             val added = plan.added.filter { it.entry !in leftOut }
             added.forEach { vocab ->
-                val draft = CardDraft(vocab.front, vocab.back, note = vocab.note, topicId = topicOf(vocab.topic), bothWays = bothWays)
+                val draft = CardDraft(vocab.front, vocab.back, note = vocab.note, topicId = topicOf(vocab.topic), bothWays = bothWays, root = vocab.root)
                 dao.insert(draft.applyTo(Card(languageId = languageId, front = "", back = "")).copy(vocabKey = vocab.key))
             }
             plan.changed.forEach { change ->
                 val vocab = change.vocab
                 val card = change.card
+                fun changed(field: VocabField, old: String) = change.fields.find { it.field == field }?.new ?: old
                 dao.update(
                     card.copy(
                         front = vocab.front,
                         back = vocab.back,
-                        note = vocab.note.ifEmpty { card.note },
+                        note = changed(VocabField.Note, card.note),
                         topicId = topicOf(vocab.topic) ?: card.topicId,
                         vocabKey = vocab.key,
+                        root = changed(VocabField.Root, card.root),
                     ),
                 )
+            }
+            // Only while not chosen by hand: "Wurzeln" turned off stays off at the next Abgleich.
+            if (vocabs.any { it.root.isNotEmpty() } && languages.language(languageId)?.showRoots == null) {
+                languages.setShowRoots(languageId, true)
             }
             VocabsTaken(created = added.size, changed = plan.changed.size)
         }
@@ -680,7 +737,15 @@ class Flashcards(
 
 /**
  * How a language asks its cards: [typed], the answer is typed rather than uncovered, with a keyboard in [locale] where
- * known (#153); [hideVowelMarks], its side is asked without its vowel marks (#154).
+ * known (#153); [vowelMarksHidden], when its side is asked without its vowel marks (#154, #174); [listening], the
+ * Hör-Abfrage chosen, with the language's [voice] (#157) and its rate "Langsamer" in percent ([slowerPercent], #175).
  */
-data class Answering(val typed: Boolean = false, val locale: Locale? = null, val hideVowelMarks: Boolean = false)
+data class Answering(
+    val typed: Boolean = false,
+    val locale: Locale? = null,
+    val vowelMarksHidden: VowelMarksHidden = VowelMarksHidden.Never,
+    val listening: Boolean = false,
+    val voice: String? = null,
+    val slowerPercent: Int = Listening.SLOWER_DEFAULT,
+)
 

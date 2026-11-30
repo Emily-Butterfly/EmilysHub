@@ -1,0 +1,216 @@
+package de.emilyshub.languages
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.emilyshub.TestClock
+import de.emilyshub.data.Saving
+import de.emilyshub.data.inMemoryDatabase
+import de.emilyshub.vault.Vault
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+/**
+ * The Lernstand written into a Vokabeldatei (SPEC.md §15, Abgleich; #173): `status` and `fehler_zaehler` of the vocables
+ * with a card set anew, all else in the file as it was, and an Abgleich afterwards changing nothing planned. Robolectric,
+ * for Android's org.json.
+ */
+@RunWith(AndroidJUnit4::class)
+class VocabProgressTest {
+
+    private val day = LocalDate.of(2026, 11, 1)
+
+    // -- status and fehler_zaehler of a card --
+
+    @Test
+    fun `a card never asked is neu, one asked is in_arbeit, a sure one bekannt`() {
+        val new = Card(id = 1, languageId = 1, front = "كتب", back = "schreiben")
+        val asked = new.copy(stability = 3.0, difficulty = 5.0, interval = 3, due = day)
+        val sure = asked.copy(interval = Card.SURE_DAYS)
+
+        assertEquals(VocabProgress(VocabStatus.New, 0), VocabProgress.of(new, emptyList()))
+        assertEquals(VocabStatus.Learning, VocabProgress.of(asked, listOf(review(1, Rating.Good))).status)
+        assertEquals(VocabStatus.Known, VocabProgress.of(sure, listOf(review(1, Rating.Good))).status)
+    }
+
+    @Test
+    fun `asked both ways, a card is bekannt only once sure both ways, and in_arbeit once asked either way`() {
+        val sureFront = Card(id = 1, languageId = 1, front = "كتب", back = "schreiben", bothWays = true, stability = 30.0, difficulty = 5.0, interval = 30)
+        val sureBoth = sureFront.copy(reverseStability = 30.0, reverseDifficulty = 5.0, reverseInterval = 30)
+        val backOnly = Card(id = 1, languageId = 1, front = "كتب", back = "schreiben", bothWays = true, reverseStability = 3.0, reverseDifficulty = 5.0, reverseInterval = 3)
+
+        assertEquals(VocabStatus.Learning, VocabProgress.of(sureFront, emptyList()).status)
+        assertEquals(VocabStatus.Known, VocabProgress.of(sureBoth, emptyList()).status)
+        assertEquals(VocabStatus.Learning, VocabProgress.of(backOnly, emptyList()).status)
+    }
+
+    @Test
+    fun `the mistakes are the answers Nochmal but the very first of each way`() {
+        val card = Card(id = 1, languageId = 1, front = "كتب", back = "schreiben", bothWays = true, stability = 3.0, difficulty = 5.0, interval = 3)
+        val reviews = listOf(
+            review(1, Rating.Again, minute = 0),
+            review(1, Rating.Again, minute = 1, reverse = true),
+            review(1, Rating.Again, minute = 2),
+            review(1, Rating.Good, minute = 3),
+            review(1, Rating.Hard, minute = 4, reverse = true),
+            review(1, Rating.Again, minute = 5, reverse = true),
+        )
+
+        assertEquals(2, VocabProgress.of(card, reviews.shuffled()).mistakes)
+        assertEquals("only the first answer, which does not count", 0, VocabProgress.of(card, reviews.take(1)).mistakes)
+    }
+
+    // -- the file --
+
+    @Test
+    fun `only status and fehler_zaehler of the vocables with a card change, all else in the file stays as written`() {
+        val file = """
+            {
+              "meta": {"sprache": "Fusha", "gesamt_bekannt": 7, "gesamt_neu": 9, "stand": "2026-11-01"},
+              "vokabeln": [
+                {"id": "v1", "ar_unvokalisiert": "كتب", "bedeutung": "schreiben", "status": "neu", "fehler_zaehler": 0, "neu_vom_tutor": true},
+                {"ar_unvokalisiert": "قهوة", "bedeutung": "der Kaffee", "status": "bekannt", "fehler_zaehler": 5, "notiz": "a\/b"},
+                {"ar_unvokalisiert": "بيت", "bedeutung": "das Haus", "status": "neu"},
+                {"bedeutung": "unlesbar", "status": "bekannt"}
+              ],
+              "ende": [1, 2.50, null]
+            }
+        """.trimIndent()
+        val written = write(
+            file,
+            card(1, "v1", interval = Card.SURE_DAYS) to listOf(review(1, Rating.Again, minute = 0), review(1, Rating.Again, minute = 1), review(1, Rating.Good, minute = 2)),
+        )
+
+        val expected = file
+            .replace(""""status": "neu", "fehler_zaehler": 0, "neu_vom_tutor"""", """"status": "bekannt", "fehler_zaehler": 1, "neu_vom_tutor"""")
+            .replace(""""gesamt_bekannt": 7, "gesamt_neu": 9""", """"gesamt_bekannt": 3, "gesamt_neu": 1""")
+        assertEquals(ProgressFile.Written(expected, vocabs = 1), written)
+    }
+
+    @Test
+    fun `fields a vocable lacks are added at its end, as its others are spaced, and meta without counts stays`() {
+        val file = """
+            {
+              "meta": {"sprache": "Fusha"},
+              "vokabeln": [
+                {
+                  "ar_unvokalisiert": "كتب",
+                  "bedeutung": "schreiben"
+                },
+                {"ar_unvokalisiert": "قهوة", "bedeutung": "der Kaffee", "status": "bekannt"}
+              ]
+            }
+        """.trimIndent()
+        val written = write(file, card(1, "كتب") to emptyList(), card(2, "قهوة", interval = 2) to listOf(review(2, Rating.Good)))
+
+        val expected = """
+            {
+              "meta": {"sprache": "Fusha"},
+              "vokabeln": [
+                {
+                  "ar_unvokalisiert": "كتب",
+                  "bedeutung": "schreiben",
+                  "status": "neu",
+                  "fehler_zaehler": 0
+                },
+                {"ar_unvokalisiert": "قهوة", "bedeutung": "der Kaffee", "status": "in_arbeit", "fehler_zaehler": 0}
+              ]
+            }
+        """.trimIndent()
+        assertEquals(ProgressFile.Written(expected, vocabs = 2), written)
+    }
+
+    @Test
+    fun `a vocable finds its card by its key as in the Abgleich, by its id before its writing`() {
+        val file = """{"vokabeln": [{"id": 61, "ar_unvokalisiert": "قهوة", "bedeutung": "Kaffee"}, {"id": "v2", "ar_unvokalisiert": "كتب", "bedeutung": "schreiben"}]}"""
+        val written = write(file, card(1, "61", interval = 2) to emptyList(), card(2, "كتب", interval = Card.SURE_DAYS) to emptyList())
+
+        assertEquals(
+            """{"vokabeln": [{"id": 61, "ar_unvokalisiert": "قهوة", "bedeutung": "Kaffee", "status": "in_arbeit", "fehler_zaehler": 0}, """ +
+                """{"id": "v2", "ar_unvokalisiert": "كتب", "bedeutung": "schreiben", "status": "bekannt", "fehler_zaehler": 0}]}""",
+            (written as ProgressFile.Written).text,
+        )
+    }
+
+    @Test
+    fun `a file beginning with a byte-order mark keeps it`() {
+        val file = Char(0xFEFF) + """{"vokabeln": [{"ar_unvokalisiert": "كتب", "bedeutung": "schreiben", "status": "bekannt"}]}"""
+
+        assertEquals(file.replace("bekannt", "neu").substringBefore("}"),(write(file, card(1, "كتب") to emptyList()) as ProgressFile.Written).text.substringBefore(", \"fehler"))
+    }
+
+    @Test
+    fun `a file no vocable of which has a card, or that is no Vokabeldatei, is refused`() {
+        assertEquals(ProgressFile.NoneWithCard, write("""{"vokabeln": [{"ar_unvokalisiert": "بيت", "bedeutung": "Haus"}]}""", card(1, "كتب") to emptyList()))
+        assertEquals(ProgressFile.Refused(VocabFile.NotVocabFile), write("""{"vokabel": []}"""))
+        assertEquals("a Vokabeldatei with no vocable", ProgressFile.Empty, write("""{"vokabeln": []}""", card(1, "كتب") to emptyList()))
+        assertEquals(
+            "what org.json reads leniently is no JSON to write into",
+            ProgressFile.Refused(VocabFile.NotVocabFile),
+            write("""{'vokabeln': [{'ar_unvokalisiert': 'كتب', 'bedeutung': 'schreiben'}]}""", card(1, "كتب") to emptyList()),
+        )
+    }
+
+    // -- an Abgleich afterwards --
+
+    @Test
+    fun `the Lernstand written and a file with another status taken over, nothing planned, logged or sure changes`() = runBlocking {
+        val database = inMemoryDatabase()
+        try {
+            val clock = TestClock(Instant.parse("2026-11-30T09:00:00Z"), ZoneId.of("Europe/Berlin"))
+            val languages = Languages(
+                { database }, clock, LessonFiles(Vault(testAttachmentStore(), FakeLessonDocuments(), Dispatchers.Unconfined), Dispatchers.Unconfined),
+                Dispatchers.Unconfined,
+            )
+            val documents = FakeLessonDocuments()
+            val cards = Flashcards({ database }, clock, documents, Dispatchers.Unconfined)
+            val arabic = (languages.createLanguage("Arabisch") as Saving.Saved).id
+            val file = """{"vokabeln": [{"ar_unvokalisiert": "كتب", "bedeutung": "schreiben", "status": "neu", "fehler_zaehler": 0}]}"""
+            val vocabs = (VocabFiles.read(file.toByteArray()) as VocabFile.Read).vocabs
+            cards.takeOver(arabic, vocabs, emptySet(), bothWays = true)
+            val card = database.cards().of(arabic).single()
+            cards.answer(card.id, Rating.Again)
+            cards.answer(card.id, Rating.Good)
+            val planned = checkNotNull(cards.card(card.id))
+            val logged = database.cards().reviewsOf(card.id)
+
+            documents.files["content://alt"] = PickedDocument("vokabeln.json", file.toByteArray())
+            val written = cards.vocabProgress(arabic, "content://alt") as ProgressFile.Written
+            assertTrue(""""status": "in_arbeit"""" in written.text)
+
+            val tutors = written.text.replace("in_arbeit", "bekannt").replace(""""fehler_zaehler": 0""", """"fehler_zaehler": 9""")
+            val again = (VocabFiles.read(tutors.toByteArray()) as VocabFile.Read).vocabs
+            assertTrue(cards.reconciliation(arabic, again).upToDate)
+            cards.takeOver(arabic, again, emptySet(), bothWays = false)
+
+            assertEquals(planned, cards.card(card.id))
+            assertEquals(logged, database.cards().reviewsOf(card.id))
+            assertEquals(planned.sure, cards.card(card.id)?.sure)
+        } finally {
+            database.close()
+        }
+    }
+
+    private fun card(id: Long, key: String, interval: Int? = null) = Card(
+        id = id,
+        languageId = 1,
+        front = key,
+        back = "b$id",
+        vocabKey = key,
+        stability = interval?.toDouble(),
+        difficulty = interval?.let { 5.0 },
+        interval = interval,
+    )
+
+    private fun review(cardId: Long, rating: Rating, minute: Long = 0, reverse: Boolean = false) =
+        CardReview(id = minute + 1, cardId = cardId, at = Instant.parse("2026-11-01T09:00:00Z").plusSeconds(minute * 60), grade = rating.grade, reverse = reverse)
+
+    private fun write(file: String, vararg cards: Pair<Card, List<CardReview>>): ProgressFile =
+        VocabProgressFiles.write(file.toByteArray(), cards.map { it.first }, cards.flatMap { it.second })
+}

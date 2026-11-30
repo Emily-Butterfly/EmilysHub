@@ -106,7 +106,7 @@ fun VocabFilePreviewDialog(flashcards: Flashcards, languageId: Long, read: Vocab
                                 if (change.fields.isEmpty()) Muted(stringResource(R.string.vocab_file_key_only))
                                 change.fields.forEach { field ->
                                     Muted(stringResource(labelOf(field.field)))
-                                    Side("${field.old.ifEmpty { "–" }} → ${field.new}", MaterialTheme.typography.bodyMedium)
+                                    Side("${field.old.ifEmpty { "–" }} → ${field.new.ifEmpty { "–" }}", MaterialTheme.typography.bodyMedium)
                                 }
                             }
                         }
@@ -205,4 +205,5 @@ private fun labelOf(field: VocabField): Int = when (field) {
     VocabField.Back -> R.string.vocab_file_field_back
     VocabField.Note -> R.string.vocab_file_field_note
     VocabField.Topic -> R.string.vocab_file_field_topic
+    VocabField.Root -> R.string.vocab_file_field_root
 }

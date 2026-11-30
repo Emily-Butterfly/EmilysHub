@@ -399,6 +399,7 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
                     languages = hub.languages,
                     wishes = hub.wishes,
                     flashcards = hub.flashcards,
+                    speech = hub.speech,
                     day = hub.day,
                     languageId = top.languageId,
                     examId = top.examId,
@@ -415,7 +416,10 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
                     hub.languages, hub.lessonFiles, hub.flashcards, top.target, onClose = back,
                     onOpenAttachment = { open(Destination.AttachmentViewer(it)) },
                 )
-                is Destination.CardEditor -> CardEditorScreen(hub.flashcards, hub.speech, hub.inbox, top.target, onClose = back)
+                is Destination.CardEditor -> CardEditorScreen(
+                    hub.flashcards, hub.speech, hub.inbox, top.target, onClose = back,
+                    onOpenCard = { open(Destination.CardEditor(CardEditorTarget.Edit(it))) },
+                )
                 is Destination.Practice -> PracticeScreen(
                     hub.flashcards, hub.speech, hub.day, top.languageId, onBack = back, selection = top.selection,
                     onEditCard = { open(Destination.CardEditor(CardEditorTarget.Edit(it))) },

@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Instant
@@ -203,6 +204,29 @@ class SearchTest {
             assertEquals(listOf(book), search.find("جديد").cardIds())
             assertEquals(SearchHit(book, "كِتَاب – Buch · Arabisch"), search.find("buch").single { it.area == SearchArea.Cards }.hits.single())
         }
+
+    @Test
+    fun `cards are found by their root, with or without its separators, while their language shows roots`() = runBlocking {
+        val languages = Languages(
+            { database }, clock, LessonFiles(Vault(testAttachmentStore(), FakeLessonDocuments(), Dispatchers.Unconfined), Dispatchers.Unconfined), Dispatchers.Unconfined,
+        )
+        val cards = Flashcards({ database }, clock, FakeLessonDocuments(), Dispatchers.Unconfined)
+        val arabic = (languages.createLanguage("Arabisch") as Saving.Saved).id
+        val hebrew = (languages.createLanguage("Hebräisch") as Saving.Saved).id
+        val book = (cards.create(arabic, CardDraft("مَكْتَب", "Schreibtisch", root = "ك-ت-ب")) as Saving.Saved).id
+        val lesson = (cards.create(arabic, CardDraft("دَرْس", "Unterricht", root = "drs")) as Saving.Saved).id
+        cards.create(hebrew, CardDraft("ספר", "Buch", root = "s-p-r"))
+
+        assertEquals(listOf(book), search.find("كتب").cardIds())
+        assertEquals(listOf(book), search.find("ك-ت-ب").cardIds())
+        assertEquals(listOf(lesson), search.find("d-r-s").cardIds())
+        assertEquals(listOf(lesson), search.find("DRS").cardIds())
+        // Hebrew shows no roots until chosen.
+        assertTrue(search.find("spr").none { it.area == SearchArea.Cards })
+        cards.setRootsShown(hebrew, true)
+        assertEquals(1, search.find("s-p-r").cardIds().size)
+        assertEquals(1, search.find("spr").cardIds().size)
+    }
 
     @Test
     fun `entries of the inbox are found by their text, in an area of their own, each by its first line`() = runBlocking {

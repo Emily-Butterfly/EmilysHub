@@ -19,6 +19,7 @@ import de.emilyshub.languages.LessonEditing
 import de.emilyshub.languages.Rating
 import de.emilyshub.languages.TeacherDraft
 import de.emilyshub.languages.TeacherEditing
+import de.emilyshub.languages.VowelMarksHidden
 import de.emilyshub.ledger.BookingDraft
 import de.emilyshub.ledger.BookingInterval
 import de.emilyshub.ledger.BookingKind
@@ -319,6 +320,71 @@ class BackupsTest {
         assertEquals(emptyList<Any>(), everything().getValue("cards"))
         assertEquals(emptyList<Any>(), everything().getValue("card_reviews"))
         assertEquals(listOf(10), runBlocking { app.languages.languages().first() }.map { it.language.newCardsPerDay })
+    }
+
+    @Test
+    fun `a backup keeps the roots of the cards and whether they are shown, and one from before them loads without`() {
+        someOfEverything()
+        runBlocking {
+            val card = app.testDatabase.cards().observeAll().first().single()
+            app.flashcards.save(card.id, CardDraft.of(card).copy(root = "ك-ت-ب"))
+            app.flashcards.setRootsShown(card.languageId, false)
+        }
+        val now = exported()
+        val older = sealed(asOf(67, contentOf(now)), attachmentsOf(now))
+        changeEverything()
+
+        restore(now)
+        val card = runBlocking { app.testDatabase.cards().observeAll().first() }.single()
+        assertEquals("ك-ت-ب", card.root)
+        assertEquals(false, runBlocking { app.testDatabase.languages().language(card.languageId) }?.showRoots)
+
+        restore(older)
+        val before = runBlocking { app.testDatabase.cards().observeAll().first() }.single()
+        assertEquals("", before.root)
+        assertEquals("Arabisch shows them as its name says", true, runBlocking { app.testDatabase.languages().language(before.languageId) }?.rootsShown)
+    }
+
+    @Test
+    fun `a backup keeps when the vowel marks are left out, and one from before the choice loads with left out as always`() {
+        someOfEverything()
+        val arabic = runBlocking { app.languages.languages().first().single().language.id }
+        runBlocking { app.flashcards.setVowelMarksHidden(arabic, VowelMarksHidden.WhenSure) }
+        val now = exported()
+        // Version 68 had a switch instead, which asOf leaves off.
+        val leftOut = sealed(asOf(68, contentOf(now)).apply { setFirst("languages", "hide_vowel_marks", 1) }, attachmentsOf(now))
+        val shown = sealed(asOf(68, contentOf(now)), attachmentsOf(now))
+        changeEverything()
+
+        restore(now)
+        assertEquals(VowelMarksHidden.WhenSure, runBlocking { app.testDatabase.languages().language(arabic) }?.vowelMarksHidden)
+
+        restore(leftOut)
+        assertEquals(VowelMarksHidden.Always, runBlocking { app.testDatabase.languages().language(arabic) }?.vowelMarksHidden)
+
+        restore(shown)
+        assertEquals(VowelMarksHidden.Never, runBlocking { app.testDatabase.languages().language(arabic) }?.vowelMarksHidden)
+    }
+
+    @Test
+    fun `a backup keeps the Hör-Abfrage and its rate, and one from before them loads reading at 70 percent`() {
+        someOfEverything()
+        val arabic = runBlocking { app.languages.languages().first().single().language.id }
+        runBlocking {
+            app.flashcards.setListening(arabic, listening = true)
+            app.flashcards.setSlowerPercent(arabic, 50)
+        }
+        val now = exported()
+        val older = sealed(asOf(69, contentOf(now)), attachmentsOf(now))
+        changeEverything()
+
+        restore(now)
+        val kept = checkNotNull(runBlocking { app.testDatabase.languages().language(arabic) })
+        assertEquals(true to 50, kept.listening to kept.slowerPercent)
+
+        restore(older)
+        val before = checkNotNull(runBlocking { app.testDatabase.languages().language(arabic) })
+        assertEquals(false to 70, before.listening to before.slowerPercent)
     }
 
     @Test
@@ -863,6 +929,8 @@ class BackupsTest {
             val names = content.table(table).getJSONArray("columns").let { all -> List(all.length(), all::getString) }
             content.withoutColumns(table, *(names - columns.toSet()).toTypedArray())
         }
+        // Until 69 the vowel marks were a switch under another name (#174), which today's content does not have: off.
+        if ("hide_vowel_marks" in layout["languages"].orEmpty()) content.withColumn("languages", "hide_vowel_marks", 0)
         // The attachments came with the version that made them files of their own.
         if (version < 47) content.remove("attachments")
         return content.put("schema", version)
@@ -883,6 +951,13 @@ class BackupsTest {
             columns.remove(index)
             for (row in 0 until rows.length()) rows.getJSONArray(row).remove(index)
         }
+    }
+
+    /** With a column [name] added to [table], [value] in each of its rows. */
+    private fun JSONObject.withColumn(table: String, name: String, value: Any) = apply {
+        table(table).getJSONArray("columns").put(name)
+        val rows = rowsOf(table)
+        for (row in 0 until rows.length()) rows.getJSONArray(row).put(value)
     }
 
     private fun JSONObject.tables() = getJSONObject("tables")

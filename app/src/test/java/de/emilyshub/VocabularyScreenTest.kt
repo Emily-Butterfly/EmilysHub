@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -36,6 +37,9 @@ import de.emilyshub.languages.LessonEditing
 import de.emilyshub.languages.Rating
 import de.emilyshub.languages.TeacherDraft
 import de.emilyshub.languages.TeacherEditing
+import de.emilyshub.languages.VocabFile
+import de.emilyshub.languages.VocabFiles
+import de.emilyshub.languages.VowelMarksHidden
 import de.emilyshub.routines.OccurrenceStatus
 import de.emilyshub.routines.RoutineStatus
 import de.emilyshub.speech.OfflineVoice
@@ -50,6 +54,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
@@ -266,6 +271,41 @@ class VocabularyScreenTest {
         }
         val text = String(app.lessonDocuments.written.getValue("content://protokoll"))
         assertTrue("its answer is in it", "\"card_id\": ${book * 2}" in text)
+    }
+
+    @Test
+    fun `the Lernstand is written into a new Fassung of the Vokabeldatei picked, after saying it is not encrypted`() {
+        val arabic = language("Arabisch")
+        val json = """{"vokabeln": [{"ar_unvokalisiert": "قهوة", "bedeutung": "der Kaffee", "status": "neu", "fehler_zaehler": 0}]}"""
+        val file = app.lessonDocuments.put("vokabeln.json", json.toByteArray())
+        val vocabs = (VocabFiles.read(json.toByteArray()) as VocabFile.Read).vocabs
+        runBlocking {
+            app.flashcards.takeOver(arabic, vocabs, emptySet(), bothWays = false)
+            app.flashcards.answer(cardOf(arabic, "قهوة").id, Rating.Good)
+        }
+
+        launchApp().use { scenario ->
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Lernstand in Vokabeldatei schreiben").performClick()
+            val pick = scenario.pickFile(Uri.parse(file))
+            assertEquals(Intent.ACTION_OPEN_DOCUMENT, pick.action)
+            compose.onNodeWithText("Die Datei ist nicht verschlüsselt", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("Weiter").performClick()
+            compose.waitForIdle()
+            val save = scenario.pickFile(Uri.parse("content://neu"))
+            assertEquals(Intent.ACTION_CREATE_DOCUMENT, save.action)
+            assertEquals("vokabeln.json", save.getStringExtra(Intent.EXTRA_TITLE))
+            compose.waitUntil(5_000) { "content://neu" in app.lessonDocuments.written }
+            compose.waitForIdle()
+            assertEquals("Lernstand gespeichert: 1 Vokabel", ShadowToast.getTextOfLatestToast())
+        }
+        assertEquals(
+            json.replace("\"neu\"", "\"in_arbeit\""),
+            String(app.lessonDocuments.written.getValue("content://neu")),
+        )
+        assertEquals("the file picked stays as it was", json, String(app.lessonDocuments.files.getValue(file).bytes))
     }
 
     @Test
@@ -958,10 +998,12 @@ class VocabularyScreenTest {
             openLanguage("Arabisch")
             tab("Karten").performClick()
             compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
-            compose.onNodeWithText("Vokalzeichen in der Frage ausblenden").performClick()
+            compose.onNodeWithText("Vokalzeichen ausblenden: nie").performClick()
+            compose.onNodeWithText("Vokalzeichen in der Frage ausblenden").assertIsDisplayed()
+            compose.onNode(hasText("Nie") and isSelected()).assertIsDisplayed()
+            compose.onNodeWithText("Immer").performClick()
             compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
-            compose.onNode(hasText("Vokalzeichen in der Frage ausblenden") and SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
-                .assertIsDisplayed()
+            compose.onNodeWithText("Vokalzeichen ausblenden: immer").assertIsDisplayed()
             compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
             compose.onNode(hasText("Üben") and hasClickAction()).performClick()
 
@@ -971,15 +1013,56 @@ class VocabularyScreenTest {
             compose.onNodeWithText("قَلَم").assertIsDisplayed()
             compose.onNodeWithText("Stift").assertIsDisplayed()
         }
-        assertEquals(true, runBlocking { app.flashcards.answering(arabic).first() }.hideVowelMarks)
+        assertEquals(VowelMarksHidden.Always, runBlocking { app.flashcards.answering(arabic).first() }.vowelMarksHidden)
         assertEquals("nothing is kept on the card", "قَلَم", cardOf(arabic, "قَلَم").front)
+    }
+
+    @Test
+    fun `with the vowel marks left out for sure cards, a sure card is asked without them and a new one with them`() {
+        val arabic = language("Arabisch")
+        // A card sure from its front, planned 30 days ahead last and due today.
+        val pen = (card(arabic, "قَلَم", "Stift") as Saving.Saved).id
+        runBlocking {
+            val today = LocalDate.ofInstant(app.clock.now, ZoneId.systemDefault())
+            val cards = app.testDatabase.cards()
+            cards.update(
+                checkNotNull(cards.card(pen)).copy(
+                    stability = 30.0, difficulty = 5.0, firstReview = today.minusDays(60), lastReview = today.minusDays(30), due = today, interval = 30,
+                ),
+            )
+        }
+        card(arabic, "كِتَاب", "Buch")
+
+        launchApp().use {
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Vokalzeichen ausblenden: nie").performClick()
+            compose.onNodeWithText("Bei sicheren Karten").performClick()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Vokalzeichen ausblenden: bei sicheren Karten").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNode(hasText("Üben") and hasClickAction()).performClick()
+
+            // The sure one first, as cards due come before new ones: without its vowel marks, uncovered with them.
+            compose.onNodeWithText("قلم").assertIsDisplayed()
+            compose.onNodeWithText("قَلَم").assertDoesNotExist()
+            compose.onNodeWithText("Aufdecken").performClick()
+            compose.onNodeWithText("قَلَم").assertIsDisplayed()
+            compose.onNode(hasText("Gut") and hasClickAction()).performClick()
+
+            // The new one with them.
+            compose.onNodeWithText("كِتَاب").assertIsDisplayed()
+            compose.onNodeWithText("كتاب").assertDoesNotExist()
+        }
+        assertEquals(VowelMarksHidden.WhenSure, runBlocking { app.flashcards.answering(arabic).first() }.vowelMarksHidden)
     }
 
     @Test
     fun `with the vowel marks left out, asked from its back nothing changes`() {
         val arabic = language("Arabisch")
         runBlocking {
-            app.flashcards.setHideVowelMarks(arabic, hide = true)
+            app.flashcards.setVowelMarksHidden(arabic, VowelMarksHidden.Always)
             val write = (app.flashcards.create(arabic, CardDraft("كَتَبَ", "schreiben", bothWays = true)) as Saving.Saved).id
             app.flashcards.answer(write, Rating.Easy)
         }
@@ -1005,8 +1088,191 @@ class VocabularyScreenTest {
             tab("Karten").performClick()
             compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
             compose.onNodeWithText("Abfrage: aufdecken").assertIsDisplayed()
-            compose.onNodeWithText("Vokalzeichen in der Frage ausblenden").assertDoesNotExist()
+            compose.onNodeWithText("Vokalzeichen ausblenden: nie").assertDoesNotExist()
         }
+    }
+
+    @Test
+    fun `listening, the front is read aloud and not shown, again and slower, and uncovered all is shown`() {
+        val arabic = language("Arabisch")
+        app.speech.voices += OfflineVoice("ar-local", Locale("ar"))
+        runBlocking {
+            app.languages.setVoice(arabic, "ar-local")
+            // Listening, the vowel marks play no part.
+            app.flashcards.setVowelMarksHidden(arabic, VowelMarksHidden.Always)
+            app.flashcards.create(arabic, CardDraft("كِتَاب", "Buch", transcription = "kitāb", note = "auch: Heft"))
+        }
+
+        launchApp().use {
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Abfrage: lesen").performClick()
+            compose.onNodeWithText("Hören").performClick()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Abfrage: hören").assertIsDisplayed()
+            compose.onNodeWithText("Langsamer: 70 %").performClick()
+            compose.onNodeWithText("Langsamer vorlesen").assertIsDisplayed()
+            compose.onNode(hasText("70 %") and isSelected()).assertIsDisplayed()
+            compose.onNodeWithText("60 %").performClick()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Langsamer: 60 %").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNode(hasText("Üben") and hasClickAction()).performClick()
+
+            // Heard as it appears, not shown, with or without its vowel marks.
+            compose.waitForIdle()
+            compose.onNodeWithText("كِتَاب").assertDoesNotExist()
+            compose.onNodeWithText("كتاب").assertDoesNotExist()
+            assertEquals(listOf("ar-local" to "كِتَاب"), app.speech.spoken)
+            compose.onNodeWithText("Nochmal hören").performClick()
+            compose.onNodeWithText("Langsamer").performClick()
+            assertEquals(3, app.speech.spoken.size)
+            assertEquals(listOf(1f, 1f, 0.6f), app.speech.rates)
+
+            compose.onNodeWithText("Aufdecken").performClick()
+            listOf("كِتَاب", "Buch", "kitāb", "auch: Heft").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+            compose.onNodeWithText("Nochmal hören").assertDoesNotExist()
+            listOf("Nochmal", "Schwer", "Gut", "Leicht").forEach { compose.onNode(hasText(it) and hasClickAction()).assertIsDisplayed() }
+            assertEquals("nothing more read without being asked", 3, app.speech.spoken.size)
+        }
+        val asked = runBlocking { app.flashcards.answering(arabic).first() }
+        assertEquals(true to 60, asked.listening to asked.slowerPercent)
+    }
+
+    @Test
+    fun `listening is not offered without a voice chosen or on the phone`() {
+        val arabic = language("Arabisch")
+        card(arabic, "kitab", "Buch")
+        app.speech.voices += OfflineVoice("ar-other", Locale("ar"))
+
+        launchApp().use {
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Abfrage: aufdecken").assertIsDisplayed()
+            compose.onNodeWithText("Abfrage: lesen").assertDoesNotExist()
+            compose.onNodeWithText("Langsamer", substring = true).assertDoesNotExist()
+        }
+        runBlocking { app.languages.setVoice(arabic, "ar-gone") }
+        launchApp().use {
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Abfrage: lesen").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `listening from its back, it is asked as ever and its front read aloud once uncovered`() {
+        val arabic = language("Arabisch")
+        app.speech.voices += OfflineVoice("ar-local", Locale("ar"))
+        runBlocking {
+            app.languages.setVoice(arabic, "ar-local")
+            app.flashcards.setListening(arabic, listening = true)
+            val write = (app.flashcards.create(arabic, CardDraft("كَتَبَ", "schreiben", bothWays = true)) as Saving.Saved).id
+            app.flashcards.answer(write, Rating.Easy)
+        }
+        // The next day, its front is not due, its back new.
+        app.clock.now = app.clock.now.plus(1, ChronoUnit.DAYS)
+
+        launchApp().use {
+            openLanguages()
+            compose.onNode(hasText("Üben") and hasClickAction()).performClick()
+            compose.onNodeWithText("Rückrichtung").assertIsDisplayed()
+            compose.onNodeWithText("schreiben").assertIsDisplayed()
+            compose.onNodeWithText("Nochmal hören").assertDoesNotExist()
+            assertEquals("not before it is uncovered", emptyList<Pair<String, String>>(), app.speech.spoken)
+            compose.onNodeWithText("Aufdecken").performClick()
+            compose.onNodeWithText("كَتَبَ").assertIsDisplayed()
+            assertEquals(listOf("ar-local" to "كَتَبَ"), app.speech.spoken)
+        }
+    }
+
+    @Test
+    fun `listening and typed, the meaning is typed`() {
+        val arabic = language("Arabisch")
+        app.speech.voices += OfflineVoice("ar-local", Locale("ar"))
+        runBlocking {
+            app.languages.setVoice(arabic, "ar-local")
+            app.flashcards.setListening(arabic, listening = true)
+            app.flashcards.setTypedAnswers(arabic, typed = true)
+        }
+        card(arabic, "قلم", "Stift")
+
+        launchApp().use {
+            openLanguages()
+            compose.onNode(hasText("Üben") and hasClickAction()).performClick()
+            compose.onNodeWithText("قلم").assertDoesNotExist()
+            compose.onNodeWithText("Nochmal hören").assertIsDisplayed()
+            field("Antwort").performTextInput("Stift")
+            compose.onNodeWithText("Prüfen").performClick()
+            compose.onNodeWithText("Richtig").assertIsDisplayed()
+            compose.onNodeWithText("قلم").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `with its voice gone, the practice reads again and says so once`() {
+        val arabic = language("Arabisch")
+        app.speech.voices += OfflineVoice("ar-other", Locale("ar"))
+        runBlocking {
+            app.languages.setVoice(arabic, "ar-gone")
+            app.flashcards.setListening(arabic, listening = true)
+        }
+        card(arabic, "kitab", "Buch")
+        card(arabic, "qalam", "Stift")
+
+        launchApp().use {
+            openLanguages()
+            compose.onNode(hasText("Üben") and hasClickAction()).performClick()
+            compose.onNodeWithText("kitab").assertIsDisplayed()
+            compose.onNodeWithText("Die Stimme ist nicht mehr auf dem Handy", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("Nochmal hören").assertDoesNotExist()
+            compose.onNodeWithText("Aufdecken").performClick()
+            compose.onNode(hasText("Gut") and hasClickAction()).performClick()
+            // Said once, not above the next card again.
+            compose.onNodeWithText("qalam").assertIsDisplayed()
+            compose.onNodeWithText("Die Stimme ist nicht mehr auf dem Handy", substring = true).assertDoesNotExist()
+        }
+        assertEquals(false, runBlocking { app.flashcards.answering(arabic).first() }.listening)
+        launchApp().use {
+            openLanguages()
+            compose.onNode(hasText("Üben") and hasClickAction()).performClick()
+            // The card answered is done for today; the one left is asked by reading, without a word.
+            compose.onNodeWithText("qalam").assertIsDisplayed()
+            compose.onNodeWithText("Die Stimme ist nicht mehr auf dem Handy", substring = true).assertDoesNotExist()
+        }
+        assertTrue("nothing read", app.speech.spoken.isEmpty())
+    }
+
+    @Test
+    fun `with no voices told at all, the practice reads without a word and listening stays chosen`() {
+        val arabic = language("Arabisch")
+        runBlocking {
+            app.languages.setVoice(arabic, "ar-local")
+            app.flashcards.setListening(arabic, listening = true)
+        }
+        card(arabic, "kitab", "Buch")
+
+        launchApp().use {
+            openLanguages()
+            compose.onNode(hasText("Üben") and hasClickAction()).performClick()
+            compose.onNodeWithText("kitab").assertIsDisplayed()
+            compose.onNodeWithText("Die Stimme ist nicht mehr auf dem Handy", substring = true).assertDoesNotExist()
+        }
+        assertEquals(true, runBlocking { app.flashcards.answering(arabic).first() }.listening)
+    }
+
+    @Test
+    fun `a voice taken away reads the practice again`() {
+        val arabic = language("Arabisch")
+        runBlocking {
+            app.languages.setVoice(arabic, "ar-local")
+            app.flashcards.setListening(arabic, listening = true)
+            app.languages.setVoice(arabic, null)
+        }
+        assertEquals(false, runBlocking { app.flashcards.answering(arabic).first() }.listening)
     }
 
     @Test
@@ -1086,6 +1352,87 @@ class VocabularyScreenTest {
         }
         assertEquals(listOf(OccurrenceStatus.Done), statuses())
     }
+
+    @Test
+    fun `uncovered, a card shows its root and its Wortfamilie, and none while the language shows no roots`() {
+        val arabic = language("Arabisch")
+        rootCard(arabic, "كِتَاب", "Buch", "ك-ت-ب")
+        rootCard(arabic, "مَكْتَب", "Schreibtisch", "كتب")
+        rootCard(arabic, "دَرْس", "Unterricht", "د-ر-س")
+
+        launchApp().use {
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            compose.onNode(hasText("Üben") and hasClickAction()).performClick()
+            compose.onNodeWithText("كِتَاب").assertIsDisplayed()
+            compose.onNodeWithText("Gleiche Wurzel: مَكْتَب").assertDoesNotExist()
+            compose.onNodeWithText("Aufdecken").performClick()
+            compose.onNodeWithText("Wurzel ك-ت-ب").assertIsDisplayed()
+            compose.onNodeWithText("Gleiche Wurzel: مَكْتَب").assertIsDisplayed()
+        }
+        runBlocking { app.flashcards.setRootsShown(arabic, false) }
+        launchApp().use {
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            compose.onNode(hasText("Üben") and hasClickAction()).performClick()
+            compose.onNodeWithText("Aufdecken").performClick()
+            compose.onNodeWithText("Buch").assertIsDisplayed()
+            compose.onNodeWithText("Wurzel ك-ت-ب").assertDoesNotExist()
+            compose.onNodeWithText("Gleiche Wurzel: مَكْتَب").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `the tab Karten finds cards by their root, with or without separators`() {
+        val arabic = language("Arabisch")
+        rootCard(arabic, "كِتَاب", "Buch", "كتب")
+        rootCard(arabic, "دَرْس", "Unterricht", "د-ر-س")
+
+        launchApp().use {
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            field("Karten durchsuchen").performTextInput("ك-ت-ب")
+            compose.onNodeWithText("كِتَاب").assertIsDisplayed()
+            compose.onNodeWithText("دَرْس").assertDoesNotExist()
+            field("Karten durchsuchen").performTextReplacement("درس")
+            compose.onNodeWithText("دَرْس").assertIsDisplayed()
+            compose.onNodeWithText("كِتَاب").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `the editor takes the root under the note and opens a card of its Wortfamilie, and Wurzeln off hides it`() {
+        val arabic = language("Arabisch")
+        rootCard(arabic, "كِتَاب", "Buch", "ك-ت-ب")
+        rootCard(arabic, "مَكْتَب", "Schreibtisch", "ك ت ب")
+
+        launchApp().use {
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            compose.onNodeWithText("كِتَاب").performClick()
+            field("Wurzel").assertIsDisplayed()
+            compose.onNodeWithText("Gleiche Wurzel:").assertIsDisplayed()
+            compose.onNode(hasText("مَكْتَب") and hasClickAction()).performScrollTo().performClick()
+            compose.onNode(hasSetTextAction() and hasText("مَكْتَب")).assertIsDisplayed()
+            compose.onNode(hasText("كِتَاب") and hasClickAction()).assertExists()
+        }
+        launchApp().use {
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNode(hasText("Wurzeln") and SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+                .performClick()
+            compose.onNodeWithText("كِتَاب").performClick()
+            heading("Karte ändern").assertIsDisplayed()
+            field("Wurzel").assertDoesNotExist()
+            compose.onNodeWithText("Gleiche Wurzel:").assertDoesNotExist()
+        }
+        assertEquals(false, runBlocking { app.flashcards.rootsShown(arabic).first() })
+        assertEquals("one saved stays", "ك-ت-ب", cardOf(arabic, "كِتَاب").root)
+    }
+
+    private fun rootCard(languageId: Long, front: String, back: String, root: String) =
+        runBlocking { app.flashcards.create(languageId, CardDraft(front, back, root = root)) }
 
     /** [count] cards of [languageId], answered some days ago and due today. */
     private fun dueCards(languageId: Long, count: Int) {

@@ -202,8 +202,16 @@ class Languages(
         }
     }
 
-    /** The voice that reads the cards of the language [id] aloud, or none (SPEC.md §15; #157). */
-    suspend fun setVoice(id: Long, voice: String?) = write { dao.setVoice(id, voice) }
+    /**
+     * The voice that reads the cards of the language [id] aloud, or none (SPEC.md §15; #157); with none, its practice
+     * reads again rather than listens (#175).
+     */
+    suspend fun setVoice(id: Long, voice: String?) = write {
+        database().withTransaction {
+            dao.setVoice(id, voice)
+            if (voice == null) dao.setListening(id, listening = false)
+        }
+    }
 
     /** Archives the language [id], or takes it back. */
     suspend fun setLanguageArchived(id: Long, archived: Boolean) = write {

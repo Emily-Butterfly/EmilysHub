@@ -54,6 +54,7 @@ import de.emilyshub.languages.Languages
 import de.emilyshub.languages.LessonRow
 import de.emilyshub.languages.Practised
 import de.emilyshub.ledger.Money
+import de.emilyshub.speech.Speech
 import de.emilyshub.ui.ChoiceChip
 import de.emilyshub.ui.PlaceholderScreen
 import de.emilyshub.ui.numericDate
@@ -79,6 +80,7 @@ fun LanguagePageScreen(
     languages: Languages,
     wishes: Wishes,
     flashcards: Flashcards,
+    speech: Speech,
     day: Day,
     languageId: Long,
     examId: Long?,
@@ -165,6 +167,7 @@ fun LanguagePageScreen(
                 CARDS_TAB -> CardsTabContent(
                     flashcards, day, languageId, cardsTopic, onTopicFilterChange = { cardsTopic = it }, onOpenCard, onPractice,
                     onPractiseMissed = { onPractiseSelection(CardSelection.Missed) },
+                    speech = speech,
                 )
                 else -> EvaluationTab(loaded, summary)
             }

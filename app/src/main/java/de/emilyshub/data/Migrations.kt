@@ -954,3 +954,37 @@ val MIGRATION_66_67 = object : Migration(66, 67) {
         db.execSQL("ALTER TABLE `routines` ADD COLUMN `opens_tracking` TEXT")
     }
 }
+
+/**
+ * 67 → 68: a card's Wurzel (SPEC.md §15; #172), none on those there, whose roots a Vokabeldatei put in their notes until
+ * it is taken over again; and whether a language's cards show it, as its name says until chosen.
+ */
+val MIGRATION_67_68 = object : Migration(67, 68) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `cards` ADD COLUMN `root` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `languages` ADD COLUMN `show_roots` INTEGER")
+    }
+}
+
+/**
+ * 68 → 69: when a language asks its side without its vowel marks is a choice of three (SPEC.md §15; #174): left out
+ * until then, always; else never, and for sure cards only when chosen so.
+ */
+val MIGRATION_68_69 = object : Migration(68, 69) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `languages` ADD COLUMN `vowel_marks_hidden` TEXT NOT NULL DEFAULT 'never'")
+        db.execSQL("UPDATE `languages` SET `vowel_marks_hidden` = 'always' WHERE `hide_vowel_marks` != 0")
+        db.execSQL("ALTER TABLE `languages` DROP COLUMN `hide_vowel_marks`")
+    }
+}
+
+/**
+ * 69 → 70: the Hör-Abfrage (SPEC.md §15; #175): whether a language's practice listens, reading until chosen, and the
+ * rate its "Langsamer" reads at, 70 % until chosen.
+ */
+val MIGRATION_69_70 = object : Migration(69, 70) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `languages` ADD COLUMN `listening` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `languages` ADD COLUMN `slower_percent` INTEGER NOT NULL DEFAULT 70")
+    }
+}

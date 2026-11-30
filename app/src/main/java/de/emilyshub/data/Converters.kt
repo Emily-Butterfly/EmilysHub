@@ -2,6 +2,7 @@ package de.emilyshub.data
 
 import androidx.room.TypeConverter
 import de.emilyshub.languages.AttachmentKind
+import de.emilyshub.languages.VowelMarksHidden
 import de.emilyshub.ledger.BookingInterval
 import de.emilyshub.ledger.BookingKind
 import de.emilyshub.ledger.NoticeUnit
@@ -35,6 +36,13 @@ class Converters {
 
     @TypeConverter
     fun toTone(text: String): Tone = Tone.of(text)
+
+    /** When the vowel marks are left out, as [VowelMarksHidden.stored] has it (#174); anything else counts as never. */
+    @TypeConverter
+    fun fromVowelMarksHidden(hidden: VowelMarksHidden): String = hidden.stored
+
+    @TypeConverter
+    fun toVowelMarksHidden(text: String): VowelMarksHidden = VowelMarksHidden.of(text)
 
     @TypeConverter
     fun fromAttachmentKind(kind: AttachmentKind): String = kind.stored

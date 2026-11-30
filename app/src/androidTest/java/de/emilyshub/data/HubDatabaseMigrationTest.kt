@@ -18,6 +18,7 @@ import de.emilyshub.languages.LessonTopic
 import de.emilyshub.languages.Teacher
 import de.emilyshub.languages.TeacherLanguage
 import de.emilyshub.languages.Topic
+import de.emilyshub.languages.VowelMarksHidden
 import de.emilyshub.ledger.BookingDraft
 import de.emilyshub.ledger.BookingEditing
 import de.emilyshub.ledger.BookingInterval
@@ -1267,9 +1268,9 @@ class HubDatabaseMigrationTest {
 
         withMigratedDatabase { database ->
             val languages = database.languages()
-            assertEquals(false, languages.language(1)?.hideVowelMarks)
-            languages.setHideVowelMarks(1, hide = true)
-            assertEquals(true, languages.language(1)?.hideVowelMarks)
+            assertEquals(VowelMarksHidden.Never, languages.language(1)?.vowelMarksHidden)
+            languages.setVowelMarksHidden(1, VowelMarksHidden.Always)
+            assertEquals(VowelMarksHidden.Always, languages.language(1)?.vowelMarksHidden)
         }
     }
 
@@ -1406,6 +1407,69 @@ class HubDatabaseMigrationTest {
             assertEquals(null, evening.opensTracking)
             routines.update(evening.copy(opensTracking = OpensTracking.Evening))
             assertEquals(OpensTracking.Evening, routines.get(1)?.opensTracking)
+        }
+    }
+
+    @Test
+    fun `version 67 moves to version 68 with the cards without a root and the languages as their names say and then both are kept`() {
+        createAtVersion(67) {
+            it.execSQL("INSERT INTO languages (id, name, archived, new_cards_per_day, typed_answers, hide_vowel_marks) VALUES (1, 'Arabisch', 0, 10, 0, 0)")
+            it.execSQL("INSERT INTO languages (id, name, archived, new_cards_per_day, typed_answers, hide_vowel_marks) VALUES (2, 'Thai', 0, 10, 0, 0)")
+            it.execSQL("INSERT INTO cards (id, language_id, front, back, transcription, note) VALUES (1, 1, 'kitab', 'Buch', '', 'Wurzel k-t-b')")
+        }
+
+        withMigratedDatabase { database ->
+            val cards = database.cards()
+            val book = checkNotNull(cards.card(1))
+            assertEquals("", book.root)
+            assertEquals("Wurzel k-t-b", book.note)
+            cards.update(book.copy(root = "k-t-b"))
+            assertEquals("k-t-b", cards.card(1)?.root)
+            val languages = database.languages()
+            assertEquals(listOf(true, false), listOf(1L, 2L).map { checkNotNull(languages.language(it)).rootsShown })
+            languages.setShowRoots(2, true)
+            assertEquals(true, languages.language(2)?.showRoots)
+        }
+    }
+
+    @Test
+    fun `version 68 moves to version 69 with the vowel marks left out always where they were and else never and then a choice is kept`() {
+        createAtVersion(68) {
+            it.execSQL("INSERT INTO languages (id, name, archived, new_cards_per_day, typed_answers, hide_vowel_marks) VALUES (1, 'Arabisch', 0, 10, 0, 1)")
+            it.execSQL("INSERT INTO languages (id, name, archived, new_cards_per_day, typed_answers, hide_vowel_marks) VALUES (2, 'Persisch', 0, 10, 0, 0)")
+            it.execSQL("INSERT INTO cards (id, language_id, front, back, transcription, note) VALUES (1, 1, 'كِتَاب', 'Buch', '', '')")
+        }
+
+        withMigratedDatabase { database ->
+            val languages = database.languages()
+            assertEquals(
+                listOf(VowelMarksHidden.Always, VowelMarksHidden.Never),
+                listOf(1L, 2L).map { checkNotNull(languages.language(it)).vowelMarksHidden },
+            )
+            languages.setVowelMarksHidden(2, VowelMarksHidden.WhenSure)
+            assertEquals(VowelMarksHidden.WhenSure, languages.language(2)?.vowelMarksHidden)
+            assertEquals("the rest of the language stays", "Arabisch", languages.language(1)?.name)
+            assertEquals("its cards stay", "كِتَاب", database.cards().card(1)?.front)
+        }
+    }
+
+    @Test
+    fun `version 69 moves to version 70 with each language read at Langsamer 70 percent and then listening is kept`() {
+        createAtVersion(69) {
+            it.execSQL("INSERT INTO languages (id, name, archived, new_cards_per_day, voice, typed_answers, vowel_marks_hidden) VALUES (1, 'Thai', 0, 10, 'th-local', 1, 'always')")
+            it.execSQL("INSERT INTO cards (id, language_id, front, back, transcription, note) VALUES (1, 1, 'หนังสือ', 'Buch', 'nang-sue', '')")
+        }
+
+        withMigratedDatabase { database ->
+            val languages = database.languages()
+            val thai = checkNotNull(languages.language(1))
+            assertEquals(false to 70, thai.listening to thai.slowerPercent)
+            assertEquals("the rest of the language stays", listOf("th-local", true, VowelMarksHidden.Always), listOf(thai.voice, thai.typedAnswers, thai.vowelMarksHidden))
+            languages.setListening(1, listening = true)
+            languages.setSlowerPercent(1, 60)
+            val listened = checkNotNull(languages.language(1))
+            assertEquals(true to 60, listened.listening to listened.slowerPercent)
+            assertEquals("its cards stay", "หนังสือ", database.cards().card(1)?.front)
         }
     }
 

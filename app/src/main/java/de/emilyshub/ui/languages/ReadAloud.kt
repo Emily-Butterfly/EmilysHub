@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import de.emilyshub.R
+import de.emilyshub.languages.Listening
 import de.emilyshub.speech.OfflineVoice
 import de.emilyshub.speech.Speech
 import kotlinx.coroutines.launch
@@ -32,6 +33,21 @@ internal fun rememberReadAloud(speech: Speech, voice: String?): ((String) -> Uni
     val scope = rememberCoroutineScope()
     val read = remember(speech, voice, scope) { { text: String -> voice?.let { scope.launch { speech.speak(it, text) } }; Unit } }
     return read.takeIf { available }
+}
+
+/**
+ * How the Hör-Abfrage reads a text aloud with the language's [voice] (SPEC.md §15; #175): at the usual rate, or slower,
+ * at [slowerPercent] of it, for "Langsamer". Nothing without a voice.
+ */
+@Composable
+internal fun rememberListen(speech: Speech, voice: String?, slowerPercent: Int): (text: String, slower: Boolean) -> Unit {
+    val scope = rememberCoroutineScope()
+    return remember(speech, voice, slowerPercent, scope) {
+        { text: String, slower: Boolean ->
+            voice?.let { scope.launch { speech.speak(it, text, if (slower) Listening.rate(slowerPercent) else 1f) } }
+            Unit
+        }
+    }
 }
 
 /**

@@ -32,11 +32,29 @@ data class Language(
      * until chosen otherwise.
      */
     @ColumnInfo(name = "typed_answers", defaultValue = "0") val typedAnswers: Boolean = false,
-    /** Whether the side in the language is asked without its vowel marks, uncovered with them (SPEC.md §15; #154). */
-    @ColumnInfo(name = "hide_vowel_marks", defaultValue = "0") val hideVowelMarks: Boolean = false,
+    /**
+     * When the side in the language is asked without its vowel marks, uncovered with them (SPEC.md §15; #154): never
+     * until chosen, for sure cards only, or always (#174).
+     */
+    @ColumnInfo(name = "vowel_marks_hidden", defaultValue = "'never'") val vowelMarksHidden: VowelMarksHidden = VowelMarksHidden.Never,
     /** How many ways of its cards a day's workload asks at most (SPEC.md §15; #156), of [DailyLimits.PER_LANGUAGE]; none, no limit. */
     @ColumnInfo(name = "daily_limit") val dailyLimit: Int? = null,
+    /**
+     * Whether its cards show their Wurzel, in the editor, the practice and the search (SPEC.md §15; #172); none until
+     * chosen or a Vokabeldatei with roots taken over, and then as [Roots.shownByDefault] has it by its name.
+     */
+    @ColumnInfo(name = "show_roots") val showRoots: Boolean? = null,
+    /**
+     * Whether its practice is the Hör-Abfrage, its front read aloud by its [voice] and not shown (SPEC.md §15; #175):
+     * reading until chosen, and again once the voice is gone.
+     */
+    @ColumnInfo(name = "listening", defaultValue = "0") val listening: Boolean = false,
+    /** The rate "Langsamer" reads at in the Hör-Abfrage, in percent of the usual one, of [Listening.SLOWER] (#175). */
+    @ColumnInfo(name = "slower_percent", defaultValue = "70") val slowerPercent: Int = Listening.SLOWER_DEFAULT,
 ) {
+    /** Whether its cards show their Wurzel (#172): as chosen, else for Arabic only. */
+    val rootsShown: Boolean get() = showRoots ?: Roots.shownByDefault(name)
+
     companion object {
         /** The longest a language's name may be, in characters. */
         const val NAME_MAX = 50
@@ -48,14 +66,22 @@ data class Language(
         const val NEW_CARDS_DEFAULT = 10
 
         /**
-         * The language a keyboard is asked for to type in the language named [name] (#153): the one called so in German,
-         * as for its voices (#157); none for a name that is no language, as nowhere else does a language have a code.
+         * The language a keyboard is asked for to type in the language named [name] (#153): the one called so in German
+         * or English (#175), as for its voices ([isCalled], #157); none for a name that is no language, as nowhere else does a
+         * language have a code.
          */
         fun keyboardLocale(name: String): Locale? {
+            if (name.isBlank()) return null
+            return Locale.getISOLanguages().map(Locale::forLanguageTag).firstOrNull { isCalled(it, name) }
+        }
+
+        /**
+         * Whether [locale] speaks the language named [name] (#157, #175): its language called so in German, as the app
+         * is, or in English, so that "Thai" counts as "Thailändisch" and "Arabic" as "Arabisch".
+         */
+        fun isCalled(locale: Locale, name: String): Boolean {
             val wanted = name.trim()
-            if (wanted.isEmpty()) return null
-            return Locale.getISOLanguages().asSequence().map(Locale::forLanguageTag)
-                .firstOrNull { it.getDisplayLanguage(Locale.GERMAN).equals(wanted, ignoreCase = true) }
+            return wanted.isNotEmpty() && listOf(Locale.GERMAN, Locale.ENGLISH).any { locale.getDisplayLanguage(it).equals(wanted, ignoreCase = true) }
         }
     }
 }

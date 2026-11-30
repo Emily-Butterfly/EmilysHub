@@ -66,14 +66,18 @@ interface SearchDao {
 
     /**
      * The cards of the Vokabeltrainer, by their front, back, transcription, note and Beispielsatz (#155), titled by
-     * their sides and language (SPEC.md §8, §15; #107).
+     * their sides and language (SPEC.md §8, §15; #107); and by their Wurzel (#172), by [rootPattern], its letters in
+     * order with anything between them, so that separators count for nothing, whether their language shows it or not:
+     * [Search] tells which is found.
      */
     @Query(
         "SELECT * FROM (SELECT c.id, c.front || ' – ' || c.back || ' · ' || l.name AS title, " +
-            "c.front || ' ' || c.back || ' ' || c.transcription || ' ' || c.note || ' ' || c.example AS text " +
-            "FROM cards c JOIN languages l ON l.id = c.language_id) WHERE text LIKE :pattern ESCAPE '\\'",
+            "c.front || ' ' || c.back || ' ' || c.transcription || ' ' || c.note || ' ' || c.example AS text, " +
+            "c.root, l.name AS language, l.show_roots AS showRoots " +
+            "FROM cards c JOIN languages l ON l.id = c.language_id) " +
+            "WHERE text LIKE :pattern ESCAPE '\\' OR root LIKE :rootPattern",
     )
-    suspend fun cards(pattern: String): List<Candidate>
+    suspend fun cards(pattern: String, rootPattern: String): List<CardCandidate>
 
     /** The entries of the Eingang (SPEC.md §16), by their text, which [Search] titles by its first line. */
     @Query("SELECT id, text AS title, text FROM inbox WHERE text LIKE :pattern ESCAPE '\\'")
@@ -82,6 +86,19 @@ interface SearchDao {
 
 /** A lesson of Sprachen the database found (SPEC.md §15): its [date], [language] and [teacher], and all its text in one. */
 data class LessonCandidate(val id: Long, val date: LocalDate, val language: String, val teacher: String, val text: String)
+
+/**
+ * A card the database found (#172): as a [Candidate], with its Wurzel ([root]) apart, and its [language]'s name and
+ * whether it shows roots ([showRoots]), none as its name says, for [Search] to tell whether its root counts.
+ */
+data class CardCandidate(
+    val id: Long,
+    val title: String,
+    val text: String,
+    val root: String,
+    val language: String,
+    val showRoots: Boolean?,
+)
 
 /** An entry the database found, with all its text in one, for [Search] to look at more closely. */
 data class Candidate(val id: Long, val title: String, val text: String)

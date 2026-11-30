@@ -96,11 +96,20 @@ sealed interface CardEditorTarget : Serializable {
  * with the topic and both ways as they were, so that a list is typed in one go. A saved one is deleted here, after
  * asking, with all it learnt. One that hakt says so atop, with what helps (#149). With a voice chosen for its language,
  * a loudspeaker at the front reads it aloud to listen to (#157). Its Beispielsatz (#155) tells when the front does not
- * stand in it as the practice looks for it, which then shows it only once the card is uncovered.
+ * stand in it as the practice looks for it, which then shows it only once the card is uncovered. While its language shows
+ * roots (#172), its Wurzel is typed under the note, and its Wortfamilie, as typed, stands under it, each card of it opened
+ * by [onOpenCard].
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun CardEditorScreen(flashcards: Flashcards, speech: Speech, inbox: Inbox, target: CardEditorTarget, onClose: () -> Unit) {
+fun CardEditorScreen(
+    flashcards: Flashcards,
+    speech: Speech,
+    inbox: Inbox,
+    target: CardEditorTarget,
+    onClose: () -> Unit,
+    onOpenCard: (Long) -> Unit = {},
+) {
     val cardId = (target as? CardEditorTarget.Edit)?.cardId
     val fromInbox = target as? CardEditorTarget.FromInbox
     var languageId by rememberSaveable {
@@ -151,6 +160,10 @@ fun CardEditorScreen(flashcards: Flashcards, speech: Speech, inbox: Inbox, targe
     val voice by remember(flashcards, language) { flashcards.voice(language) }.collectAsState(initial = null)
     val readAloud = rememberReadAloud(speech, voice)
     val topics by remember(flashcards, language) { flashcards.tab(language).map { it?.topics.orEmpty() } }.collectAsState(initial = emptyList())
+    val rootsShown by remember(flashcards, language) { flashcards.rootsShown(language) }.collectAsState(initial = false)
+    val typedRoot = InputText.singleLine(draft.root)
+    val family by remember(flashcards, language, typedRoot, cardId) { flashcards.family(language, typedRoot, except = cardId) }
+        .collectAsState(initial = emptyList())
     val problems = draft.problems + refused
     val closeWith = rememberClosing(onClose)
     val firstField = rememberFirstField(new = cardId == null)
@@ -323,6 +336,23 @@ fun CardEditorScreen(flashcards: Flashcards, speech: Speech, inbox: Inbox, targe
                     supportingText = { LengthHint(InputText.lengthOf(clean.note), Card.NOTE_MAX) },
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+            // Not while its language shows no roots; one saved stays (#172).
+            if (rootsShown) {
+                Column {
+                    DirectedBy(draft.root) {
+                        OutlinedTextField(
+                            value = draft.root,
+                            onValueChange = { change(draft.copy(root = it)) },
+                            label = { Text(stringResource(R.string.card_root)) },
+                            singleLine = true,
+                            isError = CardProblem.RootTooLong in problems,
+                            supportingText = { LengthHint(InputText.lengthOf(clean.root), Card.ROOT_MAX) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    RootFamilyLine(family, onOpen = onOpenCard)
+                }
             }
             // Told only once both are there: a sentence without its front is no gap to fill.
             val exampleWithoutFront = InputText.isVisible(clean.example) && InputText.isVisible(clean.front) &&

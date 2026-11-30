@@ -73,7 +73,9 @@ import de.emilyshub.Day
 import de.emilyshub.R
 import de.emilyshub.data.InputText
 import de.emilyshub.languages.Answering
+import de.emilyshub.languages.Asking
 import de.emilyshub.languages.CardSelection
+import de.emilyshub.languages.Listening
 import de.emilyshub.languages.Missed
 import de.emilyshub.languages.ExampleSentence
 import de.emilyshub.languages.Flashcards
@@ -108,6 +110,8 @@ import kotlin.math.roundToInt
  * 4 Nochmal"); after the day's workload, the other language with the most still open is offered, "Weiter mit
  * Italienisch (12)", which [onPractiseNext] practises in its place (#147).
  * With a voice of the phone chosen for the language, a loudspeaker reads its side aloud when pressed (#157).
+ * Chosen for the language, the Hör-Abfrage reads its front aloud instead of showing it ([CardFace], #175); with its voice
+ * gone meanwhile, the practice reads again, as chosen from then on, and says so above the card it was found at.
  * Chosen for the language, the answer is typed rather than uncovered (#153), the same in a topic or exam practised.
  * With [CardSelection.Missed], it asks the ways not known today, those whose last answer today was "Nochmal", until each
  * is known, and ends with "Nicht gewusste geübt" (#166); after the day's workload, with any of them still not known,
@@ -152,6 +156,20 @@ fun PracticeScreen(
     val readAloud = rememberReadAloud(speech, voice)
     // Read before the first card shows, so that it does not show "Aufdecken" first where the answer is to be typed.
     val asked by remember(flashcards, languageId) { flashcards.answering(languageId) }.collectAsState(initial = null)
+    // The phone's voices, asked only while listening is chosen (#175).
+    val voices = if (asked?.listening == true) rememberOfflineVoices(speech) else null
+    // Listening chosen, the first card waits for the voices, so as not to show what is to be heard (#175).
+    val asking = asked?.let { Listening.asking(it.listening, it.voice, voices) }
+    val listen = rememberListen(speech, asked?.voice, asked?.slowerPercent ?: Listening.SLOWER_DEFAULT)
+    // Its voice gone, the practice reads again, as chosen from then on, and says so once: above the card it was found
+    // at, the step of the round kept for that.
+    var voiceGoneAt by rememberSaveable { mutableStateOf<Int?>(null) }
+    LaunchedEffect(asking) {
+        if (asking == Asking.VoiceGone) {
+            voiceGoneAt = practice.step
+            flashcards.setListening(languageId, listening = false)
+        }
+    }
     val workload = practice.cards(
         workload = (shown as? Practising)?.workload,
         selected = (shown as? PractisingSelection)?.cards,
@@ -191,7 +209,7 @@ fun PracticeScreen(
         },
     ) { contentPadding ->
         val howAsked = asked
-        if (workload == null || howAsked == null) return@Scaffold
+        if (workload == null || howAsked == null || asking == null) return@Scaffold
         if (card == null) {
             Column(
                 modifier = Modifier
@@ -263,15 +281,30 @@ fun PracticeScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp),
             )
+            if (voiceGoneAt == practice.step) {
+                Text(
+                    stringResource(R.string.practice_voice_gone),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                )
+            }
             // Also by the card: back from its editor (#146) with another one shown, that one starts covered, as the state
             // kept then is that of the card left, which would be restored whatever the card.
             key(practice.step, card.key) {
+                val family by remember(flashcards, languageId, card.card.root, card.id) { flashcards.family(languageId, card.card.root, except = card.id) }
+                    .collectAsState(initial = emptyList())
+                val rootsShown by remember(flashcards, languageId) { flashcards.rootsShown(languageId) }.collectAsState(initial = false)
                 CardFace(
                     prompt = card,
+                    root = card.card.root.takeIf { rootsShown }.orEmpty(),
+                    family = family.map { it.front },
                     intervals = flashcards.intervals(card),
                     hint = workload.firstTime,
                     enabled = idle,
                     readAloud = readAloud,
+                    listen = listen.takeIf { asking.listens },
                     answering = howAsked,
                     onAnswer = { rating ->
                         practice = practice.answering(card)
@@ -316,7 +349,14 @@ private val UndoIcon: ImageVector
  * uncovers it as an answer wrong. Right, "Richtig" and "Gut" set apart; right but for the vowel marks, so said, with both
  * spellings; wrong, what was typed struck through above the answer, and "Nochmal" set apart. Only a suggestion: all four
  * answers stay. What was typed is not kept. Its side in the language is asked without its vowel marks where
- * [answering] says so (#154), and shown with them once uncovered; asked from its back, nothing changes.
+ * [answering] says so (#154), always or once this way is sure (#174), and shown with them once uncovered; asked from
+ * its back, nothing changes. Uncovered, its
+ * Wurzel ([root]) under the note and the fronts of its Wortfamilie ([family]): "Gleiche Wurzel: كتاب · مكتب" (#172);
+ * nothing for none, or while its language shows no roots.
+ * With [listen], the Hör-Abfrage (#175): asked from its front, the front is read aloud as the card appears and not
+ * shown, "Nochmal hören" and "Langsamer" in its place, until uncovered, when all is shown as otherwise, the vowel
+ * marks as they are; asked from its back, as otherwise, the front read aloud once uncovered. Typed, the meaning is
+ * typed as ever.
  */
 @Composable
 internal fun CardFace(
@@ -327,11 +367,23 @@ internal fun CardFace(
     onAnswer: (Rating) -> Unit,
     modifier: Modifier = Modifier,
     readAloud: ((String) -> Unit)? = null,
+    listen: ((text: String, slower: Boolean) -> Unit)? = null,
     answering: Answering = Answering(),
+    root: String = "",
+    family: List<String> = emptyList(),
 ) {
     val card = prompt.card
     // Each card starts covered, each way.
     var revealed by rememberSaveable(card.id, prompt.reverse, prompt.lastReview) { mutableStateOf(false) }
+    // Listened to (#175): its front heard, as it appeared, or reversed, once uncovered; only once, not again on a turn.
+    var heard by rememberSaveable(card.id, prompt.reverse, prompt.lastReview) { mutableStateOf(false) }
+    val hearing = listen != null && !prompt.reverse && !revealed
+    LaunchedEffect(listen != null, revealed) {
+        if (listen != null && !heard && (!prompt.reverse || revealed)) {
+            heard = true
+            listen(card.front, false)
+        }
+    }
     // Typed, what was typed and how it compared once checked; none while not, or "Weiß nicht" pressed.
     var typed by rememberSaveable(card.id, prompt.reverse, prompt.lastReview) { mutableStateOf("") }
     var verdict by rememberSaveable(card.id, prompt.reverse, prompt.lastReview) { mutableStateOf<TypedAnswer?>(null) }
@@ -364,10 +416,16 @@ internal fun CardFace(
             if (prompt.reverse) {
                 Text(stringResource(R.string.practice_reverse), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
-            // Its side asked without its vowel marks, if so chosen, and with them once uncovered (#154); the back as it is.
-            val question = if (answering.hideVowelMarks && !prompt.reverse && !revealed) InputText.withoutVowelMarks(prompt.question) else prompt.question
-            Text(question, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            if (!prompt.reverse) readAloud?.let { ReadAloudButton(it, card.front) }
+            if (hearing && listen != null) {
+                // Heard, not shown, until uncovered (#175).
+                ListenButtons(onAgain = { listen(card.front, false) }, onSlower = { listen(card.front, true) })
+            } else {
+                // Its side asked without its vowel marks, if so chosen, and with them once uncovered (#154, #174); the back
+                // as it is. Listened to, the marks play no part: it is shown only uncovered (#175).
+                val question = if (listen != null) prompt.question else answering.vowelMarksHidden.question(prompt, uncovered = revealed)
+                Text(question, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                if (!prompt.reverse) readAloud?.let { ReadAloudButton(it, card.front) }
+            }
             if (example != null && exampleAsHelp) ExampleLine(example, word, covered = !revealed)
             if (typing && !revealed) {
                 // Asked from its back, the side in the language is typed (#141).
@@ -384,6 +442,18 @@ internal fun CardFace(
                 }
                 if (card.note.isNotEmpty()) {
                     Text(card.note, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                }
+                if (InputText.isVisible(root)) {
+                    Text(stringResource(R.string.practice_root, root), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                }
+                if (family.isNotEmpty()) {
+                    Text(
+                        stringResource(R.string.card_root_family, family.joinToString(" · ")),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
@@ -415,6 +485,18 @@ internal fun CardFace(
                 }
             }
         }
+    }
+}
+
+/**
+ * In the place of the question of the Hör-Abfrage (#175): "Nochmal hören" reads the front again ([onAgain]),
+ * "Langsamer" at the language's slower rate ([onSlower]).
+ */
+@Composable
+private fun ListenButtons(onAgain: () -> Unit, onSlower: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+        OutlinedButton(onClick = onAgain) { Text(stringResource(R.string.practice_listen_again)) }
+        OutlinedButton(onClick = onSlower) { Text(stringResource(R.string.practice_listen_slower)) }
     }
 }
 

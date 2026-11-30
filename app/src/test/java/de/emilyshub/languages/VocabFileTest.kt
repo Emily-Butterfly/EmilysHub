@@ -10,7 +10,7 @@ import org.junit.runner.RunWith
 class VocabFileTest {
 
     @Test
-    fun `a vocable reads as a card, its kind and root the note, its category the topic, all else passed over`() {
+    fun `a vocable reads as a card, its kind the note, its root the Wurzel, its category the topic, all else passed over`() {
         val file = read(
             """
             {
@@ -28,7 +28,7 @@ class VocabFileTest {
         assertEquals(
             VocabFile.Read(
                 listOf(
-                    Vocab(1, "كتب", "كتب", "كَتَبَ / يَكْتُبُ", "schreiben", "Verb (Form I) · Wurzel ك-ت-ب", "Basis-Verben"),
+                    Vocab(1, "كتب", "كتب", "كَتَبَ / يَكْتُبُ", "schreiben", "Verb (Form I)", "Basis-Verben", root = "ك-ت-ب"),
                     Vocab(2, "فانتا", "فانتا", "فانتا", "Fanta (Getränk)", "Eigenname"),
                     Vocab(3, "61", "قهوة", "قَهْوَةٌ", "der Kaffee"),
                 ),
@@ -36,6 +36,7 @@ class VocabFileTest {
             file,
         )
         assertEquals(true, (file as VocabFile.Read).vocabs[2].hasId)
+        assertEquals("Verb (Form I) · Wurzel ك-ت-ب", file.vocabs[0].formerNote)
     }
 
     @Test
@@ -52,13 +53,14 @@ class VocabFileTest {
               {"ar_unvokalisiert": "أفضل", "bedeutung": "ich bevorzuge"},
               {"ar_unvokalisiert": "أفضل", "bedeutung": "besser"},
               {"id": "v1", "ar_unvokalisiert": "شمس", "bedeutung": "die Sonne"},
-              {"id": "v1", "ar_unvokalisiert": "قمر", "bedeutung": "der Mond"}
+              {"id": "v1", "ar_unvokalisiert": "قمر", "bedeutung": "der Mond"},
+              {"ar_unvokalisiert": "نجم", "bedeutung": "der Stern", "wurzel": "${"ن".repeat(Card.ROOT_MAX + 1)}"}
             ]}
             """,
         ) as VocabFile.Read
 
         assertEquals(listOf("بيت"), file.vocabs.map { it.key })
-        assertEquals(listOf(2, 3, 4, 5, 6), file.unreadable)
+        assertEquals(listOf(2, 3, 4, 5, 6, 11), file.unreadable)
         assertEquals(listOf(7, 8, 9, 10), file.duplicate)
     }
 
