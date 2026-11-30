@@ -3,6 +3,7 @@ package de.emilyshub
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.provider.MediaStore
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -301,7 +302,9 @@ class LanguagesScreenTest {
             compose.onNode(hasText("Amal") and isSelectable()).performScrollTo().performClick()
             compose.onNode(hasText("45 Min.") and isSelectable()).performScrollTo().performClick()
             compose.onNode(hasText("Foto wählen") and hasClickAction()).performScrollTo().performClick()
-            scenario.pickFile(Uri.parse(file))
+            // Android's photo picker, with the phone's photos and albums, not the file dialog.
+            val request = scenario.pickFile(Uri.parse(file))
+            assertEquals(MediaStore.ACTION_PICK_IMAGES to "image/*", request.action to request.type)
 
             compose.onNodeWithContentDescription("Foto Tafel.jpg").performScrollTo().performClick()
             heading("Tafel.jpg").assertIsDisplayed()

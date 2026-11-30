@@ -3,6 +3,7 @@ package de.emilyshub.ui.languages
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -119,7 +120,8 @@ internal fun LessonAttachments(
             }
         }
     }
-    val photo = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    // Android's photo picker, which shows the phone's photos and albums, not the file dialog, whose side bar has no gallery.
+    val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         note = ImportNote.Busy
         scope.launchNow {
@@ -142,7 +144,7 @@ internal fun LessonAttachments(
         Text(stringResource(R.string.lesson_attachments), style = MaterialTheme.typography.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { text.launch(arrayOf("text/*")) }) { Text(stringResource(R.string.lesson_import_text)) }
-            OutlinedButton(onClick = { photo.launch(arrayOf("image/*")) }) { Text(stringResource(R.string.lesson_import_photo)) }
+            OutlinedButton(onClick = { photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text(stringResource(R.string.lesson_import_photo)) }
             OutlinedButton(onClick = { if (!camera.take()) note = ImportNote.NoCamera }) {
                 Text(stringResource(R.string.lesson_take_photo))
             }

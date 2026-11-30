@@ -58,3 +58,5 @@ Bei der Umsetzung festgelegt (12.11.2026):
 - Das Foto der Kamera-App liegt als einzige Ausnahme von §9 unverschlüsselt im Cache der App, nur bis zum Einlesen, und wird gleich danach gelöscht; Reste löscht ein Start, sobald sie älter als eine Stunde sind (in SPEC.md §15 festgehalten).
 - PDFs zeigen als Vorschaubild ihre erste Seite; gespiegelte Fotos (Frontkamera) werden zurückgespiegelt.
 - Der Geräte-Test bedient die Kamera-App nicht selbst; er schreibt wie sie in die geliehene Datei.
+
+Nachgebessert am 30.11.2026: „Foto wählen“ öffnet Androids Foto-Auswahl (`PickVisualMedia`) statt des Datei-Dialogs, dessen Leiste links keine Galerie anbietet, wie bei Mein Warum (#162).
