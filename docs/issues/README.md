@@ -1,6 +1,6 @@
 # Slices
 
-Vertikale Slices aus [SPEC.md](../../SPEC.md). Jede Datei entspricht einem GitHub-Issue mit derselben Nummer; Sammel-Issues: #29 **EmilysHub v1** (Etappen 1–7), #49 **EmilysHub v1.1** (Etappe 8), #64 **Etappe 10**, #77 **Etappe 11**, #85 **Etappe 12**, #86 **Etappe 13**, #110 **Etappe 14**, #122 **Etappe 15**, #135 **Etappe 16**, #142 **Etappe 17** und #160 **Etappe 18**; Etappe 9 hat keins.
+Vertikale Slices aus [SPEC.md](../../SPEC.md). Jede Datei entspricht einem GitHub-Issue mit derselben Nummer; Sammel-Issues: #29 **EmilysHub v1** (Etappen 1–7), #49 **EmilysHub v1.1** (Etappe 8), #64 **Etappe 10**, #77 **Etappe 11**, #85 **Etappe 12**, #86 **Etappe 13**, #110 **Etappe 14**, #122 **Etappe 15**, #135 **Etappe 16**, #142 **Etappe 17**, #160 **Etappe 18** und #167 **Etappe 19**; Etappe 9 hat keins.
 
 ## Etappe 1 – Grundgerüst & Sicherheit
 
@@ -259,6 +259,22 @@ Ein Board mit den Gründen, weiterzuleben (SPEC.md §18), am 24.11.2026 mit der 
 | 162 | [Mein Warum: Gründe mit Foto](162-mein-warum-fotos.md) | 🤖 | 161 |
 | 163 | [Mein Warum: Schriften und Farben](163-mein-warum-schriften-farben.md) | 🤖 | 162 |
 | 164 | [Mein Warum: als Bild exportieren](164-mein-warum-export.md) | 🤖 | 163 |
+
+## Etappe 19 – Entlastung, Vokabeln & Rückblick
+
+Aus der Durchsicht der App vom 30.11.2026; die Nutzerin hat den Ideen zugestimmt, die Einzelheiten sind nicht in einem Interview abgestimmt. Sammel-Issue #167. Nacheinander gebaut, weil #168, #169, #172, #174 und #175 die Schema-Version hochzählen; #176 hat niedrige Priorität.
+
+| # | Slice | Art | Blockiert durch |
+|---|---|---|---|
+| 168 | [Heute: Schontag](168-schontag.md) | 🤖 | – |
+| 169 | [Routinen: Tracking-Eintrag direkt aus der Routine öffnen](169-tracking-aus-routine.md) | 🤖 | – |
+| 170 | [Heute: Wochenrückblick](170-wochenrueckblick.md) | 🤖 | – |
+| 171 | [Eingang: Datum und Uhrzeit im Text erkennen](171-eingang-datum-erkennen.md) | 🤖 | – |
+| 172 | [Vokabeltrainer: Wortwurzel als Feld, mit Wortfamilie](172-vokabeln-wurzel.md) | 🤖 | – |
+| 173 | [Vokabeltrainer: Lernstand in die Vokabeldatei schreiben](173-vokabeln-lernstand-in-datei.md) | 🤖 | – |
+| 174 | [Vokabeltrainer: Vokalzeichen bei sicheren Karten weglassen](174-vokalzeichen-bei-sicheren-karten.md) | 🤖 | – |
+| 175 | [Vokabeltrainer: Hör-Abfrage (optional)](175-hoer-abfrage.md) | 🤖 | – |
+| 176 | [Mein Warum: ruhige Diashow (niedrige Priorität)](176-mein-warum-diashow.md) | 🤖 | – |
 
 ## Einzeltickets
 

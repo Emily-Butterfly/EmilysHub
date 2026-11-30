@@ -12,3 +12,10 @@ Das Gutachten: https://claude.ai/artifact/49Q6Zngame3CUwHUE5S2nF. Die Tickets de
 - **Offen gehalten:** Er soll später möglich bleiben. Die Faktoren, die Visible nennt (Ruhepuls am Morgen, Nacht-HRV, Schlafqualität, Symptome des Vorabends), liegen je Tag in der Tracking-Datenbank; die HRV ungerundet. Gewichte, Schwellen und Aggregation von Visible sind nicht öffentlich (`docs/research/visible-apk-hrv-symptomtracking.md` §5), daher wäre er eine eigene, versionierte Berechnung („Stability V1“) mit eigenem Namen und Tests, gekennzeichnet als eigene Festlegung.
 - **Zu entscheiden, wenn es so weit ist:** Faktorkarten oder Note 1–5, Baseline (Zeitraum, Spannweite), Umgang mit fehlenden Faktoren; Hinweis- oder nur Anzeigewert.
 - **Öffentliches Repo:** In Spezifikation, Tickets, Code und Tests nur die allgemeine Funktion, nie persönliche Werte, Medikamente oder Beschwerden (§17, Grundsatz).
+
+## 2. Haushaltsbuch: Kontoauszug einlesen (später)
+
+- **Stand:** Am 30.11.2026 in der Durchsicht der App vorgeschlagen; die Nutzerin will es für später festhalten, noch ohne Ticket.
+- **Befund:** Jede Buchung wird im Haushaltsbuch (SPEC.md §13) von Hand eingetragen; nur Fixbuchungen kommen von selbst.
+- **Vorschlag:** Den CSV-Export der Bank über den Dateiwähler einlesen (ohne Internet, §9), mit einer Vorschau wie beim Abgleich der Vokabeldatei (#165) und Regeln für Kategorien („REWE → Lebensmittel“), die die App sich merkt; schon Eingetragenes (gleicher Tag, gleicher Betrag) wird erkannt und nicht verdoppelt.
+- **Zu entscheiden, wenn es so weit ist:** welche Bank bzw. welches CSV-Format; ob Fixbuchungen mit eingelesenen Buchungen zusammengeführt werden; wie Regeln angelegt und geändert werden.

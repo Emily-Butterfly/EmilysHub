@@ -1,0 +1,35 @@
+# 172 – Vokabeltrainer: Wortwurzel als Feld, mit Wortfamilie
+
+**Etappe:** 19 – Entlastung, Vokabeln & Rückblick  
+**Typ:** Feature  
+**Art:** 🤖 AFK – kann ohne Rückfragen umgesetzt werden  
+**Spezifikation:** [SPEC.md](../../SPEC.md) §15 (Vokabeltrainer)  
+**GitHub-Issue:** #172  
+**Blockiert durch:** –
+
+## Was gebaut wird
+
+Im Arabischen hängen Wörter an ihrer Wurzel (ك-ت-ب: كتب، كتاب، مكتب). Bisher steht sie beim Abgleich (#165) nur in der Notiz. Als eigenes Feld zeigt sie die **Wortfamilie**: die anderen Karten mit derselben Wurzel.
+
+## Akzeptanzkriterien
+
+- [ ] Neues optionales Feld **„Wurzel“** an der Karte, bis 100 Zeichen; mehrere Wurzeln einer Wendung getrennt mit „/“; im Editor unter der Notiz, Text von rechts nach links wie die anderen Felder
+- [ ] Verglichen wird ohne Trennzeichen und Leerzeichen: „ك-ت-ب“, „ك ت ب“ und „كتب“ sind dieselbe Wurzel
+- [ ] Abgleich (#165): `wurzel` füllt die Wurzel statt der Notiz, die Notiz nennt nur noch die Wortart; der erste Abgleich danach zeigt diese Änderung bei allen Karten aus der Datei
+- [ ] Aufgedeckt zeigt die Abfrage „Gleiche Wurzel: كتاب · مكتب“, bis zu fünf andere Karten der Sprache mit einer gemeinsamen Wurzel; ohne solche nichts
+- [ ] Der Karten-Editor zeigt dieselbe Zeile; ein Eintrag öffnet die Karte
+- [ ] Die Suche (§8) und das Suchfeld im Reiter Karten finden Karten nach Wurzel, mit und ohne Trennzeichen
+- [ ] Import aus Datei (#105): sechstes optionales Feld nach dem Beispielsatz
+- [ ] Schema-Version eins hoch, Migration mit Test, im Backup (`docs/agents/schema-change.md`)
+- [ ] SPEC.md §15 nennt das Feld
+
+## Tests
+
+- [ ] Unit: Vergleich mit und ohne Trennzeichen, mehrere Wurzeln, Wortfamilie (ohne die Karte selbst, höchstens fünf), Abgleich mit `wurzel`, Import mit sechstem Feld
+- [ ] UI: aufgedeckt mit Wortfamilie; Suche nach Wurzel
+
+## Entscheidungen
+
+Vorgeschlagen am 30.11.2026 in der Durchsicht der App; die Nutzerin hat der Idee zugestimmt, die Einzelheiten sind nicht in einem Interview abgestimmt.
+
+- Nicht einzeln bestätigt: das Feld gibt es in jeder Sprache, beschriftet „Wurzel“, leer, wo es keine gibt.

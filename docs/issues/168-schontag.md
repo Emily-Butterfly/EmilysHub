@@ -1,0 +1,38 @@
+# 168 – Heute: Schontag
+
+**Etappe:** 19 – Entlastung, Vokabeln & Rückblick  
+**Typ:** Feature  
+**Art:** 🤖 AFK – kann ohne Rückfragen umgesetzt werden  
+**Spezifikation:** [SPEC.md](../../SPEC.md) §1 (Heute), §2 (Routinen), §8 (Statistik), §15 (Vokabeltrainer)  
+**GitHub-Issue:** #168  
+**Blockiert durch:** –
+
+## Was gebaut wird
+
+An einem schlechten Tag (Crash, PEM, krank) nimmt ein Tippen den Druck aus dem Tag. Bisher gibt es nur „Heute nicht“ je Routine, und das zählt wie verpasst: Serien brechen, Erinnerungen laufen bis dahin weiter. Ein **Schontag** lässt alle Routinen ruhen, außer denen, die auch dann sein müssen (etwa Medikamente), und bricht keine Serie.
+
+## Akzeptanzkriterien
+
+- [ ] In der Kopfzeile von Heute „Schontag“; einmal tippen, mit kurzer Bestätigung („Heute ist ein Schontag. Routinen ruhen, keine Serie bricht.“); bis Mitternacht zurückzunehmen
+- [ ] Auch für gestern zu setzen, in „Gestern nachtragen“ (§1), denn an einem Crash-Tag öffnet man die App oft gar nicht
+- [ ] Am Schontag ruhen alle Routinen ohne den Haken **„Auch am Schontag“**: ihre offenen Fälligkeiten des Tages gelten wie pausierte Tage (§2), ohne Erinnerung und Vollbild-Alarm, nicht verpasst; schon Erledigtes bleibt erledigt und zählt
+- [ ] Routinen-Editor, unter „Mehr Optionen“: „Auch am Schontag“, Standard aus
+- [ ] Ein Schontag zählt für keine Serie und bricht keine: nicht den Streak je Routine, nicht die Routinen-Ziele (§2), nicht den Gesamt-Streak (Flamme, §8); die Statistik zeigt ihn im Kalender als „Schontag“, die Heatmap lässt ihn neutral
+- [ ] To-dos bleiben, wie sie sind; Heute bietet am Schontag „To-dos von heute auf morgen“ mit „Rückgängig“ (überfällige bleiben)
+- [ ] Vokabeln: Das Tagespensum nimmt am Schontag keine neuen Karten; Fälliges bleibt übbar, muss aber nicht; eine Routine „Erledigt durch Vokabeln“ ruht wie die anderen
+- [ ] Zurückgenommen kommen die Routinen wieder, deren Zeitfenster noch läuft, mit ihren Erinnerungen
+- [ ] Im Backup; Schema-Version eins hoch, Migration mit Test (`docs/agents/schema-change.md`)
+- [ ] SPEC.md §1, §2 und §8 nennen den Schontag; CONTEXT.md erklärt den Begriff
+
+## Tests
+
+- [ ] Unit: Routine ruht, „Auch am Schontag“ nicht; Streak je Routine, Routinen-Ziel und Gesamt-Streak über einen Schontag; zurücknehmen mit laufendem und abgelaufenem Zeitfenster; gestern als Schontag; Tagespensum ohne neue Karten
+- [ ] UI: Schontag setzen und zurücknehmen in Heute; Haken im Routinen-Editor; To-dos auf morgen
+
+## Entscheidungen
+
+Vorgeschlagen am 30.11.2026 in der Durchsicht der App; die Nutzerin hat der Idee zugestimmt, die Einzelheiten sind nicht in einem Interview abgestimmt.
+
+- Nicht einzeln bestätigt: Ein Schontag gilt für den ganzen Tag, nicht ab einer Uhrzeit; Erledigtes davor zählt weiter.
+- Nicht einzeln bestätigt: To-dos werden nicht von selbst verschoben, nur auf einen Tipp hin.
+- Nicht einzeln bestätigt: Fällige Vokabeln bleiben im Pensum; nur neue Karten fallen weg.
