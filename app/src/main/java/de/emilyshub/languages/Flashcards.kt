@@ -277,19 +277,19 @@ class Flashcards(
 
     /**
      * How the language [languageId] asks its cards (SPEC.md §15; #153), as it changes: whether the answer is typed
-     * rather than uncovered, the language a keyboard is asked for to type in it, and whether its side is asked without
-     * its vowel marks (#154); uncovered, with the marks, once it is gone.
+     * rather than uncovered, the language a keyboard is asked for to type in it, and when its side is asked without
+     * its vowel marks (#154, #174); uncovered, with the marks, once it is gone.
      */
     fun answering(languageId: Long): Flow<Answering> = flow {
         emitAll(
             languages.observeLanguages().map { all ->
-                all.find { it.id == languageId }?.let { Answering(it.typedAnswers, Language.keyboardLocale(it.name), it.hideVowelMarks) } ?: Answering()
+                all.find { it.id == languageId }?.let { Answering(it.typedAnswers, Language.keyboardLocale(it.name), it.vowelMarksHidden) } ?: Answering()
             }.distinctUntilChanged(),
         )
     }.flowOn(io)
 
-    /** Whether the practice of the language [languageId] asks its side without its vowel marks (#154). */
-    suspend fun setHideVowelMarks(languageId: Long, hide: Boolean) = write { languages.setHideVowelMarks(languageId, hide) }
+    /** When the practice of the language [languageId] asks its side without its vowel marks (#154, #174). */
+    suspend fun setVowelMarksHidden(languageId: Long, hidden: VowelMarksHidden) = write { languages.setVowelMarksHidden(languageId, hidden) }
 
     /** Whether the cards of the language [languageId] show their Wurzel (SPEC.md §15; #172), as it changes; not once it is gone. */
     fun rootsShown(languageId: Long): Flow<Boolean> = flow {
@@ -722,7 +722,7 @@ class Flashcards(
 
 /**
  * How a language asks its cards: [typed], the answer is typed rather than uncovered, with a keyboard in [locale] where
- * known (#153); [hideVowelMarks], its side is asked without its vowel marks (#154).
+ * known (#153); [vowelMarksHidden], when its side is asked without its vowel marks (#154, #174).
  */
-data class Answering(val typed: Boolean = false, val locale: Locale? = null, val hideVowelMarks: Boolean = false)
+data class Answering(val typed: Boolean = false, val locale: Locale? = null, val vowelMarksHidden: VowelMarksHidden = VowelMarksHidden.Never)
 

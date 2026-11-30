@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -38,6 +39,7 @@ import de.emilyshub.languages.TeacherDraft
 import de.emilyshub.languages.TeacherEditing
 import de.emilyshub.languages.VocabFile
 import de.emilyshub.languages.VocabFiles
+import de.emilyshub.languages.VowelMarksHidden
 import de.emilyshub.routines.OccurrenceStatus
 import de.emilyshub.routines.RoutineStatus
 import de.emilyshub.speech.OfflineVoice
@@ -52,6 +54,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
@@ -995,10 +998,12 @@ class VocabularyScreenTest {
             openLanguage("Arabisch")
             tab("Karten").performClick()
             compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
-            compose.onNodeWithText("Vokalzeichen in der Frage ausblenden").performClick()
+            compose.onNodeWithText("Vokalzeichen ausblenden: nie").performClick()
+            compose.onNodeWithText("Vokalzeichen in der Frage ausblenden").assertIsDisplayed()
+            compose.onNode(hasText("Nie") and isSelected()).assertIsDisplayed()
+            compose.onNodeWithText("Immer").performClick()
             compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
-            compose.onNode(hasText("Vokalzeichen in der Frage ausblenden") and SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
-                .assertIsDisplayed()
+            compose.onNodeWithText("Vokalzeichen ausblenden: immer").assertIsDisplayed()
             compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
             compose.onNode(hasText("Üben") and hasClickAction()).performClick()
 
@@ -1008,15 +1013,56 @@ class VocabularyScreenTest {
             compose.onNodeWithText("قَلَم").assertIsDisplayed()
             compose.onNodeWithText("Stift").assertIsDisplayed()
         }
-        assertEquals(true, runBlocking { app.flashcards.answering(arabic).first() }.hideVowelMarks)
+        assertEquals(VowelMarksHidden.Always, runBlocking { app.flashcards.answering(arabic).first() }.vowelMarksHidden)
         assertEquals("nothing is kept on the card", "قَلَم", cardOf(arabic, "قَلَم").front)
+    }
+
+    @Test
+    fun `with the vowel marks left out for sure cards, a sure card is asked without them and a new one with them`() {
+        val arabic = language("Arabisch")
+        // A card sure from its front, planned 30 days ahead last and due today.
+        val pen = (card(arabic, "قَلَم", "Stift") as Saving.Saved).id
+        runBlocking {
+            val today = LocalDate.ofInstant(app.clock.now, ZoneId.systemDefault())
+            val cards = app.testDatabase.cards()
+            cards.update(
+                checkNotNull(cards.card(pen)).copy(
+                    stability = 30.0, difficulty = 5.0, firstReview = today.minusDays(60), lastReview = today.minusDays(30), due = today, interval = 30,
+                ),
+            )
+        }
+        card(arabic, "كِتَاب", "Buch")
+
+        launchApp().use {
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Vokalzeichen ausblenden: nie").performClick()
+            compose.onNodeWithText("Bei sicheren Karten").performClick()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Vokalzeichen ausblenden: bei sicheren Karten").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNode(hasText("Üben") and hasClickAction()).performClick()
+
+            // The sure one first, as cards due come before new ones: without its vowel marks, uncovered with them.
+            compose.onNodeWithText("قلم").assertIsDisplayed()
+            compose.onNodeWithText("قَلَم").assertDoesNotExist()
+            compose.onNodeWithText("Aufdecken").performClick()
+            compose.onNodeWithText("قَلَم").assertIsDisplayed()
+            compose.onNode(hasText("Gut") and hasClickAction()).performClick()
+
+            // The new one with them.
+            compose.onNodeWithText("كِتَاب").assertIsDisplayed()
+            compose.onNodeWithText("كتاب").assertDoesNotExist()
+        }
+        assertEquals(VowelMarksHidden.WhenSure, runBlocking { app.flashcards.answering(arabic).first() }.vowelMarksHidden)
     }
 
     @Test
     fun `with the vowel marks left out, asked from its back nothing changes`() {
         val arabic = language("Arabisch")
         runBlocking {
-            app.flashcards.setHideVowelMarks(arabic, hide = true)
+            app.flashcards.setVowelMarksHidden(arabic, VowelMarksHidden.Always)
             val write = (app.flashcards.create(arabic, CardDraft("كَتَبَ", "schreiben", bothWays = true)) as Saving.Saved).id
             app.flashcards.answer(write, Rating.Easy)
         }
@@ -1042,7 +1088,7 @@ class VocabularyScreenTest {
             tab("Karten").performClick()
             compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
             compose.onNodeWithText("Abfrage: aufdecken").assertIsDisplayed()
-            compose.onNodeWithText("Vokalzeichen in der Frage ausblenden").assertDoesNotExist()
+            compose.onNodeWithText("Vokalzeichen ausblenden: nie").assertDoesNotExist()
         }
     }
 

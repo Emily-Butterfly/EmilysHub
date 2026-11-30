@@ -965,3 +965,15 @@ val MIGRATION_67_68 = object : Migration(67, 68) {
         db.execSQL("ALTER TABLE `languages` ADD COLUMN `show_roots` INTEGER")
     }
 }
+
+/**
+ * 68 → 69: when a language asks its side without its vowel marks is a choice of three (SPEC.md §15; #174): left out
+ * until then, always; else never, and for sure cards only when chosen so.
+ */
+val MIGRATION_68_69 = object : Migration(68, 69) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `languages` ADD COLUMN `vowel_marks_hidden` TEXT NOT NULL DEFAULT 'never'")
+        db.execSQL("UPDATE `languages` SET `vowel_marks_hidden` = 'always' WHERE `hide_vowel_marks` != 0")
+        db.execSQL("ALTER TABLE `languages` DROP COLUMN `hide_vowel_marks`")
+    }
+}

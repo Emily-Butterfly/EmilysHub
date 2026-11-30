@@ -1584,6 +1584,14 @@
     <string name="cards_new_per_day_text">Wie viele neue Karten das Tagespensum höchstens nimmt, von 0 bis 50.</string>
     <string name="cards_answering">Abfrage</string>
     <string name="cards_hide_vowel_marks">Vokalzeichen in der Frage ausblenden</string>
+    <string name="cards_hide_vowel_marks_value">Vokalzeichen ausblenden: %1$s</string>
+    <string name="cards_hide_vowel_marks_never_value">nie</string>
+    <string name="cards_hide_vowel_marks_when_sure_value">bei sicheren Karten</string>
+    <string name="cards_hide_vowel_marks_always_value">immer</string>
+    <string name="cards_hide_vowel_marks_never">Nie</string>
+    <string name="cards_hide_vowel_marks_when_sure">Bei sicheren Karten</string>
+    <string name="cards_hide_vowel_marks_always">Immer</string>
+    <string name="cards_hide_vowel_marks_text">Ob die Vorderseite in der Frage ohne Vokalzeichen steht: nie, bei Karten, die in dieser Richtung sicher sind (zuletzt mindestens 21 Tage Abstand), oder immer. Aufgedeckt steht sie mit ihnen; in der Rückrichtung ändert sich nichts.</string>
     <string name="cards_roots">Wurzeln</string>
     <string name="cards_answering_reveal_value">Abfrage: aufdecken</string>
     <string name="cards_answering_typed_value">Abfrage: eintippen</string>

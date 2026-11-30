@@ -65,6 +65,7 @@ import de.emilyshub.languages.DailyLimits
 import de.emilyshub.languages.Flashcards
 import de.emilyshub.languages.Language
 import de.emilyshub.languages.VocabFile
+import de.emilyshub.languages.VowelMarksHidden
 import de.emilyshub.ui.ChoiceChip
 import de.emilyshub.ui.DirectedBy
 import de.emilyshub.ui.PlaceholderScreen
@@ -85,7 +86,8 @@ import kotlin.math.roundToInt
  * (#149).
  * Atop, how many are due today with "Üben" ([onPractice]), or that today's are done, as on the start page, while the
  * language is not archived. Its menu sets how many new cards a day takes, whether the practice asks for the answer
- * uncovered or typed (#153), once a card of the language has vowel marks whether the question leaves them out (#154),
+ * uncovered or typed (#153), once a card of the language has vowel marks when the question leaves them out: never,
+ * for sure cards or always (#154, #174),
  * whether its cards show their Wurzel ("Wurzeln", #172), which the search then finds them by, and imports cards from a text file picked in Android's file dialog, after a preview.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -112,6 +114,7 @@ internal fun CardsTabContent(
     var stuckOnly by rememberSaveable { mutableStateOf(false) }
     var settingNew by rememberSaveable { mutableStateOf(false) }
     var settingAnswering by rememberSaveable { mutableStateOf(false) }
+    var settingVowelMarks by rememberSaveable { mutableStateOf(false) }
     var settingLimit by rememberSaveable { mutableStateOf(false) }
     // The Protokoll being exported (#178).
     var exportingLog by rememberSaveable { mutableStateOf(false) }
@@ -184,8 +187,10 @@ internal fun CardsTabContent(
                     shown,
                     typed = answering.typed,
                     // Offered once a card has them to leave out; also while left out, to be shown again.
-                    hideVowelMarks = answering.hideVowelMarks.takeIf { it || shown.cards.any { row -> InputText.hasVowelMarks(row.card.front) } },
-                    onHideVowelMarks = { hide -> scope.launchNow { flashcards.setHideVowelMarks(languageId, hide) } },
+                    vowelMarksHidden = answering.vowelMarksHidden.takeIf {
+                        it != VowelMarksHidden.Never || shown.cards.any { row -> InputText.hasVowelMarks(row.card.front) }
+                    },
+                    onSetVowelMarks = { settingVowelMarks = true },
                     onRoots = { roots -> scope.launchNow { flashcards.setRootsShown(languageId, roots) } },
                     onSetNew = { settingNew = true },
                     onSetLimit = { settingLimit = true },
@@ -308,6 +313,16 @@ internal fun CardsTabContent(
             onDismiss = { settingAnswering = false },
         )
     }
+    if (settingVowelMarks) {
+        VowelMarksDialog(
+            hidden = answering.vowelMarksHidden,
+            onChoose = { hidden ->
+                settingVowelMarks = false
+                scope.launchNow { flashcards.setVowelMarksHidden(languageId, hidden) }
+            },
+            onDismiss = { settingVowelMarks = false },
+        )
+    }
 }
 
 /**
@@ -363,8 +378,8 @@ private fun DirectedLine(text: String, maxLines: Int) {
 
 /**
  * The menu of the tab: how many new cards a day takes, how many ways a day's workload asks at most (#156), whether the practice asks for the answer [typed] (#153), whether
- * the question leaves out the vowel marks, ticked or not as [hideVowelMarks] says and not offered while it is none
- * (#154), whether its cards show their Wurzel, ticked as [CardsTab.roots] says ([onRoots], #172), cards from a file of
+ * the question leaves out the vowel marks, as [vowelMarksHidden] says, chosen in a dialog ([onSetVowelMarks]) and not
+ * offered while it is none (#154, #174), whether its cards show their Wurzel, ticked as [CardsTab.roots] says ([onRoots], #172), cards from a file of
  * the phone ([onImport]), a Vokabeldatei to take over ([onSyncVocabs], #165), the Protokoll of its answers to save
  * as a file ([onExportLog], #178), and the Lernstand to write into a Vokabeldatei ([onWriteProgress], #173).
  */
@@ -372,8 +387,8 @@ private fun DirectedLine(text: String, maxLines: Int) {
 private fun CardsMenu(
     tab: CardsTab,
     typed: Boolean,
-    hideVowelMarks: Boolean?,
-    onHideVowelMarks: (Boolean) -> Unit,
+    vowelMarksHidden: VowelMarksHidden?,
+    onSetVowelMarks: () -> Unit,
     onRoots: (Boolean) -> Unit,
     onSetNew: () -> Unit,
     onSetLimit: () -> Unit,
@@ -410,16 +425,13 @@ private fun CardsMenu(
                     onSetAnswering()
                 },
             )
-            hideVowelMarks?.let { hidden ->
+            vowelMarksHidden?.let { hidden ->
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.cards_hide_vowel_marks)) },
-                    trailingIcon = { Checkbox(checked = hidden, onCheckedChange = null) },
+                    text = { Text(stringResource(R.string.cards_hide_vowel_marks_value, stringResource(vowelMarksLabel(hidden)))) },
                     onClick = {
                         expanded = false
-                        onHideVowelMarks(!hidden)
+                        onSetVowelMarks()
                     },
-                    // TalkBack says whether it is ticked.
-                    modifier = Modifier.semantics { toggleableState = ToggleableState(hidden) },
                 )
             }
             DropdownMenuItem(
@@ -521,6 +533,41 @@ private fun AnsweringDialog(typed: Boolean, onChoose: (Boolean) -> Unit, onDismi
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/**
+ * Asks when the question of the language leaves out the vowel marks (#154, #174), from [hidden]: never, for sure cards
+ * (a way planned 21 days or more ahead last) or always.
+ */
+@Composable
+private fun VowelMarksDialog(hidden: VowelMarksHidden, onChoose: (VowelMarksHidden) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.cards_hide_vowel_marks)) },
+        text = {
+            Column(Modifier.selectableGroup()) {
+                Text(stringResource(R.string.cards_hide_vowel_marks_text), modifier = Modifier.padding(bottom = 8.dp))
+                VowelMarksHidden.entries.forEach { choice ->
+                    RadioOption(stringResource(vowelMarksOption(choice)), selected = choice == hidden) { onChoose(choice) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** How the menu names [hidden], after "Vokalzeichen ausblenden:". */
+private fun vowelMarksLabel(hidden: VowelMarksHidden) = when (hidden) {
+    VowelMarksHidden.Never -> R.string.cards_hide_vowel_marks_never_value
+    VowelMarksHidden.WhenSure -> R.string.cards_hide_vowel_marks_when_sure_value
+    VowelMarksHidden.Always -> R.string.cards_hide_vowel_marks_always_value
+}
+
+/** How the dialog offers [choice]. */
+private fun vowelMarksOption(choice: VowelMarksHidden) = when (choice) {
+    VowelMarksHidden.Never -> R.string.cards_hide_vowel_marks_never
+    VowelMarksHidden.WhenSure -> R.string.cards_hide_vowel_marks_when_sure
+    VowelMarksHidden.Always -> R.string.cards_hide_vowel_marks_always
 }
 
 /** Asks how many new cards a day takes, from [current], within [Language.NEW_CARDS]. */

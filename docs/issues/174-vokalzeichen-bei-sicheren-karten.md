@@ -13,17 +13,17 @@ Bisher blendet #154 die Vokalzeichen für die ganze Sprache aus oder gar nicht. 
 
 ## Akzeptanzkriterien
 
-- [ ] Die Einstellung je Sprache „Vokalzeichen in der Frage ausblenden“ (#154) wird eine Wahl: **nie** (Standard) · **bei sicheren Karten** · **immer**
-- [ ] „Bei sicheren Karten“: Die Frage der Hinrichtung steht ohne Vokalzeichen, wenn diese Richtung sicher ist; sonst mit ihnen
-- [ ] Aufgedeckt immer mit Vokalzeichen; die Rückrichtung ändert sich nicht (#154)
-- [ ] Bisher eingeschaltet wird „immer“, ausgeschaltet „nie“
-- [ ] Schema-Version eins hoch, Migration mit Test, im Backup (`docs/agents/schema-change.md`)
-- [ ] SPEC.md §15 nennt die Wahl
+- [x] Die Einstellung je Sprache „Vokalzeichen in der Frage ausblenden“ (#154) wird eine Wahl: **nie** (Standard) · **bei sicheren Karten** · **immer**
+- [x] „Bei sicheren Karten“: Die Frage der Hinrichtung steht ohne Vokalzeichen, wenn diese Richtung sicher ist; sonst mit ihnen
+- [x] Aufgedeckt immer mit Vokalzeichen; die Rückrichtung ändert sich nicht (#154)
+- [x] Bisher eingeschaltet wird „immer“, ausgeschaltet „nie“
+- [x] Schema-Version eins hoch, Migration mit Test, im Backup (`docs/agents/schema-change.md`)
+- [x] SPEC.md §15 nennt die Wahl
 
 ## Tests
 
-- [ ] Unit: je Wahl sichere und unsichere Karte, Grenze von 21 Tagen
-- [ ] UI: Wahl im Menü; Frage einer sicheren Karte ohne, einer neuen mit Vokalzeichen
+- [x] Unit: je Wahl sichere und unsichere Karte, Grenze von 21 Tagen
+- [x] UI: Wahl im Menü; Frage einer sicheren Karte ohne, einer neuen mit Vokalzeichen
 
 ## Entscheidungen
 

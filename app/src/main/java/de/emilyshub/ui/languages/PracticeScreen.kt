@@ -321,7 +321,8 @@ private val UndoIcon: ImageVector
  * uncovers it as an answer wrong. Right, "Richtig" and "Gut" set apart; right but for the vowel marks, so said, with both
  * spellings; wrong, what was typed struck through above the answer, and "Nochmal" set apart. Only a suggestion: all four
  * answers stay. What was typed is not kept. Its side in the language is asked without its vowel marks where
- * [answering] says so (#154), and shown with them once uncovered; asked from its back, nothing changes. Uncovered, its
+ * [answering] says so (#154), always or once this way is sure (#174), and shown with them once uncovered; asked from
+ * its back, nothing changes. Uncovered, its
  * Wurzel ([root]) under the note and the fronts of its Wortfamilie ([family]): "Gleiche Wurzel: كتاب · مكتب" (#172);
  * nothing for none, or while its language shows no roots.
  */
@@ -373,8 +374,8 @@ internal fun CardFace(
             if (prompt.reverse) {
                 Text(stringResource(R.string.practice_reverse), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
-            // Its side asked without its vowel marks, if so chosen, and with them once uncovered (#154); the back as it is.
-            val question = if (answering.hideVowelMarks && !prompt.reverse && !revealed) InputText.withoutVowelMarks(prompt.question) else prompt.question
+            // Its side asked without its vowel marks, if so chosen, and with them once uncovered (#154, #174); the back as it is.
+            val question = answering.vowelMarksHidden.question(prompt, uncovered = revealed)
             Text(question, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             if (!prompt.reverse) readAloud?.let { ReadAloudButton(it, card.front) }
             if (example != null && exampleAsHelp) ExampleLine(example, word, covered = !revealed)

@@ -97,9 +97,9 @@ interface LanguageDao {
     @Query("UPDATE languages SET daily_limit = :limit WHERE id = :languageId")
     suspend fun setDailyLimit(languageId: Long, limit: Int?)
 
-    /** Whether the language's side of its cards is asked without its vowel marks (SPEC.md §15; #154). */
-    @Query("UPDATE languages SET hide_vowel_marks = :hide WHERE id = :languageId")
-    suspend fun setHideVowelMarks(languageId: Long, hide: Boolean)
+    /** When the language's side of its cards is asked without its vowel marks (SPEC.md §15; #154, #174). */
+    @Query("UPDATE languages SET vowel_marks_hidden = :hidden WHERE id = :languageId")
+    suspend fun setVowelMarksHidden(languageId: Long, hidden: VowelMarksHidden)
 
     /** Whether the cards of the language [languageId] show their Wurzel (SPEC.md §15; #172). */
     @Query("UPDATE languages SET show_roots = :shown WHERE id = :languageId")

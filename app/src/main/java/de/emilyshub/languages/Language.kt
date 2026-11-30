@@ -32,8 +32,11 @@ data class Language(
      * until chosen otherwise.
      */
     @ColumnInfo(name = "typed_answers", defaultValue = "0") val typedAnswers: Boolean = false,
-    /** Whether the side in the language is asked without its vowel marks, uncovered with them (SPEC.md §15; #154). */
-    @ColumnInfo(name = "hide_vowel_marks", defaultValue = "0") val hideVowelMarks: Boolean = false,
+    /**
+     * When the side in the language is asked without its vowel marks, uncovered with them (SPEC.md §15; #154): never
+     * until chosen, for sure cards only, or always (#174).
+     */
+    @ColumnInfo(name = "vowel_marks_hidden", defaultValue = "'never'") val vowelMarksHidden: VowelMarksHidden = VowelMarksHidden.Never,
     /** How many ways of its cards a day's workload asks at most (SPEC.md §15; #156), of [DailyLimits.PER_LANGUAGE]; none, no limit. */
     @ColumnInfo(name = "daily_limit") val dailyLimit: Int? = null,
     /**

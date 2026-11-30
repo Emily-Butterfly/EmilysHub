@@ -18,6 +18,7 @@ import de.emilyshub.languages.LessonTopic
 import de.emilyshub.languages.Teacher
 import de.emilyshub.languages.TeacherLanguage
 import de.emilyshub.languages.Topic
+import de.emilyshub.languages.VowelMarksHidden
 import de.emilyshub.ledger.BookingDraft
 import de.emilyshub.ledger.BookingEditing
 import de.emilyshub.ledger.BookingInterval
@@ -1267,9 +1268,9 @@ class HubDatabaseMigrationTest {
 
         withMigratedDatabase { database ->
             val languages = database.languages()
-            assertEquals(false, languages.language(1)?.hideVowelMarks)
-            languages.setHideVowelMarks(1, hide = true)
-            assertEquals(true, languages.language(1)?.hideVowelMarks)
+            assertEquals(VowelMarksHidden.Never, languages.language(1)?.vowelMarksHidden)
+            languages.setVowelMarksHidden(1, VowelMarksHidden.Always)
+            assertEquals(VowelMarksHidden.Always, languages.language(1)?.vowelMarksHidden)
         }
     }
 
@@ -1428,6 +1429,27 @@ class HubDatabaseMigrationTest {
             assertEquals(listOf(true, false), listOf(1L, 2L).map { checkNotNull(languages.language(it)).rootsShown })
             languages.setShowRoots(2, true)
             assertEquals(true, languages.language(2)?.showRoots)
+        }
+    }
+
+    @Test
+    fun `version 68 moves to version 69 with the vowel marks left out always where they were, else never, and then a choice is kept`() {
+        createAtVersion(68) {
+            it.execSQL("INSERT INTO languages (id, name, archived, new_cards_per_day, typed_answers, hide_vowel_marks) VALUES (1, 'Arabisch', 0, 10, 0, 1)")
+            it.execSQL("INSERT INTO languages (id, name, archived, new_cards_per_day, typed_answers, hide_vowel_marks) VALUES (2, 'Persisch', 0, 10, 0, 0)")
+            it.execSQL("INSERT INTO cards (id, language_id, front, back, transcription, note) VALUES (1, 1, 'كِتَاب', 'Buch', '', '')")
+        }
+
+        withMigratedDatabase { database ->
+            val languages = database.languages()
+            assertEquals(
+                listOf(VowelMarksHidden.Always, VowelMarksHidden.Never),
+                listOf(1L, 2L).map { checkNotNull(languages.language(it)).vowelMarksHidden },
+            )
+            languages.setVowelMarksHidden(2, VowelMarksHidden.WhenSure)
+            assertEquals(VowelMarksHidden.WhenSure, languages.language(2)?.vowelMarksHidden)
+            assertEquals("the rest of the language stays", "Arabisch", languages.language(1)?.name)
+            assertEquals("its cards stay", "كِتَاب", database.cards().card(1)?.front)
         }
     }
 
