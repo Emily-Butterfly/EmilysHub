@@ -28,7 +28,9 @@
 
 ## Entscheidungen
 
-Vorgeschlagen am 30.11.2026 in der Durchsicht der App; die Nutzerin hat der Idee zugestimmt, die Einzelheiten sind nicht in einem Interview abgestimmt.
+Vorgeschlagen am 30.11.2026 in der Durchsicht der App; die Nutzerin hat der Idee zugestimmt, die offenen Einzelheiten am selben Tag mit ihr durchgesprochen.
 
-- Nicht einzeln bestätigt: nur beim Einsortieren als To-do, nicht als Routine; nur die erste Zeile.
-- Nicht einzeln bestätigt: „halb 4“ und andere Umgangsformen der Uhrzeit nicht, weil sie mehrdeutig sind.
+Abgestimmt am 30.11.2026:
+
+- Nur beim Einsortieren als To-do, nicht als Routine; nur die erste Zeile.
+- „Halb 4“ und andere Umgangsformen der Uhrzeit nicht, weil sie mehrdeutig sind.

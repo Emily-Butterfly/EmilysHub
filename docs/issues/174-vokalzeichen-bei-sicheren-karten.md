@@ -27,4 +27,4 @@ Bisher blendet #154 die Vokalzeichen für die ganze Sprache aus oder gar nicht. 
 
 ## Entscheidungen
 
-Vorgeschlagen am 30.11.2026 in der Durchsicht der App; die Nutzerin hat der Idee zugestimmt, die Einzelheiten sind nicht in einem Interview abgestimmt.
+Vorgeschlagen am 30.11.2026 in der Durchsicht der App; die Nutzerin hat der Idee zugestimmt, die offenen Einzelheiten am selben Tag mit ihr durchgesprochen.

@@ -29,6 +29,6 @@ Tracking erinnert bewusst nicht; dafür legt man eine Routine an („Abendeintra
 
 ## Entscheidungen
 
-Vorgeschlagen am 30.11.2026 in der Durchsicht der App; die Nutzerin hat der Idee zugestimmt, die Einzelheiten sind nicht in einem Interview abgestimmt.
+Vorgeschlagen am 30.11.2026 in der Durchsicht der App; die Nutzerin hat der Idee zugestimmt, die offenen Einzelheiten am selben Tag mit ihr durchgesprochen.
 
-- Nicht einzeln bestätigt: Speichern hakt die Routine ab, wenn der Eintrag über sie geöffnet wurde. Ein Eintrag, der auf anderem Weg entsteht, tut das nicht, damit Tracking nichts nach außen meldet.
+- Abgestimmt am 30.11.2026: Speichern hakt die Routine ab, wenn der Eintrag über sie geöffnet wurde. Ein Eintrag, der auf anderem Weg entsteht, tut das nicht, damit Tracking nichts nach außen meldet.

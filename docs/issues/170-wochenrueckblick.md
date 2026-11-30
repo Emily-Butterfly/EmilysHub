@@ -13,7 +13,7 @@ Am Ende der Woche ein ruhiger Blick zurück und nach vorn: was geschafft wurde u
 
 ## Akzeptanzkriterien
 
-- [ ] Von Sonntag 18:00 bis Montag Mitternacht steht in Heute eine Zeile **„Deine Woche“**; Antippen öffnet den Rückblick der Woche (Mo–So), die gerade endet bzw. endete
+- [ ] Von Sonntag 16:00 bis Montag Mitternacht steht in Heute eine Zeile **„Deine Woche“**; Antippen öffnet den Rückblick der Woche (Mo–So), die gerade endet bzw. endete
 - [ ] Jederzeit in der Statistik unter „Wochenrückblick“, mit den Wochen davor zum Blättern
 - [ ] **Diese Woche:** Routinen erledigt („34 von 40“), die längste laufende Serie, abgehakte To-dos (Zahl und bis zu fünf Titel), erreichte Ziele, Sprachen (Stunden Unterricht, Tage geübt, Karten neu sicher), Ausgaben im Haushaltsbuch
 - [ ] **Nächste Woche:** fällige To-dos (Zahl und die ersten fünf), Abos mit letztem Kündigungstag in der Woche, Prüfungen in der Woche
@@ -26,11 +26,13 @@ Am Ende der Woche ein ruhiger Blick zurück und nach vorn: was geschafft wurde u
 ## Tests
 
 - [ ] Unit: Woche Mo–So mit Wochenwechsel und Zeitumstellung, Zählung je Bereich, „Nächste Woche“, leere Bereiche
-- [ ] UI: Zeile erscheint Sonntag 18:00 und verschwindet Dienstag; Rückblick öffnen; Blättern in der Statistik
+- [ ] UI: Zeile erscheint Sonntag 16:00 und verschwindet Dienstag; Rückblick öffnen; Blättern in der Statistik
 
 ## Entscheidungen
 
-Vorgeschlagen am 30.11.2026 in der Durchsicht der App; die Nutzerin hat der Idee zugestimmt, die Einzelheiten sind nicht in einem Interview abgestimmt.
+Vorgeschlagen am 30.11.2026 in der Durchsicht der App; die Nutzerin hat der Idee zugestimmt, die offenen Einzelheiten am selben Tag mit ihr durchgesprochen.
 
-- Nicht einzeln bestätigt: Sonntag 18:00 bis Montag als Zeitraum der Zeile in Heute.
-- Nicht einzeln bestätigt: kein Vergleich mit Vorwochen, damit der Rückblick nicht zum Zeugnis wird.
+Abgestimmt am 30.11.2026:
+
+- Die Zeile steht in Heute von Sonntag 16:00 bis Montag.
+- Kein Vergleich mit Vorwochen, damit der Rückblick nicht zum Zeugnis wird.

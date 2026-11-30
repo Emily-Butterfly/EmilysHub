@@ -27,7 +27,7 @@ In einem schweren Moment nichts entscheiden müssen: Die Gründe laufen einer na
 
 ## Entscheidungen
 
-Vorgeschlagen am 30.11.2026 in der Durchsicht der App; die Nutzerin hat der Idee zugestimmt, die Einzelheiten sind nicht in einem Interview abgestimmt.
+Vorgeschlagen am 30.11.2026 in der Durchsicht der App; die Nutzerin hat der Idee zugestimmt, die offenen Einzelheiten am selben Tag mit ihr durchgesprochen.
 
 - Abgestimmt am 30.11.2026: niedrige Priorität.
-- Nicht einzeln bestätigt: 8 Sekunden je Grund, feste Reihenfolge statt zufällig.
+- Abgestimmt am 30.11.2026: 8 Sekunden je Grund, die eigene Reihenfolge statt zufällig.

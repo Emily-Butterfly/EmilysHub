@@ -30,7 +30,7 @@ Der Tutor führt in `vokabeln.json` je Vokabel `status` und `fehler_zaehler` von
 
 ## Entscheidungen
 
-Vorgeschlagen am 30.11.2026 in der Durchsicht der App; die Nutzerin hat der Idee zugestimmt, die Einzelheiten sind nicht in einem Interview abgestimmt.
+Vorgeschlagen am 30.11.2026 in der Durchsicht der App; die Nutzerin hat der Idee zugestimmt, die offenen Einzelheiten am selben Tag mit ihr durchgesprochen.
 
 - Abgestimmt am 30.11.2026: nur, wenn ein neuer Import der Datei von außen den Fortschritt nicht überschreibt.
-- Nicht einzeln bestätigt: eine neue Fassung über den Speicherdialog statt die gewählte Datei zu überschreiben.
+- Abgestimmt am 30.11.2026: eine neue Fassung über den Speicherdialog statt die gewählte Datei zu überschreiben; die Datei des Tutors bleibt unberührt.

@@ -262,7 +262,7 @@ Ein Board mit den Gründen, weiterzuleben (SPEC.md §18), am 24.11.2026 mit der 
 
 ## Etappe 19 – Entlastung, Vokabeln & Rückblick
 
-Aus der Durchsicht der App vom 30.11.2026; die Nutzerin hat den Ideen zugestimmt, die Einzelheiten sind nicht in einem Interview abgestimmt. Sammel-Issue #167. Nacheinander gebaut, weil #168, #169, #172, #174, #175 und #177 die Schema-Version hochzählen; #176 hat niedrige Priorität, #177 kommt zuletzt.
+Aus der Durchsicht der App vom 30.11.2026; die Nutzerin hat den Ideen zugestimmt und die offenen Einzelheiten am selben Tag mit abgestimmt. Sammel-Issue #167. Nacheinander gebaut, weil #168, #169, #172, #174, #175 und #177 die Schema-Version hochzählen; #176 hat niedrige Priorität, #177 kommt zuletzt.
 
 | # | Slice | Art | Blockiert durch |
 |---|---|---|---|

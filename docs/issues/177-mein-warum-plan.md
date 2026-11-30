@@ -34,8 +34,10 @@ Stanley B, Brown GK: Safety Planning Intervention: A Brief Intervention to Mitig
 
 ## Entscheidungen
 
-Vorgeschlagen am 30.11.2026 in der Durchsicht der App; die Nutzerin hat der Idee zugestimmt und will das Ticket ans Ende der Etappe; die Einzelheiten sind nicht in einem Interview abgestimmt.
+Vorgeschlagen am 30.11.2026 in der Durchsicht der App; die Nutzerin hat der Idee zugestimmt und will das Ticket ans Ende der Etappe; die offenen Einzelheiten am selben Tag mit ihr durchgesprochen.
 
-- Nicht einzeln bestätigt: erreichbar über das Menü der Ansicht, damit die Ansicht ruhig bleibt (§18).
-- Nicht einzeln bestätigt: die sechs Abschnitte des Sicherheitsplans als Vorgabe, umbenennbar und ausblendbar.
-- Nicht einzeln bestätigt: kein Export, anders als beim Board.
+Abgestimmt am 30.11.2026:
+
+- Erreichbar über das Menü der Ansicht, damit die Ansicht ruhig bleibt (§18).
+- Die sechs Abschnitte des Sicherheitsplans als Vorgabe, umbenennbar und ausblendbar.
+- Kein Export, anders als beim Board.
