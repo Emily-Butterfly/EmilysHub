@@ -109,10 +109,11 @@ fun ReasonsBoard(
                             onDragStart = { drag.start(reason.id) },
                             onDrag = { change, amount ->
                                 change.consume()
-                                drag.by(amount, current)?.let { dragged = it }
+                                // The order as dragged so far, even before the board is composed with it.
+                                drag.by(amount, dragged ?: current)?.let { dragged = it }
                             },
                             onDragEnd = {
-                                val index = current.indexOfFirst { it.id == reason.id }
+                                val index = (dragged ?: current).indexOfFirst { it.id == reason.id }
                                 drag.stop()
                                 if (dragged != null) scope.launchNow { reasons.move(reason.id, index) }
                             },
@@ -294,9 +295,13 @@ private class BoardDrag(private val grid: LazyStaggeredGridState) {
     var offset by mutableStateOf(Offset.Zero)
         private set
 
+    /** Where the grid laid it out when it last took another's place, until the grid lays it out anew. */
+    private var laidOutAt: IntOffset? = null
+
     fun start(id: Long) {
         this.id = id
         offset = Offset.Zero
+        laidOutAt = null
     }
 
     /** Moves it by [amount]; the order of [shown] it makes, if it changes. */
@@ -305,6 +310,9 @@ private class BoardDrag(private val grid: LazyStaggeredGridState) {
         offset += amount
         val items = grid.layoutInfo.visibleItemsInfo
         val own = items.find { it.key == moving } ?: return null
+        // Not laid out in its new place yet: what is under it is still as before, and taking it would swap them back.
+        if (own.offset == laidOutAt) return null
+        laidOutAt = null
         val center = own.offset.toOffset() + offset + Offset(own.size.width / 2f, own.size.height / 2f)
         val over = items.find { item ->
             item.key != moving &&
@@ -316,6 +324,7 @@ private class BoardDrag(private val grid: LazyStaggeredGridState) {
         if (from < 0 || to < 0) return null
         // Laid out where the other was, it is moved back by as much, to stay where the finger is.
         offset += own.offset.toOffset() - over.offset.toOffset()
+        laidOutAt = own.offset
         return shown.toMutableList().apply { add(to, removeAt(from)) }
     }
 

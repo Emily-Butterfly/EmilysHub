@@ -173,6 +173,28 @@ class MeinWarumScreenTest {
     }
 
     @Test
+    fun `editing, a reason dragged by a long press takes another's place, even with the finger faster than the board is laid out`() {
+        reason("Das Meer")
+        reason("Lina")
+
+        launchApp().use {
+            openWarum()
+            compose.onNodeWithContentDescription("Bearbeiten").performClick()
+            val from = compose.onNodeWithText("Das Meer").fetchSemanticsNode().boundsInRoot
+            val to = compose.onNodeWithText("Lina").fetchSemanticsNode().boundsInRoot
+            compose.onNodeWithText("Das Meer").performTouchInput { down(center) }
+            // Held long enough to be a long press.
+            compose.mainClock.advanceTimeBy(1_000)
+            // All of the way in one go, without the board laid out in between.
+            compose.onNodeWithText("Das Meer").performTouchInput {
+                repeat(10) { moveBy((to.center - from.center) / 10f) }
+                up()
+            }
+            compose.waitUntil(5_000) { texts() == listOf("Das Meer", "Lina") }
+        }
+    }
+
+    @Test
     fun `a reason is deleted only once confirmed`() {
         reason("Das Meer")
         reason("Lina")

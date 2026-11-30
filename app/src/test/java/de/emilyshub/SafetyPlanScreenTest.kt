@@ -175,12 +175,16 @@ class SafetyPlanScreenTest {
             compose.onNodeWithText("Tee").performTouchInput { down(center) }
             // Held long enough to be a long press.
             compose.mainClock.advanceTimeBy(1_000)
-            // In steps, as a finger moves, a frame apart, up to where the first is.
-            repeat(10) {
+            // Halfway, a step a frame, onto the one before it.
+            repeat(5) {
                 compose.onNodeWithText("Tee").performTouchInput { moveBy(Offset(0f, (to.center.y - from.center.y) / 10)) }
                 compose.waitForIdle()
             }
-            compose.onNodeWithText("Tee").performTouchInput { up() }
+            // The rest in one go, faster than the list is laid out, onto the first.
+            compose.onNodeWithText("Tee").performTouchInput {
+                repeat(5) { moveBy(Offset(0f, (to.center.y - from.center.y) / 10)) }
+                up()
+            }
             compose.waitUntil(5_000) { texts(PlanSection.Coping) == listOf("Tee", "Duschen", "Spazieren") }
         }
     }
