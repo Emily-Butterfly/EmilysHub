@@ -2,6 +2,7 @@ package de.emilyshub.ui.warum
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -31,8 +32,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,11 +43,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import de.emilyshub.R
 import de.emilyshub.data.InputText
 import de.emilyshub.data.Saving
@@ -186,6 +192,9 @@ private sealed interface Writing : Serializable {
 private fun Editing(plan: SafetyPlan, parts: List<PlanPart>, list: LazyListState, contentPadding: PaddingValues, onWrite: (Writing) -> Unit) {
     val scope = rememberCoroutineScope()
     var deleting by rememberSaveable { mutableStateOf<Long?>(null) }
+    val drag = remember(list) { EntryDrag(list) }
+    // The order as dragged, until the plan saved follows it.
+    LaunchedEffect(parts) { drag.settled() }
 
     LazyColumn(modifier = Modifier.fillMaxSize(), state = list, contentPadding = contentPadding) {
         parts.forEach { part ->
@@ -222,13 +231,31 @@ private fun Editing(plan: SafetyPlan, parts: List<PlanPart>, list: LazyListState
                     }
                 }
             }
-            items(part.entries, key = { it.id }) { entry ->
+            val entries = drag.order?.takeIf { drag.section == part.section } ?: part.entries
+            items(entries, key = { it.id }) { entry ->
+                val moving = drag.id == entry.id
                 EditedEntry(
                     entry,
                     onChange = { onWrite(Writing.Entry(part.section, entry.id, entry.text)) },
                     onForward = { scope.launchNow { plan.forward(entry.id) } },
                     onBack = { scope.launchNow { plan.back(entry.id) } },
                     onDelete = { deleting = entry.id },
+                    modifier = Modifier
+                        .then(if (moving) Modifier.zIndex(1f) else Modifier.animateItem())
+                        .graphicsLayer { if (moving) translationY = drag.offset }
+                        .pointerInput(entry.id) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { drag.start(part.section, entry.id, entries) },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    drag.by(amount.y)
+                                },
+                                onDragEnd = {
+                                    drag.stop()?.let { (id, index) -> scope.launchNow { plan.move(id, index) } }
+                                },
+                                onDragCancel = { drag.cancel() },
+                            )
+                        },
                 )
             }
             item(key = "end-${part.section.stored}") { HorizontalDivider(Modifier.padding(top = 8.dp)) }
@@ -252,10 +279,87 @@ private fun Editing(plan: SafetyPlan, parts: List<PlanPart>, list: LazyListState
     }
 }
 
-/** An entry being edited: tapped, it is changed; its menu changes, moves or deletes it. */
+/**
+ * An entry dragged within its section by a long press, as the Gründe are on the board: [id] while it is, [offset] from
+ * where the list lays it out. Over another entry of its section, it takes that one's place in the [order], and the offset
+ * follows so that it stays under the finger.
+ */
+private class EntryDrag(private val list: LazyListState) {
+    var section by mutableStateOf<PlanSection?>(null)
+        private set
+    var id by mutableStateOf<Long?>(null)
+        private set
+    var offset by mutableFloatStateOf(0f)
+        private set
+    var order by mutableStateOf<List<PlanEntry>?>(null)
+        private set
+
+    /** Where the list laid it out when it last took another's place, until the list lays it out anew. */
+    private var laidOutAt: Int? = null
+
+    fun start(section: PlanSection, id: Long, entries: List<PlanEntry>) {
+        this.section = section
+        this.id = id
+        offset = 0f
+        order = entries
+        laidOutAt = null
+    }
+
+    /** Moves it by [amount] down, or up if less than none. */
+    fun by(amount: Float) {
+        val moving = id ?: return
+        val shown = order ?: return
+        offset += amount
+        val items = list.layoutInfo.visibleItemsInfo
+        val own = items.find { it.key == moving } ?: return
+        // Not laid out in its new place yet: what is over it is still as before.
+        if (own.offset == laidOutAt) return
+        laidOutAt = null
+        val center = own.offset + offset + own.size / 2f
+        val ids = shown.map { it.id }
+        val over = items.find { it.key != moving && it.key in ids && center in it.offset.toFloat()..(it.offset + it.size).toFloat() } ?: return
+        val from = ids.indexOf(moving)
+        val to = ids.indexOf(over.key)
+        // Laid out where the other was, it is moved back by as much, to stay where the finger is.
+        offset += own.offset - over.offset
+        laidOutAt = own.offset
+        order = shown.toMutableList().apply { add(to, removeAt(from)) }
+    }
+
+    /** Lets go: the entry and the place it was dragged to, if it was moved. */
+    fun stop(): Pair<Long, Int>? {
+        val moving = id
+        val moved = moving?.let { order?.indexOfFirst { it.id == moving } }?.takeIf { it >= 0 }?.let { moving to it }
+        id = null
+        offset = 0f
+        return moved
+    }
+
+    fun cancel() {
+        stop()
+        settled()
+    }
+
+    /** The plan saved follows the order dragged, or was changed otherwise: shown as saved again. */
+    fun settled() {
+        if (id == null) {
+            section = null
+            order = null
+        }
+    }
+}
+
+/** An entry being edited: tapped, it is changed; its menu changes, moves or deletes it, and a long press drags it. */
 @Composable
-private fun EditedEntry(entry: PlanEntry, onChange: () -> Unit, onForward: () -> Unit, onBack: () -> Unit, onDelete: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+private fun EditedEntry(
+    entry: PlanEntry,
+    onChange: () -> Unit,
+    onForward: () -> Unit,
+    onBack: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth()) {
         Text(
             entry.text,
             style = MaterialTheme.typography.bodyLarge,

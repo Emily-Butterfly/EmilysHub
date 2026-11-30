@@ -90,6 +90,22 @@ class SafetyPlanTest {
     }
 
     @Test
+    fun `an entry dragged to another place in its section takes it, past the end the last, leaving the other sections`() = runBlocking {
+        val shower = saved(plan.add(PlanSection.Coping, "Duschen"))
+        saved(plan.add(PlanSection.Coping, "Spazieren"))
+        val tea = saved(plan.add(PlanSection.Coping, "Tee"))
+        plan.add(PlanSection.Helpers, "Lina anrufen")
+
+        plan.move(tea, 0)
+        assertEquals(listOf("Tee", "Duschen", "Spazieren"), texts(PlanSection.Coping))
+        plan.move(shower, 99)
+        assertEquals(listOf("Tee", "Spazieren", "Duschen"), texts(PlanSection.Coping))
+        plan.move(shower, -1)
+        assertEquals(listOf("Duschen", "Tee", "Spazieren"), texts(PlanSection.Coping))
+        assertEquals(listOf("Lina anrufen"), texts(PlanSection.Helpers))
+    }
+
+    @Test
     fun `a section is renamed in the user's words, back to the app's heading when blank, and at most 100 characters`() = runBlocking {
         assertTrue(plan.rename(PlanSection.Professionals, "  Meine Ärztin  "))
         assertEquals("Meine Ärztin", part(PlanSection.Professionals).title)

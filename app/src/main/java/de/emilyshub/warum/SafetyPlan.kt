@@ -184,6 +184,17 @@ class SafetyPlan(
     /** Moves the entry [id] one place down in its section ("Nach hinten"); the last stays. */
     suspend fun back(id: Long) = moveBy(id, 1)
 
+    /** Moves the entry [id] to [index] in its section, as dragged there; past the end, it goes last. */
+    suspend fun move(id: Long, index: Int) = write {
+        database().withTransaction {
+            val entry = dao.find(id) ?: return@withTransaction
+            val order = dao.entriesOf(entry.section).toMutableList()
+            order.removeAll { it.id == id }
+            order.add(index.coerceIn(0, order.size), entry)
+            order.forEachIndexed { position, it -> if (it.position != position) dao.setPosition(it.id, position) }
+        }
+    }
+
     /**
      * Puts [section] under [title], on one line; blank, under the app's heading again. False, with nothing changed, for
      * more than [TITLE_MAX] characters.
@@ -212,10 +223,8 @@ class SafetyPlan(
     private suspend fun moveBy(id: Long, step: Int) = write {
         database().withTransaction {
             val entry = dao.find(id) ?: return@withTransaction
-            val order = dao.entriesOf(entry.section).toMutableList()
-            val index = order.indexOfFirst { it.id == id }
-            order.add((index + step).coerceIn(0, order.size - 1), order.removeAt(index))
-            order.forEachIndexed { position, it -> if (it.position != position) dao.setPosition(it.id, position) }
+            val index = dao.entriesOf(entry.section).indexOfFirst { it.id == id }
+            move(id, (index + step).coerceAtLeast(0))
         }
     }
 

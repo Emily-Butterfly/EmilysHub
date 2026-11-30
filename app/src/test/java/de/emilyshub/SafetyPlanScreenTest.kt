@@ -1,6 +1,7 @@
 package de.emilyshub
 
 import android.Manifest
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.emilyshub.warum.PlanSection
@@ -155,6 +157,31 @@ class SafetyPlanScreenTest {
             compose.onNode(isHeading() and hasText("Mein Plan")).assertIsDisplayed()
             compose.onNodeWithText("Plan schreiben").assertDoesNotExist()
             compose.onNodeWithText("Duschen").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `edited, an entry is dragged to another place in its section by a long press`() {
+        runBlocking {
+            app.safetyPlan.add(PlanSection.Coping, "Duschen")
+            app.safetyPlan.add(PlanSection.Coping, "Spazieren")
+            app.safetyPlan.add(PlanSection.Coping, "Tee")
+        }
+        launchApp().use {
+            openPlan()
+            compose.onNodeWithContentDescription("Bearbeiten").performClick()
+            val from = compose.onNodeWithText("Tee").fetchSemanticsNode().boundsInRoot
+            val to = compose.onNodeWithText("Duschen").fetchSemanticsNode().boundsInRoot
+            compose.onNodeWithText("Tee").performTouchInput { down(center) }
+            // Held long enough to be a long press.
+            compose.mainClock.advanceTimeBy(1_000)
+            // In steps, as a finger moves, a frame apart, up to where the first is.
+            repeat(10) {
+                compose.onNodeWithText("Tee").performTouchInput { moveBy(Offset(0f, (to.center.y - from.center.y) / 10)) }
+                compose.waitForIdle()
+            }
+            compose.onNodeWithText("Tee").performTouchInput { up() }
+            compose.waitUntil(5_000) { texts(PlanSection.Coping) == listOf("Tee", "Duschen", "Spazieren") }
         }
     }
 
