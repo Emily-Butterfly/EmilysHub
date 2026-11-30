@@ -123,7 +123,7 @@ private fun DayCell(date: LocalDate, outcome: DayOutcome?) {
     }
 }
 
-/** What the colors and signs of the calendar mean; "zu wenig" only where a day of [shown] is so (#109). */
+/** What the colors and signs of the calendar mean; "zu wenig" and "Schontag" only where a day of [shown] is so (#109, #168). */
 @Composable
 private fun Legend(shown: Set<DayOutcome>) {
     FlowRow(
@@ -131,7 +131,7 @@ private fun Legend(shown: Set<DayOutcome>) {
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier.padding(top = 8.dp),
     ) {
-        DayOutcome.entries.filter { it != DayOutcome.Short || it in shown }.forEach { outcome ->
+        DayOutcome.entries.filter { it !in ONLY_WHEN_SHOWN || it in shown }.forEach { outcome ->
             val marking = outcome.marking()
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -162,7 +162,11 @@ private fun DayOutcome.marking(): Marking {
         DayOutcome.Dropped -> Marking(colors.errorContainer, colors.onErrorContainer, "⊘", R.string.statistics_dropped)
         DayOutcome.Open -> Marking(colors.surfaceVariant, colors.onSurfaceVariant, "·", R.string.statistics_open_day)
         DayOutcome.Short -> Marking(colors.tertiaryContainer, colors.onTertiaryContainer, "↓", R.string.statistics_short_day)
+        DayOutcome.Rested -> Marking(colors.surfaceContainerHighest, colors.onSurface, "~", R.string.statistics_rest_day)
     }
 }
+
+/** What the legend names only where a day is so: "zu wenig" (#109) and "Schontag" (#168). */
+private val ONLY_WHEN_SHOWN = setOf(DayOutcome.Short, DayOutcome.Rested)
 
 private const val DAYS_A_WEEK = 7

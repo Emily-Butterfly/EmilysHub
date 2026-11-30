@@ -50,6 +50,21 @@ internal class OccurrenceLifecycle(private val database: () -> HubDatabase, priv
             if (missedToo) dao.setStatusesEvenIfMissed(movingIds, status) else dao.setStatuses(movingIds, status)
             days.forEach { cover(it) }
         }
+        // One opened again on a Schontag, or what it skipped of its group, rests.
+        rest()
+    }
+
+    /**
+     * Lets what is open, missed or dropped on a Schontag rest (SPEC.md §2; #168), of each routine not due "Auch am
+     * Schontag": so that nothing on such a day reminds, is missed or breaks a streak, however it came to be open there,
+     * planned anew, undone or ticked off no more.
+     */
+    suspend fun rest() {
+        val resting = dao.toRest(RESTABLE)
+        if (resting.isEmpty()) return
+        settling(resting.map { it.routineId }) {
+            dao.setStatusesEvenIfMissed(resting.map { it.id }, OccurrenceStatus.Rested)
+        }
     }
 
     /**
@@ -127,5 +142,8 @@ internal class OccurrenceLifecycle(private val database: () -> HubDatabase, priv
     private companion object {
         /** What one done covers of its group: missed too, as the day was done after all. */
         val COVERABLE = setOf(OccurrenceStatus.Open, OccurrenceStatus.Missed)
+
+        /** What rests on a Schontag: what is not done or skipped, as that stays as it is. */
+        val RESTABLE = setOf(OccurrenceStatus.Open, OccurrenceStatus.Missed, OccurrenceStatus.Dropped)
     }
 }

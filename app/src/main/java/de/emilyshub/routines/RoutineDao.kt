@@ -198,6 +198,51 @@ interface RoutineDao {
     @Query("UPDATE occurrences SET status = :status, covered_by = NULL WHERE id IN (:ids)")
     suspend fun setStatusesEvenIfMissed(ids: Collection<Long>, status: OccurrenceStatus)
 
+    /** Makes [day] a Schontag (#168); nothing if it is one already. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertRestDay(day: RestDay)
+
+    /** [date] is no Schontag any more (#168). */
+    @Query("DELETE FROM rest_days WHERE date = :date")
+    suspend fun deleteRestDay(date: LocalDate)
+
+    /** Whether [date] is a Schontag (#168). */
+    @Query("SELECT EXISTS(SELECT 1 FROM rest_days WHERE date = :date)")
+    suspend fun isRestDay(date: LocalDate): Boolean
+
+    /** Whether [date] is a Schontag (#168), as it changes. */
+    @Query("SELECT EXISTS(SELECT 1 FROM rest_days WHERE date = :date)")
+    fun observeIsRestDay(date: LocalDate): Flow<Boolean>
+
+    /** The Schontage from [from] to [to] (#168), as they change. */
+    @Query("SELECT date FROM rest_days WHERE date BETWEEN :from AND :to ORDER BY date")
+    fun observeRestDays(from: LocalDate, to: LocalDate): Flow<List<LocalDate>>
+
+    /** The Schontage from [from] on (#168). */
+    @Query("SELECT date FROM rest_days WHERE date >= :from ORDER BY date")
+    suspend fun restDaysFrom(from: LocalDate): List<LocalDate>
+
+    /** All Schontage (#168), as they change, for the statistics' calendar. */
+    @Query("SELECT date FROM rest_days ORDER BY date")
+    fun observeAllRestDays(): Flow<List<LocalDate>>
+
+    /**
+     * The occurrences on a Schontag that are to rest (#168): [restable], of a routine not due "Auch am Schontag".
+     */
+    @Query(
+        """
+        SELECT occurrences.* FROM occurrences
+        JOIN routines ON routines.id = occurrences.routine_id
+        JOIN rest_days ON rest_days.date = occurrences.date
+        WHERE routines.on_rest_days = 0 AND occurrences.status IN (:restable)
+        """,
+    )
+    suspend fun toRest(restable: Collection<OccurrenceStatus>): List<Occurrence>
+
+    /** The occurrences on [date] resting (#168). */
+    @Query("SELECT * FROM occurrences WHERE date = :date AND status = :rested")
+    suspend fun restingOn(date: LocalDate, rested: OccurrenceStatus = OccurrenceStatus.Rested): List<Occurrence>
+
     /** The routines in the coupled group [coupling], whatever their status. */
     @Query("SELECT id FROM routines WHERE coupling = :coupling")
     suspend fun inCoupling(coupling: Long): List<Long>

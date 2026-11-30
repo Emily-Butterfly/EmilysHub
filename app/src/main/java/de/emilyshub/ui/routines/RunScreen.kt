@@ -217,6 +217,7 @@ private fun RunEnd.sentence(): String = when (this) {
     RunEnd.Skipped -> stringResource(R.string.run_ended_skipped)
     is RunEnd.Covered -> stringResource(R.string.run_ended_covered, by)
     RunEnd.Dropped -> stringResource(R.string.run_ended_dropped)
+    RunEnd.Rested -> stringResource(R.string.run_ended_rested)
     RunEnd.Paused -> stringResource(R.string.run_ended_paused)
     RunEnd.Archived -> stringResource(R.string.run_ended_archived)
     RunEnd.Gone -> stringResource(R.string.run_ended_gone)

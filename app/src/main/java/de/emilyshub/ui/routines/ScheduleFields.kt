@@ -352,5 +352,30 @@ fun TimeWindowFields(window: TimeWindow, onChange: (TimeWindow) -> Unit) {
     }
 }
 
+/**
+ * "Auch am Schontag" (SPEC.md §2; #168): whether the routine is due on a Schontag too, as one for medicine would be,
+ * rather than resting; off by default.
+ */
+@Composable
+fun OnRestDaysField(onRestDays: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = onRestDays, role = Role.Checkbox, onValueChange = onChange)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = onRestDays, onCheckedChange = null)
+        Column(Modifier.padding(start = 16.dp)) {
+            Text(stringResource(R.string.routine_on_rest_days), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(R.string.routine_on_rest_days_summary),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 private val WORKDAYS: Set<DayOfWeek> = DayOfWeek.entries.take(5).toSet()
 private const val DEFAULT_INTERVAL = 2

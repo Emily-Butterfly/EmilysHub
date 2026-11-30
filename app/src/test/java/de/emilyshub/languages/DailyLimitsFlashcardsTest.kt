@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.emilyshub.TestClock
 import de.emilyshub.data.Saving
 import de.emilyshub.data.inMemoryDatabase
+import de.emilyshub.routines.RestDay
 import de.emilyshub.vault.Vault
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -208,6 +209,20 @@ class DailyLimitsFlashcardsTest {
         assertNull(cards.workloads.of(arabic, today()).first())
         assertEquals(10, workload(italian).remaining.size)
         assertFalse(arabic in cards.workloads.all(today()).first())
+    }
+
+    @Test
+    fun `on a Schontag the workload takes no new cards, what is due stays to practise`() = runBlocking {
+        val arabic = language("Arabisch")
+        dueCards(arabic, 2)
+        cards.create(arabic, CardDraft("neu", "new"))
+        assertEquals(1, workload(arabic).newCount)
+
+        database.routines().insertRestDay(RestDay(today()))
+
+        val workload = workload(arabic)
+        assertEquals(0, workload.newCount)
+        assertEquals(2, workload.dueCount)
     }
 
     private suspend fun workload(languageId: Long): Workload = checkNotNull(cards.workloads.of(languageId, today()).first())

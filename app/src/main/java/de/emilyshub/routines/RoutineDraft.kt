@@ -67,6 +67,8 @@ data class RoutineDraft(
     val coupledWith: Set<Long> = emptySet(),
     /** "Erledigt durch Vokabeln" (SPEC.md §2, §15): the language whose day's workload done does it; none: "Nein". */
     val vocabularyLanguageId: Long? = null,
+    /** "Auch am Schontag" (SPEC.md §2; #168): due on a Schontag too, rather than resting. */
+    val onRestDays: Boolean = false,
 ) : Serializable {
 
     /** What keeps it from being saved, whenever it is; [Routines.problems] adds what depends on the day. */
@@ -114,7 +116,7 @@ data class RoutineDraft(
     fun toRoutine(id: Long = 0, plannedFrom: Instant, status: RoutineStatus = RoutineStatus.Active) =
         Routine(
             id, name, description, times, repetition, plannedFrom, followUps, style, window, priority, status, goalId, target, endsOn,
-            vocabularyLanguageId = vocabularyLanguageId,
+            vocabularyLanguageId = vocabularyLanguageId, onRestDays = onRestDays
         )
 
     companion object {
@@ -150,5 +152,5 @@ fun Routine.toDraft(
 ) = RoutineDraft(
     name, description, times, repetition, followUps, style, window, priority,
     checklist.map { ChecklistDraftItem(it.id, it.text, it.minutes) }, tagIds, placeIds, goalId, target, endsOn, coupledWith,
-    vocabularyLanguageId,
+    vocabularyLanguageId, onRestDays,
 )

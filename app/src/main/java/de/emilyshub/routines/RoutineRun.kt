@@ -132,6 +132,9 @@ sealed interface RunEnd {
     /** Dropped for the day ("Heute nicht"). */
     data object Dropped : RunEnd
 
+    /** Resting, as the day became a Schontag (#168). */
+    data object Rested : RunEnd
+
     /** Its routine paused. */
     data object Paused : RunEnd
 
@@ -321,6 +324,7 @@ class RoutineRuns(
             open.coveredBy != null -> RunEnd.Covered(open.coveredBy)
             occurrence.status == OccurrenceStatus.Skipped -> RunEnd.Skipped
             occurrence.status == OccurrenceStatus.Dropped -> RunEnd.Dropped
+            occurrence.status == OccurrenceStatus.Rested -> RunEnd.Rested
             occurrence.status == OccurrenceStatus.Missed -> RunEnd.Missed
             // Over, though the alarm that marks it missed has not come yet.
             routine.windowEnded(occurrence, now, clock.zone) -> RunEnd.Missed

@@ -304,7 +304,7 @@ class Backups(
     private fun HubDatabase.readBack(tables: Set<String>) {
         val dao = backup()
         val reads: Map<String, () -> List<Any>> = mapOf(
-            "routines" to dao::routines, "occurrences" to dao::occurrences, "checklist_items" to dao::checklistItems,
+            "routines" to dao::routines, "occurrences" to dao::occurrences, "rest_days" to dao::restDays, "checklist_items" to dao::checklistItems,
             "checklist_ticks" to dao::checklistTicks, "tags" to dao::tags, "routine_tags" to dao::routineTags,
             "places" to dao::places, "place_wifis" to dao::placeWifis, "routine_places" to dao::routinePlaces,
             "todos" to dao::todos, "todo_checklist_items" to dao::todoChecklistItems, "todo_tags" to dao::todoTags,

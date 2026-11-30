@@ -60,6 +60,7 @@ fun StatisticsScreen(
     val history by remember(routines) { routines.history() }.collectAsState(initial = null)
     val ticked by remember(todos) { todos.ticked() }.collectAsState(initial = null)
     val allRoutines by remember(routines) { routines.all() }.collectAsState(initial = null)
+    val restDays by remember(routines) { routines.restDays() }.collectAsState(initial = emptyList())
     StatisticsScaffold(stringResource(R.string.statistics_title), onBack) { contentPadding ->
         val all = history ?: return@StatisticsScaffold
         val todosDone = ticked ?: return@StatisticsScaffold
@@ -72,8 +73,8 @@ fun StatisticsScreen(
         val today = rememberToday(day)
         val overall = remember(all) { RoutineHistory(all) }
         // A to-do counts on the day it was ticked off, as in the heatmap.
-        val overallStreak = remember(all, todosDone, streakRule, today) {
-            OverallHistory(all, todosDone.map(day::dayOf), streakRule, today)
+        val overallStreak = remember(all, todosDone, streakRule, today, restDays) {
+            OverallHistory(all, todosDone.map(day::dayOf), streakRule, today, restDays.toSet())
         }
         val byRoutine = remember(all) { all.groupBy { it.routineId }.mapValues { (_, outcomes) -> RoutineHistory(outcomes) } }
         Column(

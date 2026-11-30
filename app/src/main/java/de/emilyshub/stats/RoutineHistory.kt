@@ -28,6 +28,9 @@ enum class DayOutcome {
      * breaks that streak. Never a routine's own.
      */
     Short,
+
+    /** A Schontag (#168) with nothing done, missed or dropped: like a day paused, it neither counts nor breaks a streak. */
+    Rested,
     ;
 
     companion object {
@@ -37,6 +40,7 @@ enum class DayOutcome {
             OccurrenceStatus.Dropped in statuses -> Dropped
             OccurrenceStatus.Done in statuses -> Done
             OccurrenceStatus.Open in statuses -> Open
+            OccurrenceStatus.Rested in statuses -> Rested
             else -> Skipped
         }
     }
@@ -120,7 +124,7 @@ fun streaksOf(days: SortedMap<LocalDate, DayOutcome>): Streaks {
         when (outcome) {
             DayOutcome.Done -> longest = maxOf(longest, ++current)
             DayOutcome.Missed, DayOutcome.Dropped, DayOutcome.Short -> current = 0
-            DayOutcome.Skipped, DayOutcome.Open -> Unit
+            DayOutcome.Skipped, DayOutcome.Open, DayOutcome.Rested -> Unit
         }
     }
     return Streaks(current, longest)
@@ -133,7 +137,7 @@ fun currentStreakOf(days: SortedMap<LocalDate, DayOutcome>): Int {
         when (outcome) {
             DayOutcome.Done -> current++
             DayOutcome.Missed, DayOutcome.Dropped, DayOutcome.Short -> current = 0
-            DayOutcome.Skipped, DayOutcome.Open -> Unit
+            DayOutcome.Skipped, DayOutcome.Open, DayOutcome.Rested -> Unit
         }
     }
     return current
@@ -154,7 +158,7 @@ fun lastStreakOf(days: SortedMap<LocalDate, DayOutcome>): LastStreak? {
                 running?.let { last = it }
                 running = null
             }
-            DayOutcome.Skipped, DayOutcome.Open -> Unit
+            DayOutcome.Skipped, DayOutcome.Open, DayOutcome.Rested -> Unit
         }
     }
     return if (running == null) last else null

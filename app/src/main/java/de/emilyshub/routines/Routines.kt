@@ -56,6 +56,9 @@ class Routines(
     /** How the occurrences from [from] on ended, as [history] has it, once: for the flame (#108). */
     suspend fun historyFrom(from: LocalDate): List<OccurrenceOutcome> = withContext(io) { dao.outcomesFrom(from) }
 
+    /** The Schontage from [from] on (#168), once: for the flame. */
+    suspend fun restDaysFrom(from: LocalDate): List<LocalDate> = withContext(io) { dao.restDaysFrom(from) }
+
     /** The day of the first occurrence, if there is one. */
     suspend fun firstDay(): LocalDate? = withContext(io) { dao.firstDate() }
 
@@ -204,6 +207,7 @@ class Routines(
                 savePlaces(id, changes.placeIds)
                 saveCoupling(id, routine.coupling, changes.coupledWith)
             }
+            settleRestDays(routine, changed)
             // One paused or archived has nothing ahead to plan anew.
             if (changed.status != RoutineStatus.Active) return@withTransaction
             val planned = dao.occurrencesFrom(id, today).groupBy { it.date }
@@ -351,6 +355,62 @@ class Routines(
     }
 
     suspend fun skip(occurrenceId: Long) = setStatus(occurrenceId, OccurrenceStatus.Skipped)
+
+    /** Whether [date] is a Schontag (SPEC.md §1; #168), as it changes. */
+    fun isRestDay(date: LocalDate): Flow<Boolean> = flow { emitAll(dao.observeIsRestDay(date).distinctUntilChanged()) }.flowOn(io)
+
+    /** The Schontage from [from] to [to] (#168), as they change. */
+    fun restDays(from: LocalDate, to: LocalDate): Flow<List<LocalDate>> =
+        flow { emitAll(dao.observeRestDays(from, to).distinctUntilChanged()) }.flowOn(io)
+
+    /** All Schontage (#168), as they change. */
+    fun restDays(): Flow<List<LocalDate>> = flow { emitAll(dao.observeAllRestDays().distinctUntilChanged()) }.flowOn(io)
+
+    /**
+     * Makes [date], today or yesterday, a Schontag (SPEC.md §1, §2; #168): what is open, missed or dropped of it rests
+     * for each routine not due "Auch am Schontag", reminding of nothing and breaking no streak; what was done or
+     * skipped stays. Nothing for another day.
+     */
+    suspend fun rest(date: LocalDate) = write {
+        if (!onHeute(date)) return@write
+        database().withTransaction {
+            plan(date)
+            dao.insertRestDay(RestDay(date))
+            lifecycle.rest()
+        }
+    }
+
+    /**
+     * Takes the Schontag of [date], today or yesterday, back (#168): what rested is open again while its time window is
+     * still open, with its reminders, and missed once it has ended, as without the Schontag.
+     */
+    suspend fun unrest(date: LocalDate) = write {
+        if (!onHeute(date)) return@write
+        database().withTransaction {
+            if (!dao.isRestDay(date)) return@withTransaction
+            dao.deleteRestDay(date)
+            lifecycle.move(dao.restingOn(date).map { it.id }, OccurrenceStatus.Open)
+            lifecycle.missNow(now())
+        }
+    }
+
+    /**
+     * Once [changed] from [before] to be due "Auch am Schontag" (#168), what of it rested is open again, or missed as its time
+     * window ended, as on a day not one; no longer, what of it is open on a Schontag rests.
+     */
+    private suspend fun settleRestDays(before: Routine, changed: Routine) {
+        if (changed.onRestDays && !before.onRestDays) {
+            val today = today()
+            val rested = (dao.occurrencesOn(changed.id, today.minusDays(1)) + dao.occurrencesOn(changed.id, today))
+                .filter { it.status == OccurrenceStatus.Rested }
+            lifecycle.move(rested.map { it.id }, OccurrenceStatus.Open)
+            lifecycle.missNow(now())
+        }
+        lifecycle.rest()
+    }
+
+    /** Whether [date] is one Heute shows, today or yesterday, as a Schontag can be set and taken back only there. */
+    private fun onHeute(date: LocalDate): Boolean = today().let { date == it || date == it.minusDays(1) }
 
     /**
      * "Heute nicht" (SPEC.md §2): drops the routine of the occurrence for the day. Every one of its occurrences still
@@ -821,7 +881,10 @@ class Routines(
             routine.plannedTimesOn(date, clock.zone).map { routine.occurrenceAt(date, it) }
         }
         dao.insertOccurrences(occurrences)
-        if (occurrences.isNotEmpty()) lifecycle.coverOn(date)
+        if (occurrences.isNotEmpty()) {
+            lifecycle.coverOn(date)
+            lifecycle.rest()
+        }
     }
 
     /** Brings the routine's [occurrences] on [date] in line with its times from [now] on. */
@@ -832,7 +895,10 @@ class Routines(
         // A time added to a day the routine was dropped for ("Heute nicht") is dropped too.
         val status = if (occurrences.any { it.status == OccurrenceStatus.Dropped }) OccurrenceStatus.Dropped else OccurrenceStatus.Open
         dao.insertOccurrences(changes.added.map { routine.occurrenceAt(date, it).copy(status = status) })
-        if (changes.added.isNotEmpty()) lifecycle.coverOn(date)
+        if (changes.added.isNotEmpty()) {
+            lifecycle.coverOn(date)
+            lifecycle.rest()
+        }
     }
 
     private fun checked(draft: RoutineDraft): RoutineDraft {
@@ -843,8 +909,10 @@ class Routines(
     }
 
     private companion object {
-        /** What of yesterday can be caught up on ([catchUp]): skipped is left as it is. */
-        val CATCH_UP = setOf(OccurrenceStatus.Open, OccurrenceStatus.Missed, OccurrenceStatus.Dropped, OccurrenceStatus.Done)
+        /** What of yesterday can be caught up on ([catchUp]): skipped is left as it is; resting on a Schontag can be done too. */
+        val CATCH_UP = setOf(
+            OccurrenceStatus.Open, OccurrenceStatus.Missed, OccurrenceStatus.Dropped, OccurrenceStatus.Done, OccurrenceStatus.Rested,
+        )
     }
 }
 

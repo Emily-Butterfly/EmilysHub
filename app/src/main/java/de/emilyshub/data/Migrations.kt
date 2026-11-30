@@ -936,3 +936,15 @@ val MIGRATION_64_65 = object : Migration(64, 65) {
         db.execSQL("ALTER TABLE `cards` ADD COLUMN `vocab_key` TEXT")
     }
 }
+
+/**
+ * 65 → 66: the Schontage (SPEC.md §1; #168), none yet; and a routine may be due "Auch am Schontag", which none of those
+ * there is.
+ */
+val MIGRATION_65_66 = object : Migration(65, 66) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `rest_days` (`date` TEXT NOT NULL, PRIMARY KEY(`date`))")
+        db.execSQL("ALTER TABLE `routines` ADD COLUMN `on_rest_days` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+

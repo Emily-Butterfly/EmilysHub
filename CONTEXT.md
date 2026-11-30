@@ -14,6 +14,16 @@ _Avoid_: Mood Board (beschreibt nur die Form), Hope Box
 Ein Eintrag in Mein Warum: ein Text, ein Foto oder ein Foto mit Text.
 _Avoid_: Kachel, Karte, Eintrag
 
+### Heute
+
+**Schontag**:
+Ein Tag, an dem es schlecht geht (Crash, PEM, krank), mit einem Tippen in Heute gesetzt, für heute oder gestern: Die Routinen ohne „Auch am Schontag“ ruhen, und keine Serie bricht. Erledigtes zählt weiter.
+_Avoid_: Ruhetag, Pausentag, Krankentag, Rest day (nur im Code)
+
+**Ruhen**:
+Was eine Routine am Schontag tut: Ihre offenen, verpassten oder ausgelassenen Fälligkeiten des Tages erinnern nicht und zählen weder dafür noch dagegen, wie pausierte Tage.
+_Avoid_: Pausieren (ist der Status einer Routine), Überspringen
+
 ### Vokabeltrainer
 
 **Tagespensum**:
@@ -41,6 +51,7 @@ _Avoid_: Anhänge (heißen nur die der Sessions), Speicher, Vault (nur im Code)
 ## Relationships
 
 - **Mein Warum** hält beliebig viele **Gründe**
+- An einem **Schontag** **ruhen** die Routinen ohne „Auch am Schontag“; das **Tagespensum** nimmt an ihm keine neuen Karten
 - Eine **Sprache** hat an jedem Tag ein **Tagespensum**; eine **Runde** fragt es ab, oder die Karten eines Themas, die zu keinem Tagespensum zählen
 - Ein **Abgleich** bringt eine **Vokabeldatei** in die Karten einer **Sprache**; eine Karte aus ihr kennt den Schlüssel ihrer Vokabel
 - Die **Ablage** hält die Anhänge der **Sessions** und die Fotos der **Gründe**, je mit ihrer Höchstzahl

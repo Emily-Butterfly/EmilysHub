@@ -112,15 +112,26 @@ class Workloads(
 
     private fun observe(today: LocalDate): Flow<WorkloadsOn> = combine(
         languages.observeLanguages(), dao.observeAll(), dao.observeReviewsSince(sinceBefore(today)), dao.observeSettings(),
-    ) { all, cards, reviews, settings -> workloadsOn(all, cards, reviews, settings, today) }
+        database().routines().observeIsRestDay(today),
+    ) { all, cards, reviews, settings, restDay -> workloadsOn(all, cards, reviews, settings, today, restDay) }
 
     /** The Tagespensen on [today] as they stand now. */
-    private suspend fun now(today: LocalDate): WorkloadsOn =
-        workloadsOn(languages.languages(), dao.all(), dao.reviewsSince(sinceBefore(today)), dao.settings(), today)
+    private suspend fun now(today: LocalDate): WorkloadsOn = workloadsOn(
+        languages.languages(), dao.all(), dao.reviewsSince(sinceBefore(today)), dao.settings(), today,
+        restDay = database().routines().isRestDay(today),
+    )
 
-    private fun workloadsOn(all: List<Language>, cards: List<Card>, reviews: List<CardReview>, settings: CardSettings?, today: LocalDate) =
+    /** The Tagespensen of [today], without new cards on a Schontag ([restDay], #168). */
+    private fun workloadsOn(
+        all: List<Language>,
+        cards: List<Card>,
+        reviews: List<CardReview>,
+        settings: CardSettings?,
+        today: LocalDate,
+        restDay: Boolean,
+    ) =
         WorkloadsOn(
-            DailyLimits.workloads(all, cards, reviews, settings?.dailyLimit, today, clock.zone),
+            DailyLimits.workloads(all, cards, reviews, settings?.dailyLimit, today, clock.zone, restDay),
             withCards = cards.map { it.languageId }.toSet(),
         )
 

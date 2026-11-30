@@ -127,7 +127,20 @@ fun TodayScreen(
     val tickedMessage = stringResource(R.string.today_ticked)
     val movedMessage = stringResource(R.string.move_done)
     val undoLabel = stringResource(R.string.undo)
+    val restMessage = stringResource(R.string.rest_day_set)
+    val movedTomorrowMessage = stringResource(R.string.rest_day_todos_moved)
     val today = day.date
+    // The to-dos of today to ask about, as the day just became a Schontag (#168); none while not asking.
+    var restDayTodos by remember(today) { mutableStateOf<List<DueTodo>?>(null) }
+    val rest: () -> Unit = {
+        scope.launchNow {
+            heute.rest(today)
+            // Today's own to-dos, not the overdue ones.
+            val todos = day.blocks.upNext.filterIsInstance<TodayEntry.OfTodo>().map { it.todo }
+            if (todos.isEmpty()) snackbar.showSnackbar(restMessage) else restDayTodos = todos
+        }
+    }
+    val unrest: () -> Unit = { scope.launchNow { heute.unrest(today) } }
     val onHeute = remember(heute, scope, snackbar, tickedMessage, movedMessage, undoLabel, today, onOpenTodo, onOpenRoutine, onStartRun, onPractise) {
         OnHeute(
             today = today,
@@ -161,7 +174,7 @@ fun TodayScreen(
                     .fillMaxSize()
                     .padding(contentPadding),
             ) {
-                DateLine(day)
+                DateLine(day, onRest = rest, onUnrest = unrest)
                 capture()
                 ToYesterday(onOpenYesterday)
                 warnings()
@@ -171,7 +184,7 @@ fun TodayScreen(
             }
         } else {
             LazyColumn(contentPadding = contentPadding) {
-                item(key = "date") { DateLine(day) }
+                item(key = "date") { DateLine(day, onRest = rest, onUnrest = unrest) }
                 item(key = "capture") { Column { capture() } }
                 item(key = "yesterday") { ToYesterday(onOpenYesterday) }
                 item(key = "warnings") { Column { warnings() } }
@@ -240,6 +253,22 @@ fun TodayScreen(
                 .padding(contentPadding),
         )
     }
+    restDayTodos?.let { todos ->
+        RestDayTodosDialog(
+            todos,
+            onMove = { chosen ->
+                restDayTodos = null
+                scope.launchNow {
+                    val moves = heute.moveToTomorrow(chosen, today)
+                    snackbar.offerUndo(movedTomorrowMessage.format(moves.size), undoLabel) { heute.undoMoves(moves) }
+                }
+            },
+            onKeep = {
+                restDayTodos = null
+                scope.launchNow { snackbar.showSnackbar(restMessage) }
+            },
+        )
+    }
 }
 
 /** The title of a part of Heute, as far in as the rows under it (Befund U11). */
@@ -248,16 +277,23 @@ private fun BlockTitle(text: String) {
     Column(Modifier.padding(horizontal = 16.dp)) { SectionTitle(text) }
 }
 
-/** The date at the top of Heute, and how far the day is, while anything on it counts (SPEC.md §1, Kopfzeile). */
+/**
+ * The date at the top of Heute, and how far the day is, while anything on it counts (SPEC.md §1, Kopfzeile); beside it
+ * the Schontag (#168): "Schontag" to make the day one ([onRest]), and on one, "Zurücknehmen" ([onUnrest]).
+ */
 @Composable
-private fun DateLine(day: HeuteDay) {
+private fun DateLine(day: HeuteDay, onRest: () -> Unit, onUnrest: () -> Unit) {
     val date = day.date.dateLine()
     val stand = day.blocks.stand
-    Text(
-        text = if (stand.total == 0) date else stringResource(R.string.today_stand, date, stand.done, stand.total),
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp),
-    )
+    val line = if (stand.total == 0) date else stringResource(R.string.today_stand, date, stand.done, stand.total)
+    Row(Modifier.padding(start = 16.dp, top = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = if (day.restDay) stringResource(R.string.today_rest_day, line) else line,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f),
+        )
+        RestDayButton(day.restDay, onRest, onUnrest)
+    }
 }
 
 /**
@@ -300,6 +336,7 @@ private fun PastSummary.text(): String = listOfNotNull(
     skipped.takeIf { it > 0 }?.let { stringResource(R.string.today_past_skipped, it) },
     missed.takeIf { it > 0 }?.let { stringResource(R.string.today_past_missed, it) },
     dropped.takeIf { it > 0 }?.let { stringResource(R.string.today_past_dropped, it) },
+    rested.takeIf { it > 0 }?.let { stringResource(R.string.today_past_rested, it) },
 ).joinToString(" · ")
 
 /** An entry of Heute, a routine's occurrence or a to-do. */
@@ -321,6 +358,13 @@ fun YesterdayScreen(heute: Heute, contentPadding: PaddingValues, onToday: () -> 
     val act: Act = remember(heute, scope) { { action -> scope.launchNow { heute.action() } } }
     LazyColumn(contentPadding = contentPadding) {
         item(key = "header") { YesterdayHeader(yesterday.date, onToday) }
+        item(key = "rest-day") {
+            RestDayLine(
+                yesterday.restDay,
+                onRest = { act { rest(yesterday.date) } },
+                onUnrest = { act { unrest(yesterday.date) } },
+            )
+        }
         if (yesterday.entries.isEmpty()) {
             item(key = "nothing-due") {
                 Text(
@@ -676,5 +720,6 @@ private val OccurrenceStatus.label: Int?
         OccurrenceStatus.Skipped -> R.string.status_skipped
         OccurrenceStatus.Missed -> R.string.status_missed
         OccurrenceStatus.Dropped -> R.string.status_dropped
+        OccurrenceStatus.Rested -> R.string.status_rested
         OccurrenceStatus.Open, OccurrenceStatus.Done -> null
     }

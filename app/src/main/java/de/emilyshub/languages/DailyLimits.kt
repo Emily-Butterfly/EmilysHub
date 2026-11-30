@@ -72,7 +72,8 @@ object DailyLimits {
 
     /**
      * The workload on [today] of each of the [languages] not archived, by its id: of its [cards], with what was
-     * answered today of [reviews] (told in [zone]), under the smaller of its own limit and its share of the [overall].
+     * answered today of [reviews] (told in [zone]), under the smaller of its own limit and its share of the [overall];
+     * on a Schontag ([restDay], #168), without new cards.
      */
     fun workloads(
         languages: List<Language>,
@@ -81,6 +82,7 @@ object DailyLimits {
         overall: Int?,
         today: LocalDate,
         zone: ZoneId,
+        restDay: Boolean = false,
     ): Map<Long, Workload> {
         val open = languages.filterNot { it.archived }
         val byLanguage = cards.groupBy { it.languageId }
@@ -93,7 +95,8 @@ object DailyLimits {
         return open.associate { language ->
             language.id to Workload.of(
                 byLanguage[language.id].orEmpty(),
-                language.newCardsPerDay,
+                // A Schontag takes no new cards; what is due stays to practise, but need not be (#168).
+                if (restDay) 0 else language.newCardsPerDay,
                 today,
                 limit = limitOf(language.dailyLimit, shares[language.id]),
                 asked = asked.getValue(language.id),

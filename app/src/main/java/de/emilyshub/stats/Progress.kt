@@ -31,14 +31,14 @@ class Progress(private val routines: Routines, private val todos: Todos) {
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun flame(today: LocalDate, zone: ZoneId, rule: StreakRule): Flow<StreakFlame?> =
-        combine(routines.historyChanges(), todos.changes()) { _, _ -> }
+        combine(routines.historyChanges(), todos.changes(), routines.restDays()) { _, _, _ -> }
             .mapLatest { readFlame(today, zone, rule) }
             .distinctUntilChanged()
 
     private suspend fun readFlame(today: LocalDate, zone: ZoneId, rule: StreakRule): StreakFlame? {
         val first = listOfNotNull(routines.firstDay(), todos.firstTicked(zone)).minOrNull()
         return flameOf(today, first) { from ->
-            OverallHistory(routines.historyFrom(from), todos.tickedDays(from, zone), rule, today)
+            OverallHistory(routines.historyFrom(from), todos.tickedDays(from, zone), rule, today, routines.restDaysFrom(from).toSet())
         }
     }
 }

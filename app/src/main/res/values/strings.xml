@@ -65,6 +65,16 @@
     <string name="today_waiting_for">Wartet auf %1$s</string>
     <string name="names_or">" oder "</string>
     <string name="today_undo">Rückgängig</string>
+    <string name="rest_day">Schontag</string>
+    <string name="today_rest_day">%1$s · Schontag</string>
+    <string name="rest_day_is">Schontag: Routinen ruhen, keine Serie bricht.</string>
+    <string name="rest_day_undo">Zurücknehmen</string>
+    <string name="rest_day_set">Heute ist ein Schontag. Routinen ruhen, keine Serie bricht.</string>
+    <string name="rest_day_todos_title">Schontag</string>
+    <string name="rest_day_todos_text">Welche To-dos von heute sollen auf morgen? Die anderen bleiben.</string>
+    <string name="rest_day_todos_move">Auf morgen</string>
+    <string name="rest_day_todos_keep">Alle bleiben</string>
+    <string name="rest_day_todos_moved">%1$d auf morgen verschoben</string>
     <string name="today_stand">%1$s · %2$d von %3$d erledigt</string>
     <string name="today_overdue">Überfällig (%1$d)</string>
     <string name="today_up_next">Jetzt und als Nächstes</string>
@@ -74,6 +84,7 @@
     <string name="today_past_skipped">%1$d übersprungen</string>
     <string name="today_past_missed">%1$d verpasst</string>
     <string name="today_past_dropped">%1$d ausgelassen</string>
+    <string name="today_past_rested">%1$d ruhen</string>
     <string name="today_expanded">aufgeklappt</string>
     <string name="today_collapsed">zugeklappt</string>
     <string name="today_expand">aufklappen</string>
@@ -90,6 +101,7 @@
     <string name="status_skipped">Übersprungen</string>
     <string name="status_missed">Verpasst</string>
     <string name="status_dropped">Ausgelassen</string>
+    <string name="status_rested">Ruht (Schontag)</string>
 
     <string name="routines_empty">Noch keine Routinen. Tippe auf +, um deine erste anzulegen.</string>
     <string name="routine_create">Routine anlegen</string>
@@ -234,6 +246,7 @@
     <string name="statistics_done">erledigt</string>
     <string name="statistics_skipped">übersprungen</string>
     <string name="statistics_missed">verpasst</string>
+    <string name="statistics_rest_day">Schontag</string>
     <string name="statistics_dropped">ausgelassen</string>
     <string name="statistics_open_day">offen</string>
     <string name="archive_open">Archiv (%1$d)</string>
@@ -1476,6 +1489,7 @@
     <string name="run_ended_skipped">Der Ablauf ist beendet: Die Routine wurde übersprungen.</string>
     <string name="run_ended_covered">Der Ablauf ist beendet: Die Routine gilt durch %1$s als erledigt.</string>
     <string name="run_ended_dropped">Der Ablauf ist beendet: Die Routine ist für heute ausgelassen.</string>
+    <string name="run_ended_rested">Der Ablauf ist beendet: Heute ist ein Schontag, die Routine ruht.</string>
     <string name="run_ended_paused">Der Ablauf ist beendet: Die Routine wurde pausiert.</string>
     <string name="run_ended_archived">Der Ablauf ist beendet: Die Routine wurde archiviert.</string>
     <string name="run_ended_gone">Der Ablauf ist beendet: Die Routine wurde gelöscht oder hat keine Unterpunkte mehr.</string>
@@ -1693,6 +1707,9 @@
     <string name="routine_vocabulary_none">Nein</string>
     <string name="routine_vocabulary_hint">Ist das Tagespensum der Sprache geschafft, ist die Routine heute erledigt.</string>
     <string name="option_vocabulary">durch Vokabeln: %1$s</string>
+    <string name="option_on_rest_days">auch am Schontag</string>
+    <string name="routine_on_rest_days">Auch am Schontag</string>
+    <string name="routine_on_rest_days_summary">Fällig wie sonst, statt an einem Schontag zu ruhen, etwa für Medikamente.</string>
     <string name="today_by_vocabulary">durch Vokabeln: %1$s</string>
     <string name="wish_card_goal">Karten-Ziel</string>
     <string name="wish_card_goal_none">Keins</string>

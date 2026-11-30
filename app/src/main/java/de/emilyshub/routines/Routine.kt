@@ -72,6 +72,11 @@ data class Routine(
      * #106); none: it is ticked off by hand only. Let go of when that language is archived or deleted.
      */
     @ColumnInfo(name = "vocabulary_language_id") val vocabularyLanguageId: Long? = null,
+    /**
+     * Whether it is due on a Schontag as on any other day ("Auch am Schontag", SPEC.md §2; #168), as one for medicine
+     * would be; without, it rests on a Schontag ([OccurrenceStatus.Rested]).
+     */
+    @ColumnInfo(name = "on_rest_days", defaultValue = "0") val onRestDays: Boolean = false,
 ) {
     /** The times it is due on [date]; none if its repetition skips that day, or it has ended by then. */
     fun timesOn(date: LocalDate): List<LocalTime> =
@@ -123,11 +128,25 @@ enum class OccurrenceStatus(val stored: String) {
 
     /** Dropped for the day with "Heute nicht" (SPEC.md §2): counts like missed, but was decided. */
     Dropped("dropped"),
+
+    /**
+     * Resting on a Schontag (SPEC.md §1, §2; #168): open, missed or dropped on that day, of a routine not due "Auch am
+     * Schontag". Like a day paused, it neither counts nor breaks a streak, and reminds of nothing; it can still be ticked
+     * off, and is done then like any other.
+     */
+    Rested("rested"),
     ;
 
     /** Whether its occurrence's checklist can be ticked: not once it was skipped, missed or dropped. */
-    val checklistTickable: Boolean get() = this == Open || this == Done
+    val checklistTickable: Boolean get() = this == Open || this == Done || this == Rested
 }
+
+/**
+ * A Schontag (SPEC.md §1; #168): a bad day on which the routines not due "Auch am Schontag" rest, and no streak breaks.
+ * Set for today or yesterday, and taken back on the same days.
+ */
+@Entity(tableName = "rest_days")
+data class RestDay(@PrimaryKey val date: LocalDate)
 
 /**
  * One time a routine is due (a "Fälligkeit"): on a [date] at a local [time]. Kept apart from the

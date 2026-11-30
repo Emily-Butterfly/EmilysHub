@@ -778,6 +778,8 @@ class BackupsTest {
             )
             app.inbox.capture("Zahnarzt anrufen\nwegen Kontrolle")
             app.reasons.save(null, ReasonDraft("Lina und ihr Lachen"))
+            // Yesterday a Schontag (#168), with what was done on it kept.
+            app.routines.rest(LocalDate.parse("2026-10-22"))
             app.flashcards.setOverallLimit(200)
             app.ledger.setOpening(YearMonth.of(2026, 11), -8_520)
             app.ledger.setBudgetIn(YearMonth.of(2026, 12), food.id, 45_000)

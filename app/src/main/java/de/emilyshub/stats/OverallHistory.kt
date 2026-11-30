@@ -71,6 +71,8 @@ class OverallHistory(
     todosDone: List<LocalDate>,
     private val rule: StreakRule,
     private val today: LocalDate,
+    /** The Schontage (#168): one the rule is not kept on neither counts nor breaks the streak, as a day paused. */
+    private val restDays: Set<LocalDate> = emptySet(),
 ) {
     private val done: Map<LocalDate, Int> =
         (routines.filter { it.status == OccurrenceStatus.Done }.map { it.date } + todosDone).groupingBy { it }.eachCount()
@@ -86,7 +88,7 @@ class OverallHistory(
      * it, and today, not counting yet, still open.
      */
     val days: SortedMap<LocalDate, DayOutcome> =
-        (routines.map { it.date } + todosDone).distinct().associateWith(::outcomeOf).toSortedMap()
+        (routines.map { it.date } + todosDone + restDays).distinct().associateWith(::outcomeOf).toSortedMap()
 
     private fun outcomeOf(date: LocalDate): DayOutcome {
         val done = done[date] ?: 0
@@ -94,6 +96,8 @@ class OverallHistory(
         val dropped = dropped[date] ?: 0
         return when {
             rule.counts(done, missed + dropped) -> DayOutcome.Done
+            // What was done on a Schontag counts; but it breaks nothing.
+            date in restDays -> DayOutcome.Rested
             // Until midnight, something may still be ticked off.
             !date.isBefore(today) -> DayOutcome.Open
             done == 0 && missed + dropped == 0 -> DayOutcome.Skipped
@@ -128,7 +132,7 @@ class OverallHistory(
                 when (outcome) {
                     DayOutcome.Missed, DayOutcome.Dropped, DayOutcome.Short -> broken = true
                     DayOutcome.Done -> if (broken) return true
-                    DayOutcome.Skipped, DayOutcome.Open -> Unit
+                    DayOutcome.Skipped, DayOutcome.Open, DayOutcome.Rested -> Unit
                 }
             }
             return false

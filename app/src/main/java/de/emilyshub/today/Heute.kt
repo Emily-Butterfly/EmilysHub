@@ -45,6 +45,8 @@ data class HeuteDay(
     val flame: StreakFlame?,
     val heatmap: Heatmap,
     val subscriptions: List<SubscriptionReminder> = emptyList(),
+    /** Whether it is a Schontag (SPEC.md §1; #168), on which the routines not due "Auch am Schontag" rest. */
+    val restDay: Boolean = false,
 ) {
     /** All of its entries, block by block. */
     val entries: List<TodayEntry> get() = blocks.all
@@ -54,7 +56,7 @@ data class HeuteDay(
  * The day before Heute's [date], to catch up on (SPEC.md §1, Gestern nachtragen): its routines' occurrences and to-dos
  * as [entries], in Heute's order ([todayList]), the to-dos as they stood at the end of that day.
  */
-data class Yesterday(val date: LocalDate, val entries: List<TodayEntry>)
+data class Yesterday(val date: LocalDate, val entries: List<TodayEntry>, val restDay: Boolean = false)
 
 /**
  * Heute (SPEC.md §1), from the routines, the to-dos, the notes and the Abos, for the day it is by [day]: what is on it,
@@ -83,7 +85,9 @@ class Heute(
         val moments = day.minutes().map { Moment(it, day.dayOf(it), day.zone()) }.stateIn(this)
         // The routines' occurrences only change with the day; the to-dos turn overdue by the minute.
         val dates = moments.map { it.date }.distinctUntilChanged()
-        val routinesDue = dates.flatMapLatest { date -> routines.dueOn(date).map { date to it } }
+        val routinesDue = dates.flatMapLatest { date ->
+            combine(routines.dueOn(date), routines.isRestDay(date)) { due, restDay -> RoutinesDue(date, due, restDay) }
+        }
         val todosDue = moments.flatMapLatest { (now, date) ->
             combine(todos.dueOn(date, now), todos.upcoming(date, now)) { due, upcoming -> TodosDue(date, due, upcoming) }
         }
@@ -95,7 +99,7 @@ class Heute(
             }
         }
         combine(routinesDue, todosDue, notes.onToday(), progressed, subscriptionsDue) {
-                (date, dueRoutines), dueTodos, pinned, progressed, (subscriptionsDate, dueSubscriptions) ->
+                (date, dueRoutines, restDay), dueTodos, pinned, progressed, (subscriptionsDate, dueSubscriptions) ->
             // Until all are of the same day, as one of them may not have followed the clock yet.
             if (dueTodos.date != date || progressed.date != date || subscriptionsDate != date) return@combine null
             HeuteDay(
@@ -107,6 +111,7 @@ class Heute(
                 flame = progressed.flame,
                 heatmap = progressed.heatmap,
                 subscriptions = dueSubscriptions,
+                restDay = restDay,
             )
         }.filterNotNull().flowOn(work).collect { send(it) }
     }
@@ -118,8 +123,8 @@ class Heute(
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun yesterday(): Flow<Yesterday> = day.dates().map { it.minusDays(1) }.flatMapLatest { date ->
-        combine(routines.dueOn(date), todos.dueOn(date, todos.endOf(date))) { dueRoutines, dueTodos ->
-            Yesterday(date, todayList(dueRoutines, dueTodos, date))
+        combine(routines.dueOn(date), todos.dueOn(date, todos.endOf(date)), routines.isRestDay(date)) { dueRoutines, dueTodos, restDay ->
+            Yesterday(date, todayList(dueRoutines, dueTodos, date), restDay)
         }
     }
 
@@ -163,10 +168,31 @@ class Heute(
     /** Undoes the [move], as [Todos.undo] has it. */
     suspend fun undoMove(move: TodoMove) = todos.undo(move)
 
+    /**
+     * Makes [date], today or yesterday, a Schontag (SPEC.md §1; #168), as [Routines.rest] has it; the to-dos stay where
+     * they are, unless [moveToTomorrow] moves them.
+     */
+    suspend fun rest(date: LocalDate) = routines.rest(date)
+
+    /** Takes the Schontag of [date] back (#168), as [Routines.unrest] has it. */
+    suspend fun unrest(date: LocalDate) = routines.unrest(date)
+
+    /**
+     * Moves the to-dos [todos] to tomorrow, their time kept (#168, the to-dos chosen as a Schontag is set): tells how each
+     * moved, to [undoMoves] them, leaving out one done or gone.
+     */
+    suspend fun moveToTomorrow(todos: List<DueTodo>, today: LocalDate): List<TodoMove> =
+        todos.mapNotNull { move(it, MoveTarget(today.plusDays(1))) }
+
+    /** Undoes the [moves], as [undoMove] does each. */
+    suspend fun undoMoves(moves: List<TodoMove>) = moves.forEach { undoMove(it) }
+
     /** Takes the note off Heute. */
     suspend fun unpin(noteId: Long) = notes.pinOnToday(noteId, pinned = false)
 
     private data class Moment(val now: Instant, val date: LocalDate, val zone: ZoneId)
+
+    private data class RoutinesDue(val date: LocalDate, val due: List<DueRoutine>, val restDay: Boolean)
 
     /** The flame and the heatmap of [date]. */
     private data class Progressed(val date: LocalDate, val flame: StreakFlame?, val heatmap: Heatmap)
@@ -182,7 +208,7 @@ enum class RoutineOffer {
     /** "Rückgängig": once skipped or dropped by hand. */
     Undo,
 
-    /** Nothing: done, missed, or done by another of its group. */
+    /** Nothing: done, missed, resting on a Schontag, or done by another of its group. */
     None,
 }
 
@@ -205,7 +231,7 @@ val DueRoutine.offer: RoutineOffer
     get() = when (status) {
         OccurrenceStatus.Open -> RoutineOffer.SkipOrDrop
         OccurrenceStatus.Skipped, OccurrenceStatus.Dropped -> if (covered) RoutineOffer.None else RoutineOffer.Undo
-        OccurrenceStatus.Done, OccurrenceStatus.Missed -> RoutineOffer.None
+        OccurrenceStatus.Done, OccurrenceStatus.Missed, OccurrenceStatus.Rested -> RoutineOffer.None
     }
 
 /**

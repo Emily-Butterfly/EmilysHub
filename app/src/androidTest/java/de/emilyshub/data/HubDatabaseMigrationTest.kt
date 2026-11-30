@@ -51,6 +51,7 @@ import de.emilyshub.routines.Occurrence
 import de.emilyshub.routines.OccurrenceStatus
 import de.emilyshub.routines.Priority
 import de.emilyshub.routines.Repetition
+import de.emilyshub.routines.RestDay
 import de.emilyshub.routines.Routine
 import de.emilyshub.routines.RoutineStatus
 import de.emilyshub.routines.RoutineTag
@@ -1365,6 +1366,27 @@ class HubDatabaseMigrationTest {
             assertEquals(null, book.vocabKey)
             cards.update(book.copy(vocabKey = "v0001"))
             assertEquals("v0001", cards.card(1)?.vocabKey)
+        }
+    }
+
+    @Test
+    fun `version 65 moves to version 66 without Schontage and the routines resting on one and then both are kept`() {
+        createAtVersion(65) {
+            it.execSQL(
+                "INSERT INTO routines (id, name, description, times, repetition, planned_from) " +
+                    "VALUES (1, 'Medikamente', '', '08:00', 'daily', '2026-10-01T06:00:00Z')",
+            )
+        }
+
+        withMigratedDatabase { database ->
+            val routines = database.routines()
+            val medicine = checkNotNull(routines.get(1))
+            assertEquals(false, medicine.onRestDays)
+            assertEquals(false, routines.isRestDay(LocalDate.parse("2026-10-23")))
+            routines.update(medicine.copy(onRestDays = true))
+            routines.insertRestDay(RestDay(LocalDate.parse("2026-10-23")))
+            assertEquals(true, routines.get(1)?.onRestDays)
+            assertEquals(true, routines.isRestDay(LocalDate.parse("2026-10-23")))
         }
     }
 

@@ -39,6 +39,7 @@ import de.emilyshub.places.PlaceWifi
 import de.emilyshub.routines.ChecklistItem
 import de.emilyshub.routines.ChecklistTick
 import de.emilyshub.routines.Occurrence
+import de.emilyshub.routines.RestDay
 import de.emilyshub.routines.Routine
 import de.emilyshub.routines.RoutinePlace
 import de.emilyshub.routines.RoutineTag
@@ -64,6 +65,9 @@ interface BackupDao {
 
     @Query("SELECT * FROM occurrences")
     fun occurrences(): List<Occurrence>
+
+    @Query("SELECT * FROM rest_days")
+    fun restDays(): List<RestDay>
 
     @Query("SELECT * FROM checklist_items")
     fun checklistItems(): List<ChecklistItem>
