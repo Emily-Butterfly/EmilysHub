@@ -266,8 +266,13 @@ fun PracticeScreen(
             // Also by the card: back from its editor (#146) with another one shown, that one starts covered, as the state
             // kept then is that of the card left, which would be restored whatever the card.
             key(practice.step, card.key) {
+                val family by remember(flashcards, languageId, card.card.root, card.id) { flashcards.family(languageId, card.card.root, except = card.id) }
+                    .collectAsState(initial = emptyList())
+                val rootsShown by remember(flashcards, languageId) { flashcards.rootsShown(languageId) }.collectAsState(initial = false)
                 CardFace(
                     prompt = card,
+                    root = card.card.root.takeIf { rootsShown }.orEmpty(),
+                    family = family.map { it.front },
                     intervals = flashcards.intervals(card),
                     hint = workload.firstTime,
                     enabled = idle,
@@ -316,7 +321,9 @@ private val UndoIcon: ImageVector
  * uncovers it as an answer wrong. Right, "Richtig" and "Gut" set apart; right but for the vowel marks, so said, with both
  * spellings; wrong, what was typed struck through above the answer, and "Nochmal" set apart. Only a suggestion: all four
  * answers stay. What was typed is not kept. Its side in the language is asked without its vowel marks where
- * [answering] says so (#154), and shown with them once uncovered; asked from its back, nothing changes.
+ * [answering] says so (#154), and shown with them once uncovered; asked from its back, nothing changes. Uncovered, its
+ * Wurzel ([root]) under the note and the fronts of its Wortfamilie ([family]): "Gleiche Wurzel: كتاب · مكتب" (#172);
+ * nothing for none, or while its language shows no roots.
  */
 @Composable
 internal fun CardFace(
@@ -328,6 +335,8 @@ internal fun CardFace(
     modifier: Modifier = Modifier,
     readAloud: ((String) -> Unit)? = null,
     answering: Answering = Answering(),
+    root: String = "",
+    family: List<String> = emptyList(),
 ) {
     val card = prompt.card
     // Each card starts covered, each way.
@@ -384,6 +393,18 @@ internal fun CardFace(
                 }
                 if (card.note.isNotEmpty()) {
                     Text(card.note, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                }
+                if (InputText.isVisible(root)) {
+                    Text(stringResource(R.string.practice_root, root), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                }
+                if (family.isNotEmpty()) {
+                    Text(
+                        stringResource(R.string.card_root_family, family.joinToString(" · ")),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }

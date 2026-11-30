@@ -2,6 +2,7 @@ package de.emilyshub.search
 
 import de.emilyshub.data.HubDatabase
 import de.emilyshub.data.InputText
+import de.emilyshub.languages.Roots
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -21,7 +22,8 @@ data class SearchGroup(val area: SearchArea, val hits: List<SearchHit>, val more
  * of notes and their tags; the bookings of the household book (SPEC.md §13), by their descriptions and categories; and
  * its Abos, by their names and notes; and the lessons of Sprachen (SPEC.md §15), by their notes, topics and teachers,
  * each by its language and teacher, the newest first; the cards of the Vokabeltrainer, by their front, back,
- * transcription, note and Beispielsatz (#155), each by its sides and language (#107); and the entries of the Eingang
+ * transcription, note and Beispielsatz (#155), and while its language shows it by its Wurzel, with or without its
+ * separators (#172; [Roots.finds]), each by its sides and language (#107); and the entries of the Eingang
  * (SPEC.md §16), by their text, each by its first line, the newest first. Every word typed has to be there, in whatever
  * case, and however its letters were typed, as [InputText.searchable] compares. The database looks for the longest
  * word, as a value of the query, its wildcards escaped; as it tells case apart in letters such as "Ü", and may hold
@@ -37,7 +39,8 @@ class Search(
         val words = InputText.searchable(InputText.singleLine(typed).take(MAX_LENGTH)).split(' ').filter(String::isNotEmpty)
         if (words.isEmpty()) return@withContext emptyList()
         // "ß" beyond ASCII stands for anything, so that an "ss" typed finds one.
-        val pattern = patternFor(words.maxBy { it.length }.replace("ss", "ß"))
+        val longest = words.maxBy { it.length }
+        val pattern = patternFor(longest.replace("ss", "ß"))
         val dao = database().search()
         val found = mapOf(
             SearchArea.Routines to dao.routines(pattern),
@@ -54,7 +57,15 @@ class Search(
         val lessons = SearchArea.Lessons to dao.lessons(pattern).filter { matches(it.text) }
             .map { SearchHit(it.id, "${it.language} · ${it.teacher}", it.date) }
             .sortedWith(compareByDescending<SearchHit> { it.date }.thenByDescending { it.id })
-        val cards = SearchArea.Cards to dao.cards(pattern).filter { matches(it.text) }
+        // A root typed with separators finds one written without them, and the other way round.
+        val rootPattern = Roots.compact(longest).ifEmpty { null }?.let { patternFor(it.replace("ss", "ß")) } ?: pattern
+        val cards = SearchArea.Cards to dao.cards(pattern, rootPattern)
+            .filter { card ->
+                val roots = card.showRoots ?: Roots.shownByDefault(card.language)
+                if (!roots) return@filter matches(card.text)
+                val searchable = InputText.searchable(card.text + " " + card.root)
+                words.all { it in searchable || Roots.finds(it, card.root) }
+            }
             .map { SearchHit(it.id, it.title) }
             .sortedWith(compareBy(InputText.byName) { it.title })
         val inbox = SearchArea.Inbox to dao.inbox(pattern).filter { matches(it.text) }

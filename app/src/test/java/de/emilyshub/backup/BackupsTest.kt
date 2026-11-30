@@ -322,6 +322,29 @@ class BackupsTest {
     }
 
     @Test
+    fun `a backup keeps the roots of the cards and whether they are shown, and one from before them loads without`() {
+        someOfEverything()
+        runBlocking {
+            val card = app.testDatabase.cards().observeAll().first().single()
+            app.flashcards.save(card.id, CardDraft.of(card).copy(root = "ك-ت-ب"))
+            app.flashcards.setRootsShown(card.languageId, false)
+        }
+        val now = exported()
+        val older = sealed(asOf(67, contentOf(now)), attachmentsOf(now))
+        changeEverything()
+
+        restore(now)
+        val card = runBlocking { app.testDatabase.cards().observeAll().first() }.single()
+        assertEquals("ك-ت-ب", card.root)
+        assertEquals(false, runBlocking { app.testDatabase.languages().language(card.languageId) }?.showRoots)
+
+        restore(older)
+        val before = runBlocking { app.testDatabase.cards().observeAll().first() }.single()
+        assertEquals("", before.root)
+        assertEquals("Arabisch shows them as its name says", true, runBlocking { app.testDatabase.languages().language(before.languageId) }?.rootsShown)
+    }
+
+    @Test
     fun `a backup keeps the Karten-Ziele, and one from before them loads without any`() {
         val made = someOfEverything()
         val now = exported()

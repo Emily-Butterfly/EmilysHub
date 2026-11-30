@@ -33,12 +33,14 @@ data class CardRow(val card: Card, val topic: Topic?, val stuck: Boolean = false
     /**
      * Whether [query] finds it (SPEC.md §15; #107): every word typed in its front, back, transcription, note or
      * Beispielsatz (#155), in whatever case, and Arabic with or without its vowel marks, as the search over all areas
-     * compares; anything for nothing typed.
+     * compares; while its language shows [roots], also in its Wurzel, with or without separators (#172; [Roots.finds]).
+     * Anything for nothing typed.
      */
-    fun matches(query: String): Boolean {
+    fun matches(query: String, roots: Boolean = false): Boolean {
         val words = InputText.searchable(InputText.singleLine(query)).split(' ').filter(String::isNotEmpty)
-        val text = InputText.searchable(listOf(card.front, card.back, card.transcription, card.note, card.example).joinToString(" "))
-        return words.all { it in text }
+        val fields = listOf(card.front, card.back, card.transcription, card.note, card.example) + listOfNotNull(card.root.takeIf { roots })
+        val text = InputText.searchable(fields.joinToString(" "))
+        return words.all { it in text || (roots && Roots.finds(it, card.root)) }
     }
 }
 
@@ -69,9 +71,10 @@ data class CardsSummary(
 
 /**
  * The tab Karten of a language (SPEC.md §15): its [cards] by front, the [topics] of the language to filter them by, by
- * name, how many new cards a day takes ([newPerDay]) and how many ways a day's workload asks at most ([dailyLimit], #156).
+ * name, how many new cards a day takes ([newPerDay]), how many ways a day's workload asks at most ([dailyLimit], #156)
+ * and whether its cards show their Wurzel ([roots], #172).
  */
-data class CardsTab(val cards: List<CardRow>, val topics: List<Topic>, val newPerDay: Int, val dailyLimit: Int? = null)
+data class CardsTab(val cards: List<CardRow>, val topics: List<Topic>, val newPerDay: Int, val dailyLimit: Int? = null, val roots: Boolean = false)
 
 /**
  * A language's workload on a day (SPEC.md §15): the cards [remaining], each the way it is asked ([Prompt]), those due
@@ -288,6 +291,25 @@ class Flashcards(
     /** Whether the practice of the language [languageId] asks its side without its vowel marks (#154). */
     suspend fun setHideVowelMarks(languageId: Long, hide: Boolean) = write { languages.setHideVowelMarks(languageId, hide) }
 
+    /** Whether the cards of the language [languageId] show their Wurzel (SPEC.md §15; #172), as it changes; not once it is gone. */
+    fun rootsShown(languageId: Long): Flow<Boolean> = flow {
+        emitAll(languages.observeLanguages().map { all -> all.find { it.id == languageId }?.rootsShown == true }.distinctUntilChanged())
+    }.flowOn(io)
+
+    /** Whether the cards of the language [languageId] show their Wurzel (#172), chosen in the menu of the tab Karten. */
+    suspend fun setRootsShown(languageId: Long, shown: Boolean) = write { languages.setShowRoots(languageId, shown) }
+
+    /**
+     * The Wortfamilie of the Wurzel [root] in the language [languageId] (SPEC.md §15; #172), the card [except] aside, as
+     * it changes: [Roots.family]; none while the language does not show roots.
+     */
+    fun family(languageId: Long, root: String, except: Long?): Flow<List<Card>> = flow {
+        val family = combine(languages.observeLanguages(), dao.observeOf(languageId)) { all, cards ->
+            if (all.find { it.id == languageId }?.rootsShown != true) emptyList() else Roots.family(root, languageId, except, cards)
+        }
+        emitAll(family.distinctUntilChanged())
+    }.flowOn(io)
+
     /** Whether the practice of the language [languageId] asks for the answer typed rather than uncovered (#153). */
     suspend fun setTypedAnswers(languageId: Long, typed: Boolean) = write { languages.setTypedAnswers(languageId, typed) }
 
@@ -305,6 +327,7 @@ class Flashcards(
                 topics = own.sortedWith(compareBy(InputText.byName) { it.name }),
                 newPerDay = language.newCardsPerDay,
                 dailyLimit = language.dailyLimit,
+                roots = language.rootsShown,
             )
         }
         emitAll(tab)
@@ -505,7 +528,8 @@ class Flashcards(
      * Takes [vocabs] over into the cards of the language [languageId] (SPEC.md §15, Abgleich; #165), as
      * [Reconciliation] tells it on the cards as they are then: the topics they name that it lacks are made, the
      * vocables added become new cards, asked [bothWays] or not, but those of the entries [leftOut], and the cards
-     * changed take their vocable's front, back, note, topic and key, all else on them staying. No card goes. All at once.
+     * changed take their vocable's front, back, note, topic, Wurzel and key, all else on them staying. No card goes. All
+     * at once. A file with roots has the language show them (#172).
      */
     suspend fun takeOver(languageId: Long, vocabs: List<Vocab>, leftOut: Set<Int>, bothWays: Boolean): VocabsTaken = write {
         database().withTransaction {
@@ -517,22 +541,25 @@ class Flashcards(
             }
             val added = plan.added.filter { it.entry !in leftOut }
             added.forEach { vocab ->
-                val draft = CardDraft(vocab.front, vocab.back, note = vocab.note, topicId = topicOf(vocab.topic), bothWays = bothWays)
+                val draft = CardDraft(vocab.front, vocab.back, note = vocab.note, topicId = topicOf(vocab.topic), bothWays = bothWays, root = vocab.root)
                 dao.insert(draft.applyTo(Card(languageId = languageId, front = "", back = "")).copy(vocabKey = vocab.key))
             }
             plan.changed.forEach { change ->
                 val vocab = change.vocab
                 val card = change.card
+                fun changed(field: VocabField, old: String) = change.fields.find { it.field == field }?.new ?: old
                 dao.update(
                     card.copy(
                         front = vocab.front,
                         back = vocab.back,
-                        note = vocab.note.ifEmpty { card.note },
+                        note = changed(VocabField.Note, card.note),
                         topicId = topicOf(vocab.topic) ?: card.topicId,
                         vocabKey = vocab.key,
+                        root = changed(VocabField.Root, card.root),
                     ),
                 )
             }
+            if (vocabs.any { it.root.isNotEmpty() }) languages.setShowRoots(languageId, true)
             VocabsTaken(created = added.size, changed = plan.changed.size)
         }
     }

@@ -8,7 +8,8 @@ import org.json.JSONTokener
 /**
  * A vocable of a Vokabeldatei (SPEC.md §15, Abgleich; #165), as entry [entry] of it reads: its [key], by which it finds
  * its card again, its `id` if it has one, else its unvocalised writing ([plain]); and the card it makes: its [front],
- * [back], [note] and the name of its [topic], none for no `kategorie`. An empty [note] leaves a card's note as it is.
+ * [back], [note], its `wortart`, the name of its [topic], none for no `kategorie`, and its Wurzel, [root] (#172). An
+ * empty [note] or [root] leaves a card's as it is.
  */
 data class Vocab(
     val entry: Int,
@@ -18,9 +19,16 @@ data class Vocab(
     val back: String,
     val note: String = "",
     val topic: String? = null,
+    val root: String = "",
 ) {
     /** Whether it has an `id`, so that [plain] is a second way to find its card by. */
     val hasId: Boolean get() = key != plain
+
+    /**
+     * The note a card had of it before its root had a field of its own (#165): its `wortart` and "Wurzel" with its root,
+     * which the first Abgleich since takes out of the note (#172).
+     */
+    val formerNote: String get() = listOfNotNull(note.ifEmpty { null }, root.ifEmpty { null }?.let { "Wurzel $it" }).joinToString(" · ")
 }
 
 /** What reading a Vokabeldatei came to (SPEC.md §15, Abgleich). */
@@ -43,8 +51,8 @@ sealed interface VocabFile {
 
 /**
  * Vokabeldateien (SPEC.md §15, Abgleich; #165): a JSON object with a list `vokabeln`, each entry with its
- * `ar_unvokalisiert` and `bedeutung`, optionally an `id`, its `ar_vokalisiert`, `wortart`, `wurzel` and `kategorie`;
- * all else in it is passed over. Nothing read is cut short: a field too long leaves its entry unread.
+ * `ar_unvokalisiert` and `bedeutung`, optionally an `id`, its `ar_vokalisiert`, `wortart` (the note), `wurzel` (the
+ * Wurzel, #172) and `kategorie`; all else in it is passed over. Nothing read is cut short: a field too long leaves its entry unread.
  */
 object VocabFiles {
     /** The largest file read, in bytes. */
@@ -85,13 +93,17 @@ object VocabFiles {
         val back = InputText.multiLine(text(json, "bedeutung")).trim()
         val kind = InputText.singleLine(text(json, "wortart"))
         val root = InputText.singleLine(text(json, "wurzel")).takeUnless { it in NO_ROOT }.orEmpty()
-        val note = listOfNotNull(kind.takeIf(InputText::isVisible), root.takeIf(InputText::isVisible)?.let { "Wurzel $it" }).joinToString(" · ")
+        val note = kind.takeIf(InputText::isVisible).orEmpty()
         val topic = InputText.singleLine(text(json, "kategorie")).takeIf(InputText::isVisible)
         if (!InputText.isVisible(plain) || InputText.lengthOf(plain) > Card.FRONT_MAX) return null
         if (InputText.lengthOf(id) > Card.FRONT_MAX) return null
         if (topic != null && InputText.lengthOf(topic) > Topic.NAME_MAX) return null
-        if (CardDraft(front, back, note = note).problems.isNotEmpty()) return null
-        return Vocab(entry, key = id.takeIf(InputText::isVisible) ?: plain, plain = plain, front = front, back = back, note = note, topic = topic)
+        val ownRoot = root.takeIf(InputText::isVisible).orEmpty()
+        if (CardDraft(front, back, note = note, root = ownRoot).problems.isNotEmpty()) return null
+        return Vocab(
+            entry, key = id.takeIf(InputText::isVisible) ?: plain, plain = plain, front = front, back = back, note = note, topic = topic,
+            root = ownRoot,
+        )
     }
 
     /** The field [name] of [json] as text: a text as it is, a number as written; empty for none or anything else. */
@@ -103,7 +115,7 @@ object VocabFiles {
 }
 
 /** A field of a card a vocable sets. */
-enum class VocabField { Front, Back, Note, Topic }
+enum class VocabField { Front, Back, Note, Topic, Root }
 
 /** That [field] of a card goes from [old] to [new]; a topic by its name, empty for none. */
 data class FieldChange(val field: VocabField, val old: String, val new: String)
@@ -135,7 +147,8 @@ data class Reconciliation(
          * What [vocabs] do to [cards], of a language with [topics]. A vocable finds its card by its key; with an `id`
          * no card knows yet, also by its unvocalised writing, as it was keyed before it had one; else a card made by
          * hand, keyed by nothing, whose front reads without its vowel marks as the vocable's writing either way does.
-         * Each card is a vocable's once at most. A front the vocable would bring that another card has, or one the
+         * Each card is a vocable's once at most. A vocable with a root takes it out of a card's note where an Abgleich
+         * before put it there ([Vocab.formerNote], #172). A front the vocable would bring that another card has, or one the
          * file has given another vocable already, refuses it.
          */
         fun of(cards: List<Card>, topics: List<Topic>, vocabs: List<Vocab>): Reconciliation {
@@ -167,14 +180,21 @@ data class Reconciliation(
                     continue
                 }
                 claimed += card.id
+                // The root out of the note a vocable put it in before it had a field of its own (#172).
+                val note = when {
+                    vocab.note.isNotEmpty() -> vocab.note
+                    vocab.root.isNotEmpty() && card.note == vocab.formerNote -> ""
+                    else -> card.note
+                }
                 val oldTopic = card.topicId?.let { topicById[it]?.name }.orEmpty()
                 val fields = listOfNotNull(
                     FieldChange(VocabField.Front, card.front, vocab.front).takeIf { card.front != vocab.front },
                     FieldChange(VocabField.Back, card.back, vocab.back).takeIf { card.back != vocab.back },
-                    FieldChange(VocabField.Note, card.note, vocab.note).takeIf { vocab.note.isNotEmpty() && card.note != vocab.note },
+                    FieldChange(VocabField.Note, card.note, note).takeIf { card.note != note },
                     vocab.topic?.let { topicNames[InputText.comparable(it)] ?: it }
                         ?.takeIf { !InputText.readTheSame(it, oldTopic) }
                         ?.let { FieldChange(VocabField.Topic, oldTopic, it) },
+                    FieldChange(VocabField.Root, card.root, vocab.root).takeIf { vocab.root.isNotEmpty() && card.root != vocab.root },
                 )
                 val handMadeCard = card.vocabKey == null
                 if (fields.isEmpty() && card.vocabKey == vocab.key) unchanged++ else changed += VocabChange(card, vocab, fields, handMadeCard)

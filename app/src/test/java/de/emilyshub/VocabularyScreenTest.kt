@@ -1087,6 +1087,87 @@ class VocabularyScreenTest {
         assertEquals(listOf(OccurrenceStatus.Done), statuses())
     }
 
+    @Test
+    fun `uncovered, a card shows its root and its Wortfamilie, and none while the language shows no roots`() {
+        val arabic = language("Arabisch")
+        rootCard(arabic, "كِتَاب", "Buch", "ك-ت-ب")
+        rootCard(arabic, "مَكْتَب", "Schreibtisch", "كتب")
+        rootCard(arabic, "دَرْس", "Unterricht", "د-ر-س")
+
+        launchApp().use {
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            compose.onNode(hasText("Üben") and hasClickAction()).performClick()
+            compose.onNodeWithText("كِتَاب").assertIsDisplayed()
+            compose.onNodeWithText("Gleiche Wurzel: مَكْتَب").assertDoesNotExist()
+            compose.onNodeWithText("Aufdecken").performClick()
+            compose.onNodeWithText("Wurzel ك-ت-ب").assertIsDisplayed()
+            compose.onNodeWithText("Gleiche Wurzel: مَكْتَب").assertIsDisplayed()
+        }
+        runBlocking { app.flashcards.setRootsShown(arabic, false) }
+        launchApp().use {
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            compose.onNode(hasText("Üben") and hasClickAction()).performClick()
+            compose.onNodeWithText("Aufdecken").performClick()
+            compose.onNodeWithText("Buch").assertIsDisplayed()
+            compose.onNodeWithText("Wurzel ك-ت-ب").assertDoesNotExist()
+            compose.onNodeWithText("Gleiche Wurzel: مَكْتَب").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `the tab Karten finds cards by their root, with or without separators`() {
+        val arabic = language("Arabisch")
+        rootCard(arabic, "كِتَاب", "Buch", "كتب")
+        rootCard(arabic, "دَرْس", "Unterricht", "د-ر-س")
+
+        launchApp().use {
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            field("Karten durchsuchen").performTextInput("ك-ت-ب")
+            compose.onNodeWithText("كِتَاب").assertIsDisplayed()
+            compose.onNodeWithText("دَرْس").assertDoesNotExist()
+            field("Karten durchsuchen").performTextReplacement("درس")
+            compose.onNodeWithText("دَرْس").assertIsDisplayed()
+            compose.onNodeWithText("كِتَاب").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `the editor takes the root under the note and opens a card of its Wortfamilie, and Wurzeln off hides it`() {
+        val arabic = language("Arabisch")
+        rootCard(arabic, "كِتَاب", "Buch", "ك-ت-ب")
+        rootCard(arabic, "مَكْتَب", "Schreibtisch", "ك ت ب")
+
+        launchApp().use {
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            compose.onNodeWithText("كِتَاب").performClick()
+            field("Wurzel").assertIsDisplayed()
+            compose.onNodeWithText("Gleiche Wurzel:").assertIsDisplayed()
+            compose.onNode(hasText("مَكْتَب") and hasClickAction()).performScrollTo().performClick()
+            compose.onNode(hasSetTextAction() and hasText("مَكْتَب")).assertIsDisplayed()
+            compose.onNode(hasText("كِتَاب") and hasClickAction()).assertExists()
+        }
+        launchApp().use {
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNode(hasText("Wurzeln") and SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+                .performClick()
+            compose.onNodeWithText("كِتَاب").performClick()
+            heading("Karte ändern").assertIsDisplayed()
+            field("Wurzel").assertDoesNotExist()
+            compose.onNodeWithText("Gleiche Wurzel:").assertDoesNotExist()
+        }
+        assertEquals(false, runBlocking { app.flashcards.rootsShown(arabic).first() })
+        assertEquals("one saved stays", "ك-ت-ب", cardOf(arabic, "كِتَاب").root)
+    }
+
+    private fun rootCard(languageId: Long, front: String, back: String, root: String) =
+        runBlocking { app.flashcards.create(languageId, CardDraft(front, back, root = root)) }
+
     /** [count] cards of [languageId], answered some days ago and due today. */
     private fun dueCards(languageId: Long, count: Int) {
         val start = app.clock.now

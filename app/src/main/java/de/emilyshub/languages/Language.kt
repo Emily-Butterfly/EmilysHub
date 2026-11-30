@@ -36,7 +36,15 @@ data class Language(
     @ColumnInfo(name = "hide_vowel_marks", defaultValue = "0") val hideVowelMarks: Boolean = false,
     /** How many ways of its cards a day's workload asks at most (SPEC.md §15; #156), of [DailyLimits.PER_LANGUAGE]; none, no limit. */
     @ColumnInfo(name = "daily_limit") val dailyLimit: Int? = null,
+    /**
+     * Whether its cards show their Wurzel, in the editor, the practice and the search (SPEC.md §15; #172); none until
+     * chosen or a Vokabeldatei with roots taken over, and then as [Roots.shownByDefault] has it by its name.
+     */
+    @ColumnInfo(name = "show_roots") val showRoots: Boolean? = null,
 ) {
+    /** Whether its cards show their Wurzel (#172): as chosen, else for Arabic only. */
+    val rootsShown: Boolean get() = showRoots ?: Roots.shownByDefault(name)
+
     companion object {
         /** The longest a language's name may be, in characters. */
         const val NAME_MAX = 50

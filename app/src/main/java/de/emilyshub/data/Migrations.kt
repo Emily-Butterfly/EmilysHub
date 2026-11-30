@@ -954,3 +954,14 @@ val MIGRATION_66_67 = object : Migration(66, 67) {
         db.execSQL("ALTER TABLE `routines` ADD COLUMN `opens_tracking` TEXT")
     }
 }
+
+/**
+ * 67 → 68: a card's Wurzel (SPEC.md §15; #172), none on those there, whose roots a Vokabeldatei put in their notes until
+ * it is taken over again; and whether a language's cards show it, as its name says until chosen.
+ */
+val MIGRATION_67_68 = object : Migration(67, 68) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `cards` ADD COLUMN `root` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `languages` ADD COLUMN `show_roots` INTEGER")
+    }
+}

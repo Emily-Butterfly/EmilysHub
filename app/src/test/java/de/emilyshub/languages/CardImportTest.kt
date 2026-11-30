@@ -111,6 +111,23 @@ class CardImportTest {
     }
 
     @Test
+    fun `a sixth field is the Wurzel, after the Beispielsatz, and one too long leaves its line unread`() {
+        val text = "كتاب;Buch;kitāb;;;ك-ت-ب\nدرس\tUnterricht\t\t\tدرس الولد\tد-ر-س / ء-ل-ف\nقلم;Stift;;;;" + "ق".repeat(Card.ROOT_MAX + 1) +
+            "\nباب;Tür;;;;;zu viel"
+
+        val read = CardImport.fromFile(text.toByteArray()) as CardFile.Read
+
+        assertEquals(
+            listOf(
+                CardDraft("كتاب", "Buch", "kitāb", root = "ك-ت-ب"),
+                CardDraft("درس", "Unterricht", example = "درس الولد", root = "د-ر-س / ء-ل-ف"),
+            ),
+            read.cards.map { it.draft },
+        )
+        assertEquals(listOf(3, 4), read.unreadable)
+    }
+
+    @Test
     fun `a field in quotes may hold the separator and quotes of its own`() {
         val read = CardImport.fromFile("\"Guten Tag; Herr\";\"sabah \"\"al\"\" khair\"\n\"a\tb\"\tc".toByteArray()) as CardFile.Read
 
@@ -126,8 +143,8 @@ class CardImportTest {
     }
 
     @Test
-    fun `a line with one field, more than five, an empty side or a field too long is not readable, and nothing is cut`() {
-        val text = listOf("nur eins", "a;b;c;d;e;f", ";leer vorn", "a".repeat(201) + ";zu lang", "gut;ok", "kitab;\"offen").joinToString("\n")
+    fun `a line with one field, more than six, an empty side or a field too long is not readable, and nothing is cut`() {
+        val text = listOf("nur eins", "a;b;c;d;e;f;g", ";leer vorn", "a".repeat(201) + ";zu lang", "gut;ok", "kitab;\"offen").joinToString("\n")
 
         val read = CardImport.fromFile(text.toByteArray()) as CardFile.Read
 

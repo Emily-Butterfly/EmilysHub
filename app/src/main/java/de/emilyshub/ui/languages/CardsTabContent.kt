@@ -86,7 +86,7 @@ import kotlin.math.roundToInt
  * Atop, how many are due today with "Üben" ([onPractice]), or that today's are done, as on the start page, while the
  * language is not archived. Its menu sets how many new cards a day takes, whether the practice asks for the answer
  * uncovered or typed (#153), once a card of the language has vowel marks whether the question leaves them out (#154),
- * and imports cards from a text file picked in Android's file dialog, after a preview.
+ * whether its cards show their Wurzel ("Wurzeln", #172), which the search then finds them by, and imports cards from a text file picked in Android's file dialog, after a preview.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Composable
@@ -145,7 +145,7 @@ internal fun CardsTabContent(
         stuckFilter -> shown.cards.filter { it.stuck }
         filter != null -> shown.cards.filter { it.card.topicId == filter.id }
         else -> shown.cards
-    }.filter { it.matches(query) }
+    }.filter { it.matches(query, roots = shown.roots) }
     val chooseTopic = { topicId: Long? ->
         stuckOnly = false
         onTopicFilterChange(topicId)
@@ -181,6 +181,7 @@ internal fun CardsTabContent(
                     // Offered once a card has them to leave out; also while left out, to be shown again.
                     hideVowelMarks = answering.hideVowelMarks.takeIf { it || shown.cards.any { row -> InputText.hasVowelMarks(row.card.front) } },
                     onHideVowelMarks = { hide -> scope.launchNow { flashcards.setHideVowelMarks(languageId, hide) } },
+                    onRoots = { roots -> scope.launchNow { flashcards.setRootsShown(languageId, roots) } },
                     onSetNew = { settingNew = true },
                     onSetLimit = { settingLimit = true },
                     onSetAnswering = { settingAnswering = true },
@@ -356,7 +357,8 @@ private fun DirectedLine(text: String, maxLines: Int) {
 /**
  * The menu of the tab: how many new cards a day takes, how many ways a day's workload asks at most (#156), whether the practice asks for the answer [typed] (#153), whether
  * the question leaves out the vowel marks, ticked or not as [hideVowelMarks] says and not offered while it is none
- * (#154), cards from a file of the phone ([onImport]), a Vokabeldatei to take over ([onSyncVocabs], #165), and the
+ * (#154), whether its cards show their Wurzel, ticked as [CardsTab.roots] says ([onRoots], #172), cards from a file of
+ * the phone ([onImport]), a Vokabeldatei to take over ([onSyncVocabs], #165), and the
  * Protokoll of its answers to save as a file ([onExportLog], #178).
  */
 @Composable
@@ -365,6 +367,7 @@ private fun CardsMenu(
     typed: Boolean,
     hideVowelMarks: Boolean?,
     onHideVowelMarks: (Boolean) -> Unit,
+    onRoots: (Boolean) -> Unit,
     onSetNew: () -> Unit,
     onSetLimit: () -> Unit,
     onSetAnswering: () -> Unit,
@@ -411,6 +414,15 @@ private fun CardsMenu(
                     modifier = Modifier.semantics { toggleableState = ToggleableState(hidden) },
                 )
             }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.cards_roots)) },
+                trailingIcon = { Checkbox(checked = tab.roots, onCheckedChange = null) },
+                onClick = {
+                    expanded = false
+                    onRoots(!tab.roots)
+                },
+                modifier = Modifier.semantics { toggleableState = ToggleableState(tab.roots) },
+            )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.cards_import)) },
                 onClick = {

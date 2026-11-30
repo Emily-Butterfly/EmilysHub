@@ -1409,6 +1409,28 @@ class HubDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun `version 67 moves to version 68 with the cards without a root and the languages as their names say and then both are kept`() {
+        createAtVersion(67) {
+            it.execSQL("INSERT INTO languages (id, name, archived, new_cards_per_day, typed_answers, hide_vowel_marks) VALUES (1, 'Arabisch', 0, 10, 0, 0)")
+            it.execSQL("INSERT INTO languages (id, name, archived, new_cards_per_day, typed_answers, hide_vowel_marks) VALUES (2, 'Thai', 0, 10, 0, 0)")
+            it.execSQL("INSERT INTO cards (id, language_id, front, back, transcription, note) VALUES (1, 1, 'kitab', 'Buch', '', 'Wurzel k-t-b')")
+        }
+
+        withMigratedDatabase { database ->
+            val cards = database.cards()
+            val book = checkNotNull(cards.card(1))
+            assertEquals("", book.root)
+            assertEquals("Wurzel k-t-b", book.note)
+            cards.update(book.copy(root = "k-t-b"))
+            assertEquals("k-t-b", cards.card(1)?.root)
+            val languages = database.languages()
+            assertEquals(listOf(true, false), listOf(1L, 2L).map { checkNotNull(languages.language(it)).rootsShown })
+            languages.setShowRoots(2, true)
+            assertEquals(true, languages.language(2)?.showRoots)
+        }
+    }
+
     /** Every to-do, open or ticked off, with its checklist, tags and places. */
     private suspend fun HubDatabase.allTodos(): List<TodoWithDetails> = todos().observeOpenOrDoneSince(Instant.EPOCH).first()
 

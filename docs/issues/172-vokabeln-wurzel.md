@@ -13,21 +13,21 @@ Im Arabischen hängen Wörter an ihrer Wurzel (ك-ت-ب: كتب، كتاب، م�
 
 ## Akzeptanzkriterien
 
-- [ ] Neues optionales Feld **„Wurzel“** an der Karte, bis 100 Zeichen; mehrere Wurzeln einer Wendung getrennt mit „/“; im Editor unter der Notiz, Text von rechts nach links wie die anderen Felder
-- [ ] Je Sprache im Menü des Reiters Karten **„Wurzeln“** an/aus: bei einer Sprache namens „Arabisch“ (auch „Arabic“) von selbst an, sonst aus; ein Abgleich mit `wurzel` schaltet es ein. Aus, zeigen Editor, Abfrage und Suche keine Wurzel; gespeicherte bleiben
-- [ ] Verglichen wird ohne Trennzeichen und Leerzeichen: „ك-ت-ب“, „ك ت ب“ und „كتب“ sind dieselbe Wurzel
-- [ ] Abgleich (#165): `wurzel` füllt die Wurzel statt der Notiz, die Notiz nennt nur noch die Wortart; der erste Abgleich danach zeigt diese Änderung bei allen Karten aus der Datei
-- [ ] Aufgedeckt zeigt die Abfrage „Gleiche Wurzel: كتاب · مكتب“, bis zu fünf andere Karten der Sprache mit einer gemeinsamen Wurzel; ohne solche nichts
-- [ ] Der Karten-Editor zeigt dieselbe Zeile; ein Eintrag öffnet die Karte
-- [ ] Die Suche (§8) und das Suchfeld im Reiter Karten finden Karten nach Wurzel, mit und ohne Trennzeichen
-- [ ] Import aus Datei (#105): sechstes optionales Feld nach dem Beispielsatz
-- [ ] Schema-Version eins hoch, Migration mit Test, im Backup (`docs/agents/schema-change.md`)
-- [ ] SPEC.md §15 nennt das Feld
+- [x] Neues optionales Feld **„Wurzel“** an der Karte, bis 100 Zeichen; mehrere Wurzeln einer Wendung getrennt mit „/“; im Editor unter der Notiz, Text von rechts nach links wie die anderen Felder
+- [x] Je Sprache im Menü des Reiters Karten **„Wurzeln“** an/aus: bei einer Sprache namens „Arabisch“ (auch „Arabic“) von selbst an, sonst aus; ein Abgleich mit `wurzel` schaltet es ein. Aus, zeigen Editor, Abfrage und Suche keine Wurzel; gespeicherte bleiben
+- [x] Verglichen wird ohne Trennzeichen und Leerzeichen: „ك-ت-ب“, „ك ت ب“ und „كتب“ sind dieselbe Wurzel
+- [x] Abgleich (#165): `wurzel` füllt die Wurzel statt der Notiz, die Notiz nennt nur noch die Wortart; der erste Abgleich danach zeigt diese Änderung bei allen Karten aus der Datei
+- [x] Aufgedeckt zeigt die Abfrage „Gleiche Wurzel: كتاب · مكتب“, bis zu fünf andere Karten der Sprache mit einer gemeinsamen Wurzel; ohne solche nichts
+- [x] Der Karten-Editor zeigt dieselbe Zeile; ein Eintrag öffnet die Karte
+- [x] Die Suche (§8) und das Suchfeld im Reiter Karten finden Karten nach Wurzel, mit und ohne Trennzeichen
+- [x] Import aus Datei (#105): sechstes optionales Feld nach dem Beispielsatz
+- [x] Schema-Version eins hoch, Migration mit Test, im Backup (`docs/agents/schema-change.md`)
+- [x] SPEC.md §15 nennt das Feld
 
 ## Tests
 
-- [ ] Unit: „Wurzeln“ von selbst an bei Arabisch, aus bei anderen, an nach einem Abgleich mit `wurzel`; Vergleich mit und ohne Trennzeichen, mehrere Wurzeln, Wortfamilie (ohne die Karte selbst, höchstens fünf), Abgleich mit `wurzel`, Import mit sechstem Feld
-- [ ] UI: aufgedeckt mit Wortfamilie; Suche nach Wurzel
+- [x] Unit: „Wurzeln“ von selbst an bei Arabisch, aus bei anderen, an nach einem Abgleich mit `wurzel`; Vergleich mit und ohne Trennzeichen, mehrere Wurzeln, Wortfamilie (ohne die Karte selbst, höchstens fünf), Abgleich mit `wurzel`, Import mit sechstem Feld
+- [x] UI: aufgedeckt mit Wortfamilie; Suche nach Wurzel
 
 ## Entscheidungen
 
