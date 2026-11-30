@@ -60,7 +60,8 @@ internal class OccurrenceLifecycle(private val database: () -> HubDatabase, priv
      * planned anew, undone or ticked off no more.
      */
     suspend fun rest() {
-        val resting = dao.toRest(RESTABLE)
+        // Only the Schontage Heute shows: one further back stays as it ended, whatever a routine's setting is now.
+        val resting = dao.toRest(since = today(clock.instant(), clock.zone).minusDays(1), restable = RESTABLE)
         if (resting.isEmpty()) return
         settling(resting.map { it.routineId }) {
             dao.setStatusesEvenIfMissed(resting.map { it.id }, OccurrenceStatus.Rested)

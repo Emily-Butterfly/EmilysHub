@@ -10,6 +10,7 @@ import de.emilyshub.routines.OccurrenceStatus
 import de.emilyshub.routines.Routines
 import de.emilyshub.stats.Heatmap
 import de.emilyshub.stats.Progress
+import de.emilyshub.stats.ReviewWeek
 import de.emilyshub.stats.StreakFlame
 import de.emilyshub.stats.StreakRule
 import de.emilyshub.todos.DueTodo
@@ -47,6 +48,8 @@ data class HeuteDay(
     val subscriptions: List<SubscriptionReminder> = emptyList(),
     /** Whether it is a Schontag (SPEC.md §1; #168), on which the routines not due "Auch am Schontag" rest. */
     val restDay: Boolean = false,
+    /** The week to look back on, "Deine Woche", from Sunday 16:00 to the end of Monday (#170); none at other times. */
+    val weekReview: ReviewWeek? = null,
 ) {
     /** All of its entries, block by block. */
     val entries: List<TodayEntry> get() = blocks.all
@@ -89,7 +92,8 @@ class Heute(
             combine(routines.dueOn(date), routines.isRestDay(date)) { due, restDay -> RoutinesDue(date, due, restDay) }
         }
         val todosDue = moments.flatMapLatest { (now, date) ->
-            combine(todos.dueOn(date, now), todos.upcoming(date, now)) { due, upcoming -> TodosDue(date, due, upcoming) }
+            val weekReview = ReviewWeek.lineOn(now.atZone(day.zone()))
+            combine(todos.dueOn(date, now), todos.upcoming(date, now)) { due, upcoming -> TodosDue(date, due, upcoming, weekReview) }
         }
         val subscriptionsDue = dates.flatMapLatest { date -> subscriptions.upcoming(date).map { date to it } }
         // The to-dos to the days they were ticked off on in the zone it is now, so that they move in a new one.
@@ -112,6 +116,7 @@ class Heute(
                 heatmap = progressed.heatmap,
                 subscriptions = dueSubscriptions,
                 restDay = restDay,
+                weekReview = dueTodos.weekReview,
             )
         }.filterNotNull().flowOn(work).collect { send(it) }
     }
@@ -197,7 +202,7 @@ class Heute(
     /** The flame and the heatmap of [date]. */
     private data class Progressed(val date: LocalDate, val flame: StreakFlame?, val heatmap: Heatmap)
 
-    private data class TodosDue(val date: LocalDate, val due: List<DueTodo>, val upcoming: List<DueTodo>)
+    private data class TodosDue(val date: LocalDate, val due: List<DueTodo>, val upcoming: List<DueTodo>, val weekReview: ReviewWeek?)
 }
 
 /** What an occurrence on Heute offers besides its box. */

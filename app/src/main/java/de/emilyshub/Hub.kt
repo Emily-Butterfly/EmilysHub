@@ -31,6 +31,7 @@ import de.emilyshub.security.AppLock
 import de.emilyshub.security.DeviceAuthenticator
 import de.emilyshub.speech.Speech
 import de.emilyshub.tags.Tags
+import de.emilyshub.stats.WeekReviews
 import de.emilyshub.today.Heute
 import de.emilyshub.todos.Todos
 import de.emilyshub.tracking.Tracking
@@ -91,6 +92,9 @@ interface Hub {
     val lessonFiles: LessonFiles
     val toneCollection: ToneCollection
     val day: Day
+    /** The Wochenrückblick of any week (SPEC.md §1, §8; #170). */
+    val weekReviews: WeekReviews
+
     val heute: Heute
 
     /** The Ablauf-Modus: a routine's checklist, step by step (SPEC.md §2). */

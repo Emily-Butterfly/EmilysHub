@@ -222,6 +222,50 @@
     <string name="routine_archive">Archivieren</string>
     <string name="archive_title">Archiv</string>
     <string name="statistics_title">Statistik</string>
+    <string name="week_review_title">Wochenrückblick</string>
+    <string name="week_review_line">Deine Woche</string>
+    <string name="week_review_line_hint">Ein ruhiger Blick zurück und nach vorn</string>
+    <string name="week_review_span">%1$s – %2$s</string>
+    <string name="week_review_previous">Woche davor</string>
+    <string name="week_review_next">Woche danach</string>
+    <string name="week_review_empty">In dieser Woche steht hier nichts.</string>
+    <string name="week_review_this_week">Diese Woche</string>
+    <string name="week_review_next_week">Nächste Woche</string>
+    <string name="week_review_routines">Routinen: %1$d von %2$d erledigt</string>
+    <plurals name="week_review_streak">
+        <item quantity="one">Längste Serie: %1$s, %2$d Tag</item>
+        <item quantity="other">Längste Serie: %1$s, %2$d Tage</item>
+    </plurals>
+    <plurals name="week_review_todos_done">
+        <item quantity="one">%d To-do abgehakt</item>
+        <item quantity="other">%d To-dos abgehakt</item>
+    </plurals>
+    <plurals name="week_review_goals">
+        <item quantity="one">%d Ziel erreicht</item>
+        <item quantity="other">%d Ziele erreicht</item>
+    </plurals>
+    <string name="week_review_languages">Sprachen: %1$s</string>
+    <string name="week_review_lessons">%1$s Unterricht</string>
+    <plurals name="week_review_practised">
+        <item quantity="one">an %d Tag geübt</item>
+        <item quantity="other">an %d Tagen geübt</item>
+    </plurals>
+    <plurals name="week_review_sure">
+        <item quantity="one">%d Karte neu sicher</item>
+        <item quantity="other">%d Karten neu sicher</item>
+    </plurals>
+    <string name="week_review_expenses">Ausgaben im Haushaltsbuch: %1$s</string>
+    <plurals name="week_review_rest_days">
+        <item quantity="one">%d Schontag</item>
+        <item quantity="other">%d Schontage</item>
+    </plurals>
+    <plurals name="week_review_todos_due">
+        <item quantity="one">%d To-do fällig</item>
+        <item quantity="other">%d To-dos fällig</item>
+    </plurals>
+    <string name="week_review_subscriptions">Abos, letzter Kündigungstag</string>
+    <string name="week_review_exams">Prüfungen</string>
+    <string name="week_review_dated">%1$s, %2$s</string>
     <string name="statistics_open">Statistik</string>
     <string name="statistics_empty">Noch keine Routinen.</string>
     <string name="statistics_all">Alle Routinen</string>

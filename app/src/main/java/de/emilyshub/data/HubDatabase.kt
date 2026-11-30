@@ -61,6 +61,7 @@ import de.emilyshub.routines.RoutineTag
 import de.emilyshub.routines.RunDao
 import de.emilyshub.routines.RunRow
 import de.emilyshub.search.SearchDao
+import de.emilyshub.stats.WeekReviewDao
 import de.emilyshub.tags.Tag
 import de.emilyshub.tags.TagDao
 import de.emilyshub.todos.Todo
@@ -138,6 +139,8 @@ abstract class HubDatabase : RoomDatabase() {
     abstract fun reasons(): ReasonDao
 
     abstract fun vault(): VaultDao
+
+    abstract fun weekReview(): WeekReviewDao
 
     companion object {
         const val VERSION = 67

@@ -20,6 +20,10 @@ _Avoid_: Kachel, Karte, Eintrag
 Ein Tag, an dem es schlecht geht (Crash, PEM, krank), mit einem Tippen in Heute gesetzt, für heute oder gestern: Die Routinen ohne „Auch am Schontag“ ruhen, und keine Serie bricht. Erledigtes zählt weiter.
 _Avoid_: Ruhetag, Pausentag, Krankentag, Rest day (nur im Code)
 
+**Wochenrückblick**:
+Ein ruhiger Blick auf eine Woche (Montag bis Sonntag): was in ihr geschafft wurde und was in der nächsten kommt, nur Zahlen und Titel, ohne Bewertung und ohne Vergleich mit Vorwochen. In Heute als „Deine Woche“ von Sonntag 16:00 bis Montag.
+_Avoid_: Wochenbericht, Wochenauswertung (heißt die in Tracking), Bilanz
+
 **Ruhen**:
 Was eine Routine am Schontag tut: Ihre offenen, verpassten oder ausgelassenen Fälligkeiten des Tages erinnern nicht und zählen weder dafür noch dagegen, wie pausierte Tage.
 _Avoid_: Pausieren (ist der Status einer Routine), Überspringen

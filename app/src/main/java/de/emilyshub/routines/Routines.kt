@@ -369,10 +369,6 @@ class Routines(
     /** Whether [date] is a Schontag (SPEC.md §1; #168), as it changes. */
     fun isRestDay(date: LocalDate): Flow<Boolean> = flow { emitAll(dao.observeIsRestDay(date).distinctUntilChanged()) }.flowOn(io)
 
-    /** The Schontage from [from] to [to] (#168), as they change. */
-    fun restDays(from: LocalDate, to: LocalDate): Flow<List<LocalDate>> =
-        flow { emitAll(dao.observeRestDays(from, to).distinctUntilChanged()) }.flowOn(io)
-
     /** All Schontage (#168), as they change. */
     fun restDays(): Flow<List<LocalDate>> = flow { emitAll(dao.observeAllRestDays().distinctUntilChanged()) }.flowOn(io)
 

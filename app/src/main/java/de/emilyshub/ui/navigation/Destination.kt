@@ -8,6 +8,7 @@ import de.emilyshub.languages.CardSelection
 import de.emilyshub.notes.NoteDraft
 import de.emilyshub.routines.RoutineDraft
 import de.emilyshub.search.SearchArea
+import de.emilyshub.stats.ReviewWeek
 import de.emilyshub.todos.TodoDraft
 import de.emilyshub.ui.inbox.SortInto
 import de.emilyshub.ui.languages.CardEditorTarget
@@ -75,6 +76,9 @@ sealed interface Destination : Serializable {
 
     /** The statistics of all routines (SPEC.md §8). */
     data object Statistics : Destination
+
+    /** The Wochenrückblick of [week] (SPEC.md §1, §8; #170). */
+    data class WeekReview(val week: ReviewWeek) : Destination
 
     /** A routine's statistics (SPEC.md §8). */
     data class RoutineStatistics(val routineId: Long) : Destination

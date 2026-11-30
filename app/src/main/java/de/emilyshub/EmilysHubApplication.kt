@@ -80,6 +80,7 @@ import de.emilyshub.security.SystemAuthenticator
 import de.emilyshub.speech.AndroidSpeech
 import de.emilyshub.speech.Speech
 import de.emilyshub.tags.Tags
+import de.emilyshub.stats.WeekReviews
 import de.emilyshub.today.Heute
 import de.emilyshub.todos.Todos
 import de.emilyshub.tracking.EventPhotos
@@ -282,6 +283,8 @@ open class EmilysHubApplication : Application(), Hub {
 
     /** Heute (SPEC.md §1), from the routines, to-dos and notes, for the day it is. */
     final override val heute: Heute by lazy { Heute(routines, todos, notes, subscriptions, day, work) }
+    /** The Wochenrückblick (#170), read from the app's database. */
+    final override val weekReviews: WeekReviews by lazy { WeekReviews({ database }, clock, io) }
 
     /** The Ablauf-Modus (SPEC.md §2), ticking off through the routines as Heute does. */
     final override val runs: RoutineRuns by lazy { RoutineRuns(routines, RunStore({ database }, io), clock, onChange = ::updateRun) }

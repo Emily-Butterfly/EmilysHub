@@ -87,7 +87,7 @@ class RestDayScreenTest {
             dialogRow("Arzt").assertIsOn()
             compose.onNode(hasText("Auf morgen") and hasAnyAncestor(isDialog())).performClick()
 
-            compose.onNodeWithText("1 auf morgen verschoben").assertIsDisplayed()
+            compose.onNodeWithText("1 auf morgen verschoben", substring = true).assertIsDisplayed()
             assertEquals(Due.At(FRIDAY.plusDays(1), LocalTime.of(9, 0)), due(doctor))
             assertEquals(Due.On(FRIDAY), due(bin))
             assertEquals(Due.On(FRIDAY.minusDays(3)), due(overdue))

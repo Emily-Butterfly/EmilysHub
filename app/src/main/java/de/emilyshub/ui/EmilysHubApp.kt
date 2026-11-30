@@ -134,6 +134,7 @@ import de.emilyshub.ui.search.SearchScreen
 import de.emilyshub.ui.settings.SettingsScreen
 import de.emilyshub.ui.stats.RoutineStatisticsScreen
 import de.emilyshub.ui.stats.StatisticsScreen
+import de.emilyshub.ui.stats.WeekReviewScreen
 import de.emilyshub.ui.status.SetupWarning
 import de.emilyshub.ui.status.StatusScreen
 import de.emilyshub.ui.status.rememberUse
@@ -342,7 +343,10 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
             startRun = startRun,
             track = { occurrenceId -> scope.launchNow { track(occurrenceId) } },
             onErrandSaved = {
-                tabs.errand?.let { errand -> scope.launchNow { hub.routines.markDone(errand.occurrenceId) } }
+                // Only one still open: answered meanwhile, say while Tracking was locked, it stays as it was.
+                tabs.errand?.let { errand ->
+                    scope.launchNow { if (hub.routines.tracking(errand.occurrenceId) != null) hub.routines.markDone(errand.occurrenceId) }
+                }
                 changeTabs(tabs.closeMore())
             },
         )
@@ -497,7 +501,14 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
                     StatisticsScreen(
                         hub.routines, hub.todos, hub.day, settings.streakRule,
                         onOpenRoutine = { open(Destination.RoutineStatistics(it)) }, onBack = back,
+                        onOpenWeekReview = { open(Destination.WeekReview(hub.weekReviews.thisWeek())) },
                     )
+                is Destination.WeekReview -> WeekReviewScreen(
+                    reviews = hub.weekReviews,
+                    week = top.week,
+                    onWeekChange = { stack = stack.replaceTop(Destination.WeekReview(it)) },
+                    onBack = back,
+                )
                 is Destination.Search -> SearchScreen(
                     search = hub.search,
                     query = top.query,
@@ -697,6 +708,7 @@ private fun TopLevelScaffold(
                     onOpenRoutine = { openRoutine(RoutineEditorTarget.Edit(it)) },
                     onStartRun = { startRun(it.occurrenceId, it.routineId) },
                     onTrack = { track(it.occurrenceId) },
+                    onOpenWeekReview = { open(Destination.WeekReview(it)) },
                     onPractise = { open(Destination.Practice(it)) },
                 )
             }

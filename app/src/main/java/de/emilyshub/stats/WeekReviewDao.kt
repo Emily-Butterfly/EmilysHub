@@ -1,0 +1,91 @@
+package de.emilyshub.stats
+
+import androidx.room.Dao
+import androidx.room.Query
+import de.emilyshub.languages.Card
+import de.emilyshub.ledger.BookingKind
+import de.emilyshub.ledger.Subscription
+import de.emilyshub.routines.OccurrenceOutcome
+import de.emilyshub.wishes.WishStatus
+import java.time.Instant
+import java.time.LocalDate
+
+/** A routine's name, by its id. */
+data class RoutineName(val id: Long, val name: String)
+
+/** An exam with the name of its language. */
+data class ExamOfLanguage(val name: String, val language: String, val date: LocalDate)
+
+/**
+ * What the Wochenrückblick reads (SPEC.md §1, §8; #170), across the areas it looks at, each for a span of days or moments;
+ * nothing of the Doku, Tracking or Mein Warum, which have databases of their own.
+ */
+@Dao
+interface WeekReviewDao {
+    /** How the occurrences up to [to] ended, for the week and the streaks running at its end. */
+    @Query("SELECT routine_id, date, status FROM occurrences WHERE date <= :to")
+    suspend fun outcomesUntil(to: LocalDate): List<OccurrenceOutcome>
+
+    @Query("SELECT id, name FROM routines")
+    suspend fun routineNames(): List<RoutineName>
+
+    /** The titles of the to-dos ticked off from [from] to before [until], in the order they were. */
+    @Query("SELECT title FROM todos WHERE done_at >= :from AND done_at < :until ORDER BY done_at, title")
+    suspend fun todosDone(from: Instant, until: Instant): List<String>
+
+    /** The titles of the goals reached from [from] to [to], in the order they were. */
+    @Query("SELECT title FROM wishes WHERE status = :done AND done_on BETWEEN :from AND :to ORDER BY done_on, title")
+    suspend fun goalsReached(from: LocalDate, to: LocalDate, done: WishStatus = WishStatus.Done): List<String>
+
+    @Query("SELECT COALESCE(SUM(minutes), 0) FROM lessons WHERE date BETWEEN :from AND :to")
+    suspend fun lessonMinutes(from: LocalDate, to: LocalDate): Long
+
+    /** When the cards were answered from [from] to before [until]. */
+    @Query("SELECT at FROM card_reviews WHERE at >= :from AND at < :until")
+    suspend fun answered(from: Instant, until: Instant): List<Instant>
+
+    /** The cards answered last, one way or the other, from [from] to [to]. */
+    @Query(
+        """
+        SELECT * FROM cards WHERE last_review BETWEEN :from AND :to OR (both_ways = 1 AND reverse_last_review BETWEEN :from AND :to)
+        """,
+    )
+    suspend fun cardsAnsweredLast(from: LocalDate, to: LocalDate): List<Card>
+
+    /** Every answer to the cards [ids], one way or the other. */
+    @Query("SELECT card_id AS cardId, reverse, at FROM card_reviews WHERE card_id IN (:ids)")
+    suspend fun answersTo(ids: Collection<Long>): List<CardAnswer>
+
+    /** What the expenses from [from] to [to] come to, in cents. */
+    @Query(
+        """
+        SELECT COALESCE(SUM(b.amount_cents), 0) FROM bookings b JOIN ledger_categories c ON c.id = b.category_id
+        WHERE c.kind = :expense AND b.date BETWEEN :from AND :to
+        """,
+    )
+    suspend fun expenses(from: LocalDate, to: LocalDate, expense: BookingKind = BookingKind.Expense): Long
+
+    @Query("SELECT COUNT(*) FROM rest_days WHERE date BETWEEN :from AND :to")
+    suspend fun restDays(from: LocalDate, to: LocalDate): Int
+
+    /** The titles of the open to-dos due from [from] to [to], in the order they are due. */
+    @Query(
+        """
+        SELECT title FROM todos WHERE done_at IS NULL AND due_date BETWEEN :from AND :to
+        ORDER BY due_date, due_time IS NOT NULL, due_time, title
+        """,
+    )
+    suspend fun todosDue(from: LocalDate, to: LocalDate): List<String>
+
+    @Query("SELECT * FROM subscriptions")
+    suspend fun subscriptions(): List<Subscription>
+
+    /** The exams not taken yet from [from] to [to], with their languages' names, by date. */
+    @Query(
+        """
+        SELECT e.name AS name, l.name AS language, e.date AS date FROM exams e JOIN languages l ON l.id = e.language_id
+        WHERE e.taken = 0 AND e.date BETWEEN :from AND :to ORDER BY e.date, e.name
+        """,
+    )
+    suspend fun exams(from: LocalDate, to: LocalDate): List<ExamOfLanguage>
+}

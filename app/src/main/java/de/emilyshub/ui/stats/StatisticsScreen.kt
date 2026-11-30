@@ -56,6 +56,7 @@ fun StatisticsScreen(
     streakRule: StreakRule,
     onOpenRoutine: (Long) -> Unit,
     onBack: () -> Unit,
+    onOpenWeekReview: () -> Unit = {},
 ) {
     val history by remember(routines) { routines.history() }.collectAsState(initial = null)
     val ticked by remember(todos) { todos.ticked() }.collectAsState(initial = null)
@@ -83,6 +84,12 @@ fun StatisticsScreen(
                 .padding(contentPadding)
                 .verticalScroll(rememberScrollState()),
         ) {
+            // The weeks looked back on, any time (#170).
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.week_review_title)) },
+                supportingContent = { Text(stringResource(R.string.week_review_line_hint)) },
+                modifier = Modifier.clickable(onClick = onOpenWeekReview),
+            )
             Column(Modifier.padding(16.dp)) {
                 SectionTitle(stringResource(R.string.statistics_all))
                 Summary(overallStreak.streaks(), overallStreak.lastStreak(), overall, today)

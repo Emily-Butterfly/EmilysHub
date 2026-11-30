@@ -15,10 +15,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -49,6 +51,7 @@ import de.emilyshub.R
 import de.emilyshub.ledger.SubscriptionReminder
 import de.emilyshub.routines.DueRoutine
 import de.emilyshub.routines.OccurrenceStatus
+import de.emilyshub.stats.ReviewWeek
 import de.emilyshub.stats.StreakRule
 import de.emilyshub.today.Heute
 import de.emilyshub.today.HeuteDay
@@ -118,6 +121,7 @@ fun TodayScreen(
     onOpenRoutine: (Long) -> Unit = {},
     onStartRun: (DueRoutine) -> Unit = {},
     onTrack: (DueRoutine) -> Unit = {},
+    onOpenWeekReview: (ReviewWeek) -> Unit = {},
     onPractise: (languageId: Long) -> Unit = {},
     capture: @Composable () -> Unit = {},
 ) {
@@ -180,6 +184,8 @@ fun TodayScreen(
                 capture()
                 ToYesterday(onOpenYesterday)
                 warnings()
+                // Below the warnings, which stay in view on a small screen.
+                day.weekReview?.let { WeekReviewLine(onClick = { onOpenWeekReview(it) }) }
                 Box(Modifier.weight(1f)) { PlaceholderScreen(stringResource(R.string.today_empty), PaddingValues()) }
                 // What was done stays in view on a day with nothing due (SPEC.md §1).
                 TodayHeatmap(day.heatmap)
@@ -190,6 +196,7 @@ fun TodayScreen(
                 item(key = "capture") { Column { capture() } }
                 item(key = "yesterday") { ToYesterday(onOpenYesterday) }
                 item(key = "warnings") { Column { warnings() } }
+                day.weekReview?.let { week -> item(key = "week-review") { WeekReviewLine(onClick = { onOpenWeekReview(week) }) } }
                 if (pinned.isNotEmpty()) {
                     item(key = "pinned-notes") { PinnedNotes(pinned, onOpen = onOpenNote, onUnpin = { act { unpin(it) } }) }
                 }
@@ -262,7 +269,7 @@ fun TodayScreen(
                 restDayTodos = null
                 scope.launchNow {
                     val moves = heute.moveToTomorrow(chosen, today)
-                    snackbar.offerUndo(movedTomorrowMessage.format(moves.size), undoLabel) { heute.undoMoves(moves) }
+                    snackbar.offerUndo("$restMessage ${movedTomorrowMessage.format(moves.size)}", undoLabel) { heute.undoMoves(moves) }
                 }
             },
             onKeep = {
@@ -384,6 +391,17 @@ fun YesterdayScreen(heute: Heute, contentPadding: PaddingValues, onToday: () -> 
             }
         }
     }
+}
+
+/** "Deine Woche" (#170): from Sunday 16:00 to the end of Monday, the way to the Wochenrückblick ([onClick]). */
+@Composable
+private fun WeekReviewLine(onClick: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(stringResource(R.string.week_review_line)) },
+        supportingContent = { Text(stringResource(R.string.week_review_line_hint)) },
+        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
+    )
 }
 
 /** The narrow line above Heute that leads to yesterday ([onClick]). */

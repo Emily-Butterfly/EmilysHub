@@ -156,6 +156,18 @@ class RestDaysTest {
     }
 
     @Test
+    fun `a Schontag further back than yesterday stays as it ended, whatever the routine's setting is now`() = runBlocking {
+        val medicine = routines.create(draft("Medikamente", "09:00", onRestDays = true))
+        val longAgo = today.minusDays(3)
+        database.routines().insertRestDay(RestDay(longAgo))
+        database.routines().insertOccurrences(listOf(Occurrence(routineId = medicine, date = longAgo, time = LocalTime.of(9, 0), status = OccurrenceStatus.Missed)))
+
+        routines.update(medicine, draft("Medikamente", "09:00", onRestDays = false))
+
+        assertEquals(listOf(OccurrenceStatus.Missed), database.routines().occurrencesOn(medicine, longAgo).map { it.status })
+    }
+
+    @Test
     fun `a Schontag neither counts for a routine's streak nor breaks it, nor its goal's`() {
         val history = RoutineHistory(
             listOf(

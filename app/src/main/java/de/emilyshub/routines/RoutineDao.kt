@@ -214,10 +214,6 @@ interface RoutineDao {
     @Query("SELECT EXISTS(SELECT 1 FROM rest_days WHERE date = :date)")
     fun observeIsRestDay(date: LocalDate): Flow<Boolean>
 
-    /** The Schontage from [from] to [to] (#168), as they change. */
-    @Query("SELECT date FROM rest_days WHERE date BETWEEN :from AND :to ORDER BY date")
-    fun observeRestDays(from: LocalDate, to: LocalDate): Flow<List<LocalDate>>
-
     /** The Schontage from [from] on (#168). */
     @Query("SELECT date FROM rest_days WHERE date >= :from ORDER BY date")
     suspend fun restDaysFrom(from: LocalDate): List<LocalDate>
@@ -227,17 +223,18 @@ interface RoutineDao {
     fun observeAllRestDays(): Flow<List<LocalDate>>
 
     /**
-     * The occurrences on a Schontag that are to rest (#168): [restable], of a routine not due "Auch am Schontag".
+     * The occurrences on a Schontag from [since] on that are to rest (#168): [restable], of a routine not due "Auch am
+     * Schontag".
      */
     @Query(
         """
         SELECT occurrences.* FROM occurrences
         JOIN routines ON routines.id = occurrences.routine_id
         JOIN rest_days ON rest_days.date = occurrences.date
-        WHERE routines.on_rest_days = 0 AND occurrences.status IN (:restable)
+        WHERE rest_days.date >= :since AND routines.on_rest_days = 0 AND occurrences.status IN (:restable)
         """,
     )
-    suspend fun toRest(restable: Collection<OccurrenceStatus>): List<Occurrence>
+    suspend fun toRest(since: LocalDate, restable: Collection<OccurrenceStatus>): List<Occurrence>
 
     /** The occurrences on [date] resting (#168). */
     @Query("SELECT * FROM occurrences WHERE date = :date AND status = :rested")

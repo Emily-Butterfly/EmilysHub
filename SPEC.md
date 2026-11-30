@@ -33,6 +33,7 @@ Startbildschirm ist **Heute**. **Sonstiges** ist eine Liste mit **Ziele** (§6; 
 - **„€“** in der oberen Leiste links neben der Flamme: öffnet den laufenden Monat im Haushaltsbuch (§13)
 - **„Vokabeln üben“** in der oberen Leiste links vom „€“ (Sprach-Symbol A/文, ohne Zahl): nur solange eine nicht archivierte Sprache heute im Tagespensum noch Offenes hat (§15). Bei einer Sprache öffnet Tippen ihre Abfrage, bei mehreren ein kleines Menü „Arabisch (18) · Italienisch (12)“, das meiste Offene zuerst, bei gleich viel nach Name. Zurück aus der Abfrage führt nach Heute. Nicht in „Gestern“
 - **„‹ Gestern“** über der Liste: der Vortag zum Nachtragen (unten)
+- **„Deine Woche“** von Sonntag 16:00 bis Montag Mitternacht, unter den Warnbannern: öffnet den **Wochenrückblick** der Woche (Mo–So), die gerade endet bzw. endete (§8). Keine Benachrichtigung, keine Erinnerung.
 - Warnbanner bei fehlenden Berechtigungen, fehlgeschlagenem oder veraltetem Backup und wenn die Backups zu lange nicht vom Handy wegkopiert wurden (§10)
 
 ### Schontag
@@ -258,6 +259,10 @@ Innerhalb jeder Gruppe gilt die pro Ordner gewählte Sortierung (Name / letzte �
   - Notizen und Sessions speichern beim Verlassen von selbst, wenn sie sich speichern lassen; einer Notiz ohne Titel gibt die erste Zeile ihres Textes den Titel. Sonst gilt die Rückfrage.
   - Bei einem neuen Eintrag steht die Tastatur im Titelfeld. „Speichern“ ist ein gefüllter Knopf unten, über der Tastatur.
   - Die Editoren für Routinen und To-dos zeigen zuerst das Nötige (Name, Uhrzeiten bzw. Fälligkeit, Wiederholung); alles Weitere liegt zugeklappt unter „Mehr Optionen“, mit einer Zeile, die nennt, was gesetzt ist.
+- **Wochenrückblick** (#170): ein ruhiger Blick zurück und nach vorn, ohne Bewertung. Aus Heute (§1, „Deine Woche“) und jederzeit oben in der Statistik, dort mit den Wochen davor zum Blättern (bis zur laufenden Woche). Eine Woche läuft von Montag bis Sonntag nach dem Kalender, auch über eine Zeitumstellung.
+  - **Diese Woche:** Routinen erledigt („34 von 40“: erledigt von allem Fälligen außer Übersprungenem und Ruhendem), die längste laufende Serie einer in der Woche fälligen Routine am Ende der Woche, abgehakte To-dos (Zahl und die ersten fünf Titel, in der Reihenfolge des Abhakens), erreichte Ziele, Sprachen (Stunden Unterricht, Tage mit Karten geübt, Karten neu sicher: Richtungen, die heute sicher sind und deren Antwort in der Woche sie sicher machte), Ausgaben im Haushaltsbuch, Schontage neutral („2 Schontage“).
+  - **Nächste Woche:** fällige To-dos (Zahl und die ersten fünf), Abos mit letztem Kündigungstag in der Woche, Prüfungen in der Woche (noch nicht abgelegt).
+  - Nur Zahlen und Titel: keine Noten, kein Rot, kein Vergleich mit Vorwochen; was leer ist, fehlt statt „0“. Nicht darin: Dokumentation, Tracking, Mein Warum.
 - **Statistik** pro Routine und gesamt:
   - Aktueller und längster Streak
   - Kalender-Ansicht (erledigt / übersprungen / ausgelassen / verpasst)
