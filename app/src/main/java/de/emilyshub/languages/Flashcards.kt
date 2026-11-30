@@ -515,14 +515,23 @@ class Flashcards(
 
     /**
      * Writes the Protokoll of the language [languageId] to the file at [address], picked in Android's save dialog
-     * (SPEC.md §15; #178), as [ReviewLogExport] has it: only the answers to its cards. Nothing is kept.
+     * (SPEC.md §15; #178), as [ReviewLogExport] has it: only the answers to its cards. Nothing is kept; with nothing to
+     * write, or failing, that file is deleted again.
      */
     suspend fun exportReviews(languageId: Long, address: String): ReviewLogSaving = withContext(io + NonCancellable) {
         val reviews = dao.reviewsOfLanguage(languageId)
-        if (reviews.isEmpty()) return@withContext ReviewLogSaving.Empty
+        if (reviews.isEmpty()) {
+            documents.discard(address)
+            return@withContext ReviewLogSaving.Empty
+        }
         val name = languages.language(languageId)?.name.orEmpty()
         val file = ReviewLogExport.of(name, reviews, clock.instant(), clock.zone)
-        if (documents.write(address, file.toByteArray())) ReviewLogSaving.Saved(reviews.size) else ReviewLogSaving.Failed
+        if (documents.write(address, file.toByteArray())) {
+            ReviewLogSaving.Saved(reviews.size)
+        } else {
+            documents.discard(address)
+            ReviewLogSaving.Failed
+        }
     }
 
     /**
@@ -535,9 +544,12 @@ class Flashcards(
         VocabProgressFiles.write(picked.bytes, dao.of(languageId), dao.reviewsOfLanguage(languageId))
     }
 
-    /** Writes [written], a Vokabeldatei with the Lernstand, to the file at [address], picked in Android's save dialog (#173); whether it worked. */
+    /**
+     * Writes [written], a Vokabeldatei with the Lernstand, to the file at [address], picked in Android's save dialog
+     * (#173); whether it worked. Failing, that file is deleted again.
+     */
     suspend fun saveVocabProgress(address: String, written: ProgressFile.Written): Boolean = withContext(io + NonCancellable) {
-        documents.write(address, written.text.toByteArray())
+        documents.write(address, written.text.toByteArray()).also { saved -> if (!saved) documents.discard(address) }
     }
 
     /** The Vokabeldatei at [address], picked in Android's file dialog (#165): read, never kept. */
@@ -586,10 +598,8 @@ class Flashcards(
                     ),
                 )
             }
-            // Only while not chosen by hand: "Wurzeln" turned off stays off at the next Abgleich.
-            if (vocabs.any { it.root.isNotEmpty() } && languages.language(languageId)?.showRoots == null) {
-                languages.setShowRoots(languageId, true)
-            }
+            // A file with roots has them shown (#172), also once "Wurzeln" was turned off by hand.
+            if (vocabs.any { it.root.isNotEmpty() }) languages.setShowRoots(languageId, true)
             VocabsTaken(created = added.size, changed = plan.changed.size)
         }
     }

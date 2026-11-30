@@ -3,6 +3,7 @@ package de.emilyshub.languages
 import android.content.Context
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.system.Os
 import android.system.OsConstants
@@ -44,6 +45,10 @@ class PhoneLessonDocuments(private val context: Context, private val io: Corouti
         runCatching {
             resolver.openOutputStream(address.toUri(), "wt")?.use { it.write(bytes) } != null
         }.getOrDefault(false)
+    }
+
+    override suspend fun discard(address: String) {
+        withContext(io) { runCatching { DocumentsContract.deleteDocument(resolver, address.toUri()) } }
     }
 
     override fun pdfPages(pdf: ByteArray): Int? = runCatching { PdfInMemory.open(pdf).use { it.pageCount } }.getOrNull()

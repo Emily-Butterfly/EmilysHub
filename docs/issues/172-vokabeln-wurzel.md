@@ -34,3 +34,4 @@ Im Arabischen hängen Wörter an ihrer Wurzel (ك-ت-ب: كتب، كتاب، م�
 Vorgeschlagen am 30.11.2026 in der Durchsicht der App; die Nutzerin hat der Idee zugestimmt, die offenen Einzelheiten am selben Tag mit ihr durchgesprochen.
 
 - Abgestimmt am 30.11.2026: Das Feld lässt sich je Sprache an- und ausschalten, damit Sprachen ohne Wurzeln (etwa Thai) kein leeres Feld zeigen.
+- Abgestimmt am 30.11.2026 nach der Durchsicht des Codes: Ein Abgleich mit `wurzel` schaltet „Wurzeln“ auch dann ein, wenn es von Hand ausgeschaltet war.

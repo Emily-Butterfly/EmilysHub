@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -139,6 +140,18 @@ class VocabProgressTest {
     }
 
     @Test
+    fun `a card made by hand, never taken over, finds its vocable by its writing as in the Abgleich`() {
+        val file = """{"vokabeln": [{"id": 7, "ar_unvokalisiert": "كتب", "ar_vokalisiert": "كَتَبَ", "bedeutung": "schreiben"}]}"""
+        // Keyed by nothing, its front with its vowel marks.
+        val handMade = card(1, "كتب", interval = Card.SURE_DAYS).copy(front = "كَتَبَ", vocabKey = null)
+
+        assertEquals(
+            """{"vokabeln": [{"id": 7, "ar_unvokalisiert": "كتب", "ar_vokalisiert": "كَتَبَ", "bedeutung": "schreiben", "status": "bekannt", "fehler_zaehler": 0}]}""",
+            (write(file, handMade to emptyList()) as ProgressFile.Written).text,
+        )
+    }
+
+    @Test
     fun `a file beginning with a byte-order mark keeps it`() {
         val file = Char(0xFEFF) + """{"vokabeln": [{"ar_unvokalisiert": "كتب", "bedeutung": "schreiben", "status": "bekannt"}]}"""
 
@@ -192,6 +205,23 @@ class VocabProgressTest {
             assertEquals(planned, cards.card(card.id))
             assertEquals(logged, database.cards().reviewsOf(card.id))
             assertEquals(planned.sure, cards.card(card.id)?.sure)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun `a new Fassung that cannot be written is not kept`() = runBlocking {
+        val database = inMemoryDatabase()
+        try {
+            val documents = FakeLessonDocuments().apply { failing += "content://neu" }
+            val cards = Flashcards({ database }, TestClock(Instant.parse("2026-11-30T09:00:00Z"), ZoneId.of("Europe/Berlin")), documents, Dispatchers.Unconfined)
+            val written = ProgressFile.Written("{}", vocabs = 1)
+
+            assertFalse(cards.saveVocabProgress("content://neu", written))
+            assertEquals(setOf("content://neu"), documents.discarded)
+            assertTrue(cards.saveVocabProgress("content://gut", written))
+            assertEquals(setOf("content://neu"), documents.discarded)
         } finally {
             database.close()
         }

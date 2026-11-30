@@ -21,6 +21,9 @@ interface LessonDocuments {
     /** Writes [bytes] to the file at [address]; whether it worked. */
     suspend fun write(address: String, bytes: ByteArray): Boolean
 
+    /** Deletes the file at [address], just made in Android's save dialog but not written, so that no empty one is left. */
+    suspend fun discard(address: String)
+
     /** How many pages Android finds in [pdf]; none if it does not open as a PDF. */
     fun pdfPages(pdf: ByteArray): Int?
 }

@@ -142,6 +142,17 @@ class VocabSyncTest {
     }
 
     @Test
+    fun `an Abgleich with wurzel has the language show roots, also once they were turned off by hand`() = runBlocking {
+        val arabic = language()
+        cards.setRootsShown(arabic, false)
+        cards.takeOver(arabic, listOf(write.copy(root = "")), emptySet(), bothWays = false)
+        assertEquals("without wurzel, it stays as chosen", false, database.languages().language(arabic)?.rootsShown)
+
+        cards.takeOver(arabic, listOf(write.copy(root = "ك-ت-ب")), emptySet(), bothWays = false)
+        assertEquals(true, database.languages().language(arabic)?.rootsShown)
+    }
+
+    @Test
     fun `the first Abgleich with wurzel moves the root out of the note into its field and has the language show roots`() = runBlocking {
         val persian = (languages.createLanguage("Persisch") as Saving.Saved).id
         assertEquals(false, database.languages().language(persian)?.rootsShown)
@@ -175,17 +186,6 @@ class VocabSyncTest {
         )
         assertEquals(true, database.languages().language(persian)?.rootsShown)
         assertTrue(cards.reconciliation(persian, listOf(write, bookKey, own)).upToDate)
-    }
-
-    @Test
-    fun `an Abgleich with roots leaves Wurzeln turned off by hand off`() = runBlocking {
-        val persian = (languages.createLanguage("Persisch") as Saving.Saved).id
-        cards.takeOver(persian, listOf(write), emptySet(), bothWays = false)
-        assertEquals(true, database.languages().language(persian)?.rootsShown)
-        cards.setRootsShown(persian, false)
-
-        cards.takeOver(persian, listOf(write.copy(note = "geändert")), emptySet(), bothWays = false)
-        assertEquals(false, database.languages().language(persian)?.rootsShown)
     }
 
     @Test

@@ -150,7 +150,7 @@ data class Reconciliation(
          * file has given another vocable already, refuses it.
          */
         fun of(cards: List<Card>, topics: List<Topic>, vocabs: List<Vocab>): Reconciliation {
-            val match = VocabCardMatch(cards, handMade = true)
+            val match = VocabCardMatch(cards)
             // The fronts taken, each by whom: a card by its id, a vocable added by its entry as a negative number.
             val fronts = cards.associate { InputText.comparable(it.front) to it.id }.toMutableMap()
             val topicNames = topics.associateBy({ InputText.comparable(it.name) }, { it.name })
@@ -203,13 +203,13 @@ data class Reconciliation(
 /**
  * Which of [cards] is a vocable's (SPEC.md §15; #165, #173), the one way the Abgleich ([Reconciliation]) and the
  * Lernstand written to the Vokabeldatei ([VocabProgressFiles]) find it: by its key; with an `id` no card knows yet, also
- * by its unvocalised writing, as it was keyed before it had one; and, with [handMade], else a card made by hand, keyed by
- * nothing, whose front reads without its vowel marks as the vocable's writing either way does. Each card is a vocable's
+ * by its unvocalised writing, as it was keyed before it had one; and else a card made by hand, keyed by nothing, whose
+ * front reads without its vowel marks as the vocable's writing either way does. Each card is a vocable's
  * once at most: one [claim]ed is found no more.
  */
-class VocabCardMatch(cards: List<Card>, handMade: Boolean) {
+class VocabCardMatch(cards: List<Card>) {
     private val byKey = cards.filter { it.vocabKey != null }.associateBy { InputText.comparable(it.vocabKey!!) }
-    private val handMade = if (handMade) cards.filter { it.vocabKey == null } else emptyList()
+    private val handMade = cards.filter { it.vocabKey == null }
     private val claimedIds = mutableSetOf<Long>()
 
     /** The ids of the cards [claim]ed so far. */

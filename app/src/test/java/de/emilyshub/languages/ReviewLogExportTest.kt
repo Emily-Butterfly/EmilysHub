@@ -90,4 +90,18 @@ class ReviewLogExportTest {
         assertEquals(book * 2, answers.getJSONObject(0).getLong("card_id"))
         listOf("كتاب", "Buch", "geheime Notiz", "libro", "Italienisch").forEach { assertFalse("no \"$it\" in the file", it in text) }
     }
+
+    @Test
+    fun `a file that cannot be written, or once there is nothing to write, is not kept`() = runBlocking {
+        val arabic = database.languages().insertLanguage(Language(name = "Arabisch"))
+        assertEquals(ReviewLogSaving.Empty, cards.exportReviews(arabic, "content://leer"))
+        val book = (cards.create(arabic, CardDraft("كتاب", "Buch")) as Saving.Saved).id
+        cards.answer(book, Rating.Good)
+        documents.failing += "content://voll"
+
+        assertEquals(ReviewLogSaving.Failed, cards.exportReviews(arabic, "content://voll"))
+        assertEquals(setOf("content://leer", "content://voll"), documents.discarded)
+        assertEquals(ReviewLogSaving.Saved(1), cards.exportReviews(arabic, "content://protokoll"))
+        assertFalse("content://protokoll" in documents.discarded)
+    }
 }

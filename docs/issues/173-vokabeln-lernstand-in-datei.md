@@ -34,3 +34,4 @@ Vorgeschlagen am 30.11.2026 in der Durchsicht der App; die Nutzerin hat der Idee
 
 - Abgestimmt am 30.11.2026: nur, wenn ein neuer Import der Datei von außen den Fortschritt nicht überschreibt.
 - Abgestimmt am 30.11.2026: eine neue Fassung über den Speicherdialog statt die gewählte Datei zu überschreiben; die Datei des Tutors bleibt unberührt.
+- Abgestimmt am 30.11.2026 nach der Durchsicht des Codes: zugeordnet wird genau wie beim Abgleich, also auch eine von Hand angelegte Karte über ihre Vorderseite ohne Vokalzeichen.
