@@ -262,7 +262,7 @@ Ein Board mit den Gründen, weiterzuleben (SPEC.md §18), am 24.11.2026 mit der 
 
 ## Etappe 19 – Entlastung, Vokabeln & Rückblick
 
-Aus der Durchsicht der App vom 30.11.2026; die Nutzerin hat den Ideen zugestimmt, die Einzelheiten sind nicht in einem Interview abgestimmt. Sammel-Issue #167. Nacheinander gebaut, weil #168, #169, #172, #174 und #175 die Schema-Version hochzählen; #176 hat niedrige Priorität.
+Aus der Durchsicht der App vom 30.11.2026; die Nutzerin hat den Ideen zugestimmt, die Einzelheiten sind nicht in einem Interview abgestimmt. Sammel-Issue #167. Nacheinander gebaut, weil #168, #169, #172, #174, #175 und #177 die Schema-Version hochzählen; #176 hat niedrige Priorität, #177 kommt zuletzt.
 
 | # | Slice | Art | Blockiert durch |
 |---|---|---|---|
@@ -275,6 +275,7 @@ Aus der Durchsicht der App vom 30.11.2026; die Nutzerin hat den Ideen zugestimmt
 | 174 | [Vokabeltrainer: Vokalzeichen bei sicheren Karten weglassen](174-vokalzeichen-bei-sicheren-karten.md) | 🤖 | – |
 | 175 | [Vokabeltrainer: Hör-Abfrage (optional)](175-hoer-abfrage.md) | 🤖 | – |
 | 176 | [Mein Warum: ruhige Diashow (niedrige Priorität)](176-mein-warum-diashow.md) | 🤖 | – |
+| 177 | [Mein Warum: Plan für schwere Momente](177-mein-warum-plan.md) | 🤖 | – |
 
 ## Einzeltickets
 
