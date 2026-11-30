@@ -19,3 +19,11 @@ Das Gutachten: https://claude.ai/artifact/49Q6Zngame3CUwHUE5S2nF. Die Tickets de
 - **Befund:** Jede Buchung wird im Haushaltsbuch (SPEC.md §13) von Hand eingetragen; nur Fixbuchungen kommen von selbst.
 - **Vorschlag:** Den CSV-Export der Bank über den Dateiwähler einlesen (ohne Internet, §9), mit einer Vorschau wie beim Abgleich der Vokabeldatei (#165) und Regeln für Kategorien („REWE → Lebensmittel“), die die App sich merkt; schon Eingetragenes (gleicher Tag, gleicher Betrag) wird erkannt und nicht verdoppelt.
 - **Zu entscheiden, wenn es so weit ist:** welche Bank bzw. welches CSV-Format; ob Fixbuchungen mit eingelesenen Buchungen zusammengeführt werden; wie Regeln angelegt und geändert werden.
+
+## 3. Vokabeltrainer: eigene FSRS-Parameter (später)
+
+- **Stand:** Am 30.11.2026 mit der Nutzerin festgehalten, beim Schließen der Etappe 17 (#142), deren Abschluss danach fragte. Das Protokoll lässt sich seit #178 je Sprache als Datei im Format von `py-fsrs` exportieren.
+- **Befund:** Die App plant fest mit den 21 Standardparametern von FSRS-6 (#104; `docs/research/spaced-repetition.md`). Ob sie zu den eigenen Karten passen, zeigt erst das eigene Protokoll (§11 dort).
+- **Wann:** sobald eine Sprache mindestens 512 Antworten hat; darunter gibt der Optimierer von `py-fsrs` 6.3.4 die Standardparameter zurück (`optimizer.py`, `mini_batch_size`).
+- **Vorschlag:** Die Nutzerin exportiert das Protokoll; die Parameter werden außerhalb der App mit dem Optimierer von `py-fsrs` gerechnet. Die App bekommt je Sprache „eigene Parameter“ (21 Zahlen, eingefügt oder aus einer Datei, mit Prüfung der Grenzen), mit „Standard wiederherstellen“; danach werden die Karten aus dem Protokoll neu durchgerechnet (§10 dort).
+- **Zu entscheiden, wenn es so weit ist:** je Sprache oder für alle; ob neu durchgerechnet wird oder nur künftige Antworten mit den neuen Parametern planen; ob die Behaltensquote (90 %) dabei einstellbar wird, was eine feste Entscheidung von #104 berührt.
