@@ -33,12 +33,17 @@ class ListeningTest {
 
     @Test
     fun `without its voice the practice reads again, and says so`() {
-        assertEquals(Asking.VoiceGone, Listening.asking(listening = true, voice = "ar-local", voices = emptyList()))
         assertEquals(Asking.VoiceGone, Listening.asking(listening = true, voice = "ar-local", voices = listOf(OfflineVoice("ar-other", Locale("ar")))))
         assertEquals(Asking.VoiceGone, Listening.asking(listening = true, voice = null, voices = listOf(arabic)))
         assertFalse(Asking.VoiceGone.listens)
         assertFalse(Asking.Reading.listens)
         assertTrue(Asking.Listening.listens)
+    }
+
+    @Test
+    fun `no voices at all, as when the speech output did not answer, reads this once without giving listening up`() {
+        assertEquals(Asking.Reading, Listening.asking(listening = true, voice = "ar-local", voices = emptyList()))
+        assertEquals(Asking.Reading, Listening.asking(listening = true, voice = null, voices = emptyList()))
     }
 
     @Test

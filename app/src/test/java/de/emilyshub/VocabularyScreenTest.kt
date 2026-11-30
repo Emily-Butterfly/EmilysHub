@@ -274,7 +274,7 @@ class VocabularyScreenTest {
     }
 
     @Test
-    fun `the Lernstand is written into a new fassung of the Vokabeldatei picked, after saying it is not encrypted`() {
+    fun `the Lernstand is written into a new Fassung of the Vokabeldatei picked, after saying it is not encrypted`() {
         val arabic = language("Arabisch")
         val json = """{"vokabeln": [{"ar_unvokalisiert": "قهوة", "bedeutung": "der Kaffee", "status": "neu", "fehler_zaehler": 0}]}"""
         val file = app.lessonDocuments.put("vokabeln.json", json.toByteArray())
@@ -1221,6 +1221,7 @@ class VocabularyScreenTest {
             app.flashcards.setListening(arabic, listening = true)
         }
         card(arabic, "kitab", "Buch")
+        card(arabic, "qalam", "Stift")
 
         launchApp().use {
             openLanguages()
@@ -1228,15 +1229,39 @@ class VocabularyScreenTest {
             compose.onNodeWithText("kitab").assertIsDisplayed()
             compose.onNodeWithText("Die Stimme ist nicht mehr auf dem Handy", substring = true).assertIsDisplayed()
             compose.onNodeWithText("Nochmal hören").assertDoesNotExist()
+            compose.onNodeWithText("Aufdecken").performClick()
+            compose.onNode(hasText("Gut") and hasClickAction()).performClick()
+            // Said once, not above the next card again.
+            compose.onNodeWithText("qalam").assertIsDisplayed()
+            compose.onNodeWithText("Die Stimme ist nicht mehr auf dem Handy", substring = true).assertDoesNotExist()
         }
         assertEquals(false, runBlocking { app.flashcards.answering(arabic).first() }.listening)
+        launchApp().use {
+            openLanguages()
+            compose.onNode(hasText("Üben") and hasClickAction()).performClick()
+            // The card answered is done for today; the one left is asked by reading, without a word.
+            compose.onNodeWithText("qalam").assertIsDisplayed()
+            compose.onNodeWithText("Die Stimme ist nicht mehr auf dem Handy", substring = true).assertDoesNotExist()
+        }
+        assertTrue("nothing read", app.speech.spoken.isEmpty())
+    }
+
+    @Test
+    fun `with no voices told at all, the practice reads without a word and listening stays chosen`() {
+        val arabic = language("Arabisch")
+        runBlocking {
+            app.languages.setVoice(arabic, "ar-local")
+            app.flashcards.setListening(arabic, listening = true)
+        }
+        card(arabic, "kitab", "Buch")
+
         launchApp().use {
             openLanguages()
             compose.onNode(hasText("Üben") and hasClickAction()).performClick()
             compose.onNodeWithText("kitab").assertIsDisplayed()
             compose.onNodeWithText("Die Stimme ist nicht mehr auf dem Handy", substring = true).assertDoesNotExist()
         }
-        assertTrue("nothing read", app.speech.spoken.isEmpty())
+        assertEquals(true, runBlocking { app.flashcards.answering(arabic).first() }.listening)
     }
 
     @Test

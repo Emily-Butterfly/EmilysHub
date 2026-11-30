@@ -57,9 +57,9 @@ class Search(
         val lessons = SearchArea.Lessons to dao.lessons(pattern).filter { matches(it.text) }
             .map { SearchHit(it.id, "${it.language} · ${it.teacher}", it.date) }
             .sortedWith(compareByDescending<SearchHit> { it.date }.thenByDescending { it.id })
-        // A root typed with separators finds one written without them, and the other way round.
-        val rootPattern = Roots.compact(longest).ifEmpty { null }?.let { patternFor(it.replace("ss", "ß")) } ?: pattern
-        val cards = SearchArea.Cards to dao.cards(pattern, rootPattern)
+        // A root typed with separators finds one written without them, and the other way round: the database finds
+        // its letters in order, and [Roots.finds] tells.
+        val cards = SearchArea.Cards to dao.cards(pattern, rootPatternFor(Roots.compact(longest).replace("ss", "ß")))
             .filter { card ->
                 val roots = card.showRoots ?: Roots.shownByDefault(card.language)
                 if (!roots) return@filter matches(card.text)
@@ -84,6 +84,14 @@ class Search(
 
         /** As many per area as make sense to scroll through. */
         const val MAX_HITS = 50
+
+        /**
+         * "%k%t%b%" for the root [compact], as [Roots.compact] has it, only letters and digits: each in order with
+         * anything between them, so that a root written with separators or without is found; letters beyond ASCII,
+         * as in [patternFor], stand for anything.
+         */
+        fun rootPatternFor(compact: String): String =
+            compact.filter { it.code <= ASCII_END }.fold("%") { pattern, c -> "$pattern$c%" }
 
         /**
          * "%word%", with the wildcards and the escape character in [word] escaped, and letters beyond ASCII, which the

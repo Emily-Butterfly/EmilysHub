@@ -149,6 +149,7 @@ class VocabProgressTest {
     fun `a file no vocable of which has a card, or that is no Vokabeldatei, is refused`() {
         assertEquals(ProgressFile.NoneWithCard, write("""{"vokabeln": [{"ar_unvokalisiert": "بيت", "bedeutung": "Haus"}]}""", card(1, "كتب") to emptyList()))
         assertEquals(ProgressFile.Refused(VocabFile.NotVocabFile), write("""{"vokabel": []}"""))
+        assertEquals("a Vokabeldatei with no vocable", ProgressFile.Empty, write("""{"vokabeln": []}""", card(1, "كتب") to emptyList()))
         assertEquals(
             "what org.json reads leniently is no JSON to write into",
             ProgressFile.Refused(VocabFile.NotVocabFile),

@@ -23,7 +23,7 @@ import de.emilyshub.ui.launchNow
 /**
  * Writing the Lernstand of the language [languageId] into the Vokabeldatei at [source], picked in Android's file dialog
  * (SPEC.md §15, Abgleich; #173): a file not read, or with no vocable with a card, says so; else first that the new
- * fassung is not encrypted and how many vocables get their Lernstand, then the save dialog with "vokabeln.json"
+ * Fassung is not encrypted and how many vocables get their Lernstand, then the save dialog with "vokabeln.json"
  * offered, the file picked staying as it is; what saving came to is told. [onDone] once it is over.
  */
 @Composable
@@ -71,8 +71,10 @@ private fun refusal(progress: ProgressFile): String = when (progress) {
         VocabFile.TooLarge -> stringResource(R.string.vocab_file_too_large)
         VocabFile.TooMany -> stringResource(R.string.vocab_file_too_many)
         VocabFile.NotVocabFile -> stringResource(R.string.vocab_file_not_vocab_file)
+        // A file read is never refused, but [ProgressFile.Empty].
         is VocabFile.Read -> stringResource(R.string.vocab_file_none)
     }
+    ProgressFile.Empty -> stringResource(R.string.vocab_file_none)
     else -> stringResource(R.string.vocab_progress_none_with_card)
 }
 

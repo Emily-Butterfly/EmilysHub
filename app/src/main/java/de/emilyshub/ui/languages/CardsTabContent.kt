@@ -591,7 +591,7 @@ private fun AnsweringDialog(typed: Boolean, onChoose: (Boolean) -> Unit, onDismi
 
 /**
  * Asks when the question of the language leaves out the vowel marks (#154, #174), from [hidden]: never, for sure cards
- * (a way planned 21 days or more ahead last) or always.
+ * (a way planned [Card.SURE_DAYS] days or more ahead last) or always.
  */
 @Composable
 private fun VowelMarksDialog(hidden: VowelMarksHidden, onChoose: (VowelMarksHidden) -> Unit, onDismiss: () -> Unit) {

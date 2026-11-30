@@ -526,7 +526,7 @@ class Flashcards(
     }
 
     /**
-     * The Vokabeldatei at [address], picked in Android's file dialog, as a new fassung with the Lernstand of the cards
+     * The Vokabeldatei at [address], picked in Android's file dialog, as a new Fassung with the Lernstand of the cards
      * of the language [languageId] written into it (SPEC.md §15, Abgleich; #173), as [VocabProgressFiles] has it. The
      * file picked is only read.
      */
@@ -556,7 +556,7 @@ class Flashcards(
      * [Reconciliation] tells it on the cards as they are then: the topics they name that it lacks are made, the
      * vocables added become new cards, asked [bothWays] or not, but those of the entries [leftOut], and the cards
      * changed take their vocable's front, back, note, topic, Wurzel and key, all else on them staying. No card goes. All
-     * at once. A file with roots has the language show them (#172).
+     * at once. A file with roots has the language show them, unless "Wurzeln" was chosen for it by hand (#172).
      */
     suspend fun takeOver(languageId: Long, vocabs: List<Vocab>, leftOut: Set<Int>, bothWays: Boolean): VocabsTaken = write {
         database().withTransaction {
@@ -586,7 +586,10 @@ class Flashcards(
                     ),
                 )
             }
-            if (vocabs.any { it.root.isNotEmpty() }) languages.setShowRoots(languageId, true)
+            // Only while not chosen by hand: "Wurzeln" turned off stays off at the next Abgleich.
+            if (vocabs.any { it.root.isNotEmpty() } && languages.language(languageId)?.showRoots == null) {
+                languages.setShowRoots(languageId, true)
+            }
             VocabsTaken(created = added.size, changed = plan.changed.size)
         }
     }

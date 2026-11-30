@@ -66,17 +66,16 @@ interface SearchDao {
 
     /**
      * The cards of the Vokabeltrainer, by their front, back, transcription, note and Beispielsatz (#155), titled by
-     * their sides and language (SPEC.md §8, §15; #107); and by their Wurzel (#172), as written or, by [rootPattern],
-     * without the separators it is mostly written with, whether their language shows it or not, which [Search] tells.
+     * their sides and language (SPEC.md §8, §15; #107); and by their Wurzel (#172), by [rootPattern], its letters in
+     * order with anything between them, so that separators count for nothing, whether their language shows it or not:
+     * [Search] tells which is found.
      */
     @Query(
         "SELECT * FROM (SELECT c.id, c.front || ' – ' || c.back || ' · ' || l.name AS title, " +
             "c.front || ' ' || c.back || ' ' || c.transcription || ' ' || c.note || ' ' || c.example AS text, " +
-            "c.root, l.name AS language, l.show_roots AS showRoots, " +
-            "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(c.root, ' ', ''), '-', ''), '–', ''), '—', ''), " +
-            "'.', ''), '/', ''), '_', ''), '·', '') AS compactRoot " +
+            "c.root, l.name AS language, l.show_roots AS showRoots " +
             "FROM cards c JOIN languages l ON l.id = c.language_id) " +
-            "WHERE text LIKE :pattern ESCAPE '\\' OR root LIKE :pattern ESCAPE '\\' OR compactRoot LIKE :rootPattern ESCAPE '\\'",
+            "WHERE text LIKE :pattern ESCAPE '\\' OR root LIKE :rootPattern",
     )
     suspend fun cards(pattern: String, rootPattern: String): List<CardCandidate>
 
@@ -99,7 +98,6 @@ data class CardCandidate(
     val root: String,
     val language: String,
     val showRoots: Boolean?,
-    val compactRoot: String,
 )
 
 /** An entry the database found, with all its text in one, for [Search] to look at more closely. */

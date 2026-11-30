@@ -1433,7 +1433,7 @@ class HubDatabaseMigrationTest {
     }
 
     @Test
-    fun `version 68 moves to version 69 with the vowel marks left out always where they were, else never, and then a choice is kept`() {
+    fun `version 68 moves to version 69 with the vowel marks left out always where they were and else never and then a choice is kept`() {
         createAtVersion(68) {
             it.execSQL("INSERT INTO languages (id, name, archived, new_cards_per_day, typed_answers, hide_vowel_marks) VALUES (1, 'Arabisch', 0, 10, 0, 1)")
             it.execSQL("INSERT INTO languages (id, name, archived, new_cards_per_day, typed_answers, hide_vowel_marks) VALUES (2, 'Persisch', 0, 10, 0, 0)")
@@ -1454,7 +1454,7 @@ class HubDatabaseMigrationTest {
     }
 
     @Test
-    fun `version 69 moves to version 70 with each language read at Langsamer 70 percent, and then listening is kept`() {
+    fun `version 69 moves to version 70 with each language read at Langsamer 70 percent and then listening is kept`() {
         createAtVersion(69) {
             it.execSQL("INSERT INTO languages (id, name, archived, new_cards_per_day, voice, typed_answers, vowel_marks_hidden) VALUES (1, 'Thai', 0, 10, 'th-local', 1, 'always')")
             it.execSQL("INSERT INTO cards (id, language_id, front, back, transcription, note) VALUES (1, 1, 'หนังสือ', 'Buch', 'nang-sue', '')")

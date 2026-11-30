@@ -66,16 +66,13 @@ data class Language(
         const val NEW_CARDS_DEFAULT = 10
 
         /**
-         * The language a keyboard is asked for to type in the language named [name] (#153): the one called so in German,
-         * else in English (#175), as for its voices (#157); none for a name that is no language, as nowhere else does a
+         * The language a keyboard is asked for to type in the language named [name] (#153): the one called so in German
+         * or English (#175), as for its voices ([isCalled], #157); none for a name that is no language, as nowhere else does a
          * language have a code.
          */
         fun keyboardLocale(name: String): Locale? {
-            val wanted = name.trim()
-            if (wanted.isEmpty()) return null
-            val all = Locale.getISOLanguages().map(Locale::forLanguageTag)
-            return all.firstOrNull { it.getDisplayLanguage(Locale.GERMAN).equals(wanted, ignoreCase = true) }
-                ?: all.firstOrNull { it.getDisplayLanguage(Locale.ENGLISH).equals(wanted, ignoreCase = true) }
+            if (name.isBlank()) return null
+            return Locale.getISOLanguages().map(Locale::forLanguageTag).firstOrNull { isCalled(it, name) }
         }
 
         /**

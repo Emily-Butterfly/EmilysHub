@@ -1,6 +1,5 @@
 package de.emilyshub.languages
 
-import de.emilyshub.data.InputText
 
 /** The `status` of a vocable in a Vokabeldatei (SPEC.md §15, Abgleich; #173), as the tutor writes it: its [text]. */
 enum class VocabStatus(val text: String) {
@@ -42,18 +41,21 @@ data class VocabProgress(val status: VocabStatus, val mistakes: Int) {
 
 /** What writing the Lernstand into a Vokabeldatei came to (#173). */
 sealed interface ProgressFile {
-    /** The new fassung, [text], in which [vocabs] vocables with a card got their Lernstand. */
+    /** The new Fassung, [text], in which [vocabs] vocables with a card got their Lernstand. */
     data class Written(val text: String, val vocabs: Int) : ProgressFile
 
     /** No vocable of the file has a card of the language: there is nothing to write. */
     data object NoneWithCard : ProgressFile
 
-    /** The file is not read, as [file] says why: too large, too many vocables, no Vokabeldatei, or none readable. */
+    /** The file is a Vokabeldatei, but not one of its vocables reads as one: there is nothing to write. */
+    data object Empty : ProgressFile
+
+    /** The file is not read, as [file] says why: too large, too many vocables, or no Vokabeldatei. */
     data class Refused(val file: VocabFile) : ProgressFile
 }
 
 /**
- * Writes the Lernstand into a Vokabeldatei (SPEC.md §15, Abgleich; #173): a new fassung of the file as it is written,
+ * Writes the Lernstand into a Vokabeldatei (SPEC.md §15, Abgleich; #173): a new Fassung of the file as it is written,
  * in which only `status` and `fehler_zaehler` of the vocables with a card are set anew, added at the end of a vocable
  * lacking them; all else, the vocables without a card, the order and the way it is written stay. In `meta`,
  * `gesamt_bekannt` and `gesamt_neu` are counted anew where it has them. The file is changed as text, not read and
@@ -61,37 +63,34 @@ sealed interface ProgressFile {
  */
 object VocabProgressFiles {
     /**
-     * The new fassung of the Vokabeldatei of [bytes] with the Lernstand of [cards], [reviews] their Protokoll. A
-     * vocable finds its card as in the Abgleich ([Reconciliation]): by its key, its `id` or else its unvocalised
-     * writing; with an `id` no card knows yet, also by its writing. Each card is a vocable's once at most.
+     * The new Fassung of the Vokabeldatei of [bytes] with the Lernstand of [cards], [reviews] their Protokoll. A
+     * vocable finds its card as in the Abgleich ([VocabCardMatch]), by its key or, with an `id` no card knows yet, its
+     * unvocalised writing, but not a card made by hand, keyed by nothing: only what an Abgleich took over is written
+     * back. Each card is a vocable's once at most.
      */
     fun write(bytes: ByteArray, cards: List<Card>, reviews: List<CardReview>): ProgressFile {
         val read = VocabFiles.read(bytes)
         if (read !is VocabFile.Read) return ProgressFile.Refused(read)
-        if (read.vocabs.isEmpty()) return ProgressFile.Refused(read)
+        if (read.vocabs.isEmpty()) return ProgressFile.Empty
         val text = utf8Text(bytes) ?: return ProgressFile.Refused(VocabFile.NotVocabFile)
         val root = JsonScan(text).document() as? JsonScan.Obj ?: return ProgressFile.Refused(VocabFile.NotVocabFile)
         val entries = root.last("vokabeln") as? JsonScan.Arr ?: return ProgressFile.Refused(VocabFile.NotVocabFile)
         // What org.json reads leniently and this scan does not would number the entries otherwise.
         if (read.vocabs.any { entries.items.getOrNull(it.entry - 1) !is JsonScan.Obj }) return ProgressFile.Refused(VocabFile.NotVocabFile)
 
-        val byKey = cards.filter { it.vocabKey != null }.associateBy { InputText.comparable(it.vocabKey!!) }
+        val match = VocabCardMatch(cards, handMade = false)
         val reviewsOf = reviews.groupBy { it.cardId }
-        val claimed = mutableSetOf<Long>()
         val edits = mutableListOf<Edit>()
         val statuses = mutableMapOf<Int, String>()
         for (vocab in read.vocabs) {
-            val card = listOfNotNull(
-                byKey[InputText.comparable(vocab.key)],
-                byKey[InputText.comparable(vocab.plain)]?.takeIf { vocab.hasId && byKey[InputText.comparable(vocab.key)] == null },
-            ).firstOrNull { it.id !in claimed } ?: continue
-            claimed += card.id
+            val card = match.cardOf(vocab) ?: continue
+            match.claim(card)
             val progress = VocabProgress.of(card, reviewsOf[card.id].orEmpty())
             val entry = entries.items[vocab.entry - 1] as JsonScan.Obj
             edits += set(text, entry, listOf("status" to quoted(progress.status.text), "fehler_zaehler" to progress.mistakes.toString()))
             statuses[vocab.entry - 1] = progress.status.text
         }
-        if (claimed.isEmpty()) return ProgressFile.NoneWithCard
+        if (match.claimed.isEmpty()) return ProgressFile.NoneWithCard
 
         (root.last("meta") as? JsonScan.Obj)?.let { meta ->
             val all = entries.items.indices.map { index ->
@@ -106,10 +105,10 @@ object VocabProgressFiles {
         val written = StringBuilder(text)
         edits.sortedByDescending { it.start }.forEach { written.replace(it.start, it.end, it.text) }
         val bom = if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) BOM.toString() else ""
-        return ProgressFile.Written(bom + written, vocabs = claimed.size)
+        return ProgressFile.Written(bom + written, vocabs = match.claimed.size)
     }
 
-    /** The byte-order mark a file may begin with, which the new fassung keeps. */
+    /** The byte-order mark a file may begin with, which the new Fassung keeps. */
     private val BOM = Char(0xFEFF)
 
     /** The text from [start] to [end] becomes [text]; an insertion where both are the same. */
@@ -170,6 +169,7 @@ private class JsonScan(private val text: String) {
         fun last(name: String): Value? = members.lastOrNull { it.name == name }?.value
     }
 
+    /** An array, with its [items] in the order written. */
     class Arr(override val start: Int, override val end: Int, val items: List<Value>) : Value
 
     /** A string, read as [value]. */

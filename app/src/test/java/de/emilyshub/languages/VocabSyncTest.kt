@@ -58,7 +58,7 @@ class VocabSyncTest {
     }
 
     @Test
-    fun `a new fassung changes its cards' fields only, what was planned and all else staying, and leaves out none`() = runBlocking {
+    fun `a new Fassung changes its cards' fields only, what was planned and all else staying, and leaves out none`() = runBlocking {
         val arabic = language()
         cards.takeOver(arabic, listOf(write, coffee), emptySet(), bothWays = false)
         val writing = all(arabic).first()
@@ -175,6 +175,17 @@ class VocabSyncTest {
         )
         assertEquals(true, database.languages().language(persian)?.rootsShown)
         assertTrue(cards.reconciliation(persian, listOf(write, bookKey, own)).upToDate)
+    }
+
+    @Test
+    fun `an Abgleich with roots leaves Wurzeln turned off by hand off`() = runBlocking {
+        val persian = (languages.createLanguage("Persisch") as Saving.Saved).id
+        cards.takeOver(persian, listOf(write), emptySet(), bothWays = false)
+        assertEquals(true, database.languages().language(persian)?.rootsShown)
+        cards.setRootsShown(persian, false)
+
+        cards.takeOver(persian, listOf(write.copy(note = "geändert")), emptySet(), bothWays = false)
+        assertEquals(false, database.languages().language(persian)?.rootsShown)
     }
 
     @Test

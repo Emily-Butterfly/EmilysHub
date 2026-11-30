@@ -46,6 +46,22 @@ _Avoid_: Wortschatz-Datei, Vokabelliste, Textdatei (die liest der Import, #105)
 Das Übernehmen einer Vokabeldatei: Vokabeln, die noch keine Karte haben, werden neue Karten, die anderen ändern ihre Karte; keine Karte wird gelöscht, und was geplant ist, bleibt.
 _Avoid_: Import (legt nur an), Sync, Update
 
+**Wurzel**:
+Die Wortwurzel einer Karte (etwa ك-ت-ب), ein eigenes Feld, bei einer Wendung auch mehrere; verglichen ohne Trennzeichen und Vokalzeichen. Gezeigt nur, solange die Sprache „Wurzeln“ zeigt (bei Arabisch von selbst).
+_Avoid_: Stamm, Wortstamm, Root (nur im Code)
+
+**Wortfamilie**:
+Die anderen Karten derselben Sprache mit einer gemeinsamen Wurzel, bis zu fünf, gezeigt unter der aufgedeckten Karte und im Editor.
+_Avoid_: Verwandte Wörter, Wortfeld
+
+**Hör-Abfrage**:
+Die Art, eine Sprache abzufragen, bei der die Vorderseite vorgelesen statt gezeigt wird, mit „Nochmal hören“ und „Langsamer“; je Sprache wählbar, nur mit einer Stimme ohne Netz. Fällt die Stimme weg, fragt die Abfrage wieder lesend.
+_Avoid_: Hörmodus, Listening (nur im Code), Diktat
+
+**Lernstand**:
+Wie weit eine Karte gelernt ist, so wie die Vokabeldatei ihn führt: `status` (neu, in_arbeit, bekannt) und `fehler_zaehler`, aus Planung und Protokoll der Karte errechnet und in eine neue Fassung der Vokabeldatei geschrieben. Der Abgleich übernimmt ihn nie.
+_Avoid_: Fortschritt, Status allein, Progress (nur im Code)
+
 ### Daten
 
 **Ablage**:
@@ -58,6 +74,8 @@ _Avoid_: Anhänge (heißen nur die der Sessions), Speicher, Vault (nur im Code)
 - An einem **Schontag** **ruhen** die Routinen ohne „Auch am Schontag“; das **Tagespensum** nimmt an ihm keine neuen Karten
 - Eine **Sprache** hat an jedem Tag ein **Tagespensum**; eine **Runde** fragt es ab, oder die Karten eines Themas, die zu keinem Tagespensum zählen
 - Ein **Abgleich** bringt eine **Vokabeldatei** in die Karten einer **Sprache**; eine Karte aus ihr kennt den Schlüssel ihrer Vokabel
+- Karten mit einer gemeinsamen **Wurzel** bilden eine **Wortfamilie**
+- Der **Lernstand** geht den umgekehrten Weg des **Abgleichs**: aus den Karten in eine neue Fassung der **Vokabeldatei**, zugeordnet über dieselben Schlüssel
 - Die **Ablage** hält die Anhänge der **Sessions** und die Fotos der **Gründe**, je mit ihrer Höchstzahl
 
 ## Flagged ambiguities

@@ -111,7 +111,7 @@ import kotlin.math.roundToInt
  * Italienisch (12)", which [onPractiseNext] practises in its place (#147).
  * With a voice of the phone chosen for the language, a loudspeaker reads its side aloud when pressed (#157).
  * Chosen for the language, the Hör-Abfrage reads its front aloud instead of showing it ([CardFace], #175); with its voice
- * gone meanwhile, the practice reads again, as chosen from then on, and says so above the card.
+ * gone meanwhile, the practice reads again, as chosen from then on, and says so above the card it was found at.
  * Chosen for the language, the answer is typed rather than uncovered (#153), the same in a topic or exam practised.
  * With [CardSelection.Missed], it asks the ways not known today, those whose last answer today was "Nochmal", until each
  * is known, and ends with "Nicht gewusste geübt" (#166); after the day's workload, with any of them still not known,
@@ -161,11 +161,12 @@ fun PracticeScreen(
     // Listening chosen, the first card waits for the voices, so as not to show what is to be heard (#175).
     val asking = asked?.let { Listening.asking(it.listening, it.voice, voices) }
     val listen = rememberListen(speech, asked?.voice, asked?.slowerPercent ?: Listening.SLOWER_DEFAULT)
-    // Its voice gone, the practice reads again, as chosen from then on, and says so once.
-    var voiceGone by rememberSaveable { mutableStateOf(false) }
+    // Its voice gone, the practice reads again, as chosen from then on, and says so once: above the card it was found
+    // at, the step of the round kept for that.
+    var voiceGoneAt by rememberSaveable { mutableStateOf<Int?>(null) }
     LaunchedEffect(asking) {
         if (asking == Asking.VoiceGone) {
-            voiceGone = true
+            voiceGoneAt = practice.step
             flashcards.setListening(languageId, listening = false)
         }
     }
@@ -280,7 +281,7 @@ fun PracticeScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp),
             )
-            if (voiceGone) {
+            if (voiceGoneAt == practice.step) {
                 Text(
                     stringResource(R.string.practice_voice_gone),
                     style = MaterialTheme.typography.bodyMedium,

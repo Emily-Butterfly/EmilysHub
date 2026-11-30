@@ -15,11 +15,11 @@ object Roots {
     /** The most cards of a Wortfamilie shown. */
     const val FAMILY_MAX = 5
 
-    /** The names of the languages whose cards show their roots until chosen otherwise: Arabic, in German or English. */
-    private val ROOTED = setOf("arabisch", "arabic")
+    /** The language whose cards show their roots until chosen otherwise: Arabic. */
+    private val ROOTED: Locale = Locale.forLanguageTag("ar")
 
-    /** Whether the cards of the language named [name] show their roots until chosen otherwise: for Arabic. */
-    fun shownByDefault(name: String): Boolean = InputText.singleLine(name).lowercase(Locale.GERMAN) in ROOTED
+    /** Whether the cards of the language named [name] show their roots until chosen otherwise: for Arabic, called so in German or English. */
+    fun shownByDefault(name: String): Boolean = Language.isCalled(ROOTED, InputText.singleLine(name))
 
     /** The roots of [field], each as compared ([compact]), those that come to nothing left out. */
     fun of(field: String): List<String> = field.split(SEPARATOR).map(::compact).filter(String::isNotEmpty)
