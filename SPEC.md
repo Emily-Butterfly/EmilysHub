@@ -795,7 +795,7 @@ Abgestimmt im Interview vom 16.11.2026 (Etappe 16):
 
 ## 18. Mein Warum
 
-Ein Board mit den Gründen, weiterzuleben, zum Anschauen in schweren Momenten, auch bei Suizidgedanken. Erreichbar über Sonstiges (🌱, §1), hinter der App-Sperre wie alles andere, ohne eigene Sperre. Nichts hält fest, dass es geöffnet wurde: keine Zähler, keine Erinnerungen, nichts in Heute oder im Tracking, nicht in der Suche (§8). Die Gründe stehen im Backup (§10).
+Ein Board mit den Gründen, weiterzuleben, zum Anschauen in schweren Momenten, auch bei Suizidgedanken. Erreichbar über Sonstiges (🌱, §1), hinter der App-Sperre wie alles andere, ohne eigene Sperre. Nichts hält fest, dass es geöffnet wurde: keine Zähler, keine Erinnerungen, nichts in Heute oder im Tracking, nicht in der Suche (§8). Die Gründe und Mein Plan stehen im Backup (§10).
 
 ### Gründe
 
@@ -813,9 +813,25 @@ Ein **Grund** ist ein Eintrag auf dem Board:
 
 ### Board
 
-- **Ansicht**: Beim Öffnen immer die ruhige Ansicht, ohne Knöpfe außer dem Stift für „Bearbeiten“ und dem Menü (⋮) mit „Als Bild exportieren“. Zwei Spalten, jede Kachel so hoch wie ihr Inhalt; die Reihenfolge ist die selbst gelegte, ein neuer Grund kommt oben dazu. Antippen öffnet einen Grund groß, ein Foto bildschirmfüllend mit Zoom, einen Text in großer Schrift; Wischen führt zum nächsten.
+- **Ansicht**: Beim Öffnen immer die ruhige Ansicht, ohne Knöpfe außer dem Stift für „Bearbeiten“ und dem Menü (⋮) mit „Mein Plan“ und, solange das Board einen Grund hat, „Diashow“ und „Als Bild exportieren“; beim Bearbeiten kein Menü. Zwei Spalten, jede Kachel so hoch wie ihr Inhalt; die Reihenfolge ist die selbst gelegte, ein neuer Grund kommt oben dazu. Antippen öffnet einen Grund groß, ein Foto bildschirmfüllend mit Zoom, einen Text in großer Schrift; Wischen führt zum nächsten.
 - **Leer**: „Hier sammelst du, was dich hält: Menschen, Momente, Pläne, Sätze.“ und „Ersten Grund hinzufügen“.
 - **Bearbeiten**: hinzufügen, ändern, verschieben durch langes Drücken und Ziehen und über „Nach vorn“ und „Nach hinten“ im Menü eines Grundes (auch für TalkBack), löschen mit Rückfrage („Diesen Grund löschen?“), samt Foto.
+
+### Diashow
+
+- Im Menü (⋮) der Ansicht, solange das Board einen Grund hat; beim Bearbeiten nicht. Für einen schweren Moment, in dem nichts zu entscheiden sein soll.
+- Ein Grund nach dem anderen, groß wie beim Öffnen eines Grundes, in der eigenen Reihenfolge, endlos: nach dem letzten wieder der erste. Alle 8 Sekunden geht er weich in den nächsten über; ist auf dem Handy „Animationen entfernen“ eingeschaltet, ohne Übergang.
+- Antippen hält an und lässt weiterlaufen; Wischen blättert; Zurück beendet die Diashow. Knöpfe („Diashow beenden“, „Anhalten“ oder „Weiterlaufen“) zeigen sich nur kurz nach dem Antippen. Der Bildschirm bleibt an, solange sie läuft. Nichts hält fest, dass sie lief.
+
+### Mein Plan
+
+Ein **Plan für schwere Momente** neben dem Board: in eigenen Worten, was in einer Krise der Reihe nach hilft, nach dem Vorbild der Safety Planning Intervention (Stanley B, Brown GK, Cognitive and Behavioral Practice 2012; 19(2): 256–264).
+
+- Im Menü (⋮) der Ansicht „Mein Plan“, auch bei leerem Board. Beim ersten Öffnen leer, mit „Hier schreibst du in eigenen Worten auf, was dir in einem schweren Moment hilft, eins nach dem anderen.“ und „Plan schreiben“.
+- Sechs Abschnitte, der Reihe nach: **Woran ich merke, dass es schwer wird** · **Was ich selbst tun kann** · **Menschen und Orte, die mich ablenken** · **Menschen, die ich um Hilfe bitten kann** · **Fachliche Hilfe** · **Was mich sicherer macht**. Jeder ist optional; im Menü seiner Überschrift „Umbenennen“ (bis 100 Zeichen, leer wieder die vorgegebene) und „Ausblenden“ oder „Einblenden“.
+- Je Abschnitt eine Liste kurzer Einträge in eigenen Worten, einzeilig, bis 300 Zeichen; ein leerer wird nicht gespeichert. Ein neuer kommt über „+“ neben der Überschrift ans Ende seines Abschnitts; geschrieben werden Einträge und Überschriften auf einer eigenen Seite. Antippen oder „Ändern“ ändert einen Eintrag, „Nach vorn“ und „Nach hinten“ im Menü verschieben ihn in seinem Abschnitt, „Löschen“ fragt zuvor („Diesen Eintrag löschen?“).
+- **Ansicht**: ruhig und groß lesbar, ein Abschnitt unter dem anderen; leere und ausgeblendete fehlen. Bearbeitet wird über den Stift wie beim Board; Zurück beendet zuerst das Bearbeiten.
+- Nichts ist vorbelegt: keine Nummern, keine Links, keine Ratschläge der App. Wie das Board hinter der App-Sperre ohne eigene Sperre, nicht in der Suche, nichts hält fest, dass er geöffnet wurde; im Backup (§10). Kein Export, kein Teilen.
 
 ### Als Bild exportieren
 

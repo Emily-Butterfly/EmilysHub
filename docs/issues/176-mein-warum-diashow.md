@@ -13,17 +13,17 @@ In einem schweren Moment nichts entscheiden müssen: Die Gründe laufen einer na
 
 ## Akzeptanzkriterien
 
-- [ ] Im Menü (⋮) der Ansicht „Diashow“, solange das Board einen Grund hat; beim Bearbeiten nicht
-- [ ] Ein Grund nach dem anderen, groß wie beim Öffnen eines Grundes (§18), in der eigenen Reihenfolge, endlos; alle 8 Sekunden weich zum nächsten
-- [ ] Antippen hält an und läuft weiter; Wischen blättert; Zurück beendet die Diashow
-- [ ] Keine Knöpfe sichtbar, außer kurz nach dem Antippen; der Bildschirm bleibt an, solange sie läuft
-- [ ] Ist auf dem Handy „Animationen entfernen“ eingeschaltet, wechselt sie ohne Übergang
-- [ ] Nichts hält fest, dass sie lief (§18)
-- [ ] SPEC.md §18 nennt die Diashow
+- [x] Im Menü (⋮) der Ansicht „Diashow“, solange das Board einen Grund hat; beim Bearbeiten nicht
+- [x] Ein Grund nach dem anderen, groß wie beim Öffnen eines Grundes (§18), in der eigenen Reihenfolge, endlos; alle 8 Sekunden weich zum nächsten
+- [x] Antippen hält an und läuft weiter; Wischen blättert; Zurück beendet die Diashow
+- [x] Keine Knöpfe sichtbar, außer kurz nach dem Antippen; der Bildschirm bleibt an, solange sie läuft
+- [x] Ist auf dem Handy „Animationen entfernen“ eingeschaltet, wechselt sie ohne Übergang
+- [x] Nichts hält fest, dass sie lief (§18)
+- [x] SPEC.md §18 nennt die Diashow
 
 ## Tests
 
-- [ ] UI: starten, weiter nach der Zeit (Testuhr), anhalten, wischen, beenden; ohne Gründe kein Menüpunkt
+- [x] UI: starten, weiter nach der Zeit (Testuhr), anhalten, wischen, beenden; ohne Gründe kein Menüpunkt
 
 ## Entscheidungen
 

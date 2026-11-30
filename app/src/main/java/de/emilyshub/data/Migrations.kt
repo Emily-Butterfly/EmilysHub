@@ -988,3 +988,21 @@ val MIGRATION_69_70 = object : Migration(69, 70) {
         db.execSQL("ALTER TABLE `languages` ADD COLUMN `slower_percent` INTEGER NOT NULL DEFAULT 70")
     }
 }
+
+/**
+ * 70 → 71: the plan for hard moments of Mein Warum (SPEC.md §18; #177): how its sections were renamed or hidden, and
+ * its entries; none yet.
+ */
+val MIGRATION_70_71 = object : Migration(70, 71) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `plan_sections` (`section` TEXT NOT NULL, `title` TEXT, " +
+                "`hidden` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`section`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `plan_entries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`section` TEXT NOT NULL, `text` TEXT NOT NULL, `position` INTEGER NOT NULL)",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_plan_entries_section` ON `plan_entries` (`section`)")
+    }
+}

@@ -27,14 +27,15 @@ import de.emilyshub.warum.BoardTheme
 import de.emilyshub.warum.Reasons
 
 /**
- * The menu (⋮) of Mein Warum as it is looked at (SPEC.md §18), only while the board has a Grund: "Als Bild exportieren",
- * after the hint that the image is not encrypted. One image goes to the file chosen in Android's file dialog, several
- * into a folder chosen once; drawn in the design the app shows now. Never shared with other apps.
+ * The menu (⋮) of Mein Warum as it is looked at (SPEC.md §18): "Mein Plan" ([onPlan]), and while the board has a Grund,
+ * "Diashow" ([onSlideshow]) and "Als Bild exportieren", after the hint that the image is not encrypted. One image goes
+ * to the file chosen in Android's file dialog, several into a folder chosen once; drawn in the design the app shows now.
+ * Never shared with other apps.
  */
 @Composable
-fun WarumMenu(reasons: Reasons, export: BoardExport) {
+fun WarumMenu(reasons: Reasons, export: BoardExport, onPlan: () -> Unit, onSlideshow: () -> Unit) {
     val board by remember(reasons) { reasons.board() }.collectAsState(initial = null)
-    if (board.isNullOrEmpty()) return
+    val hasReasons = !board.isNullOrEmpty()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
@@ -59,7 +60,11 @@ fun WarumMenu(reasons: Reasons, export: BoardExport) {
     }
 
     MoreMenu(stringResource(R.string.destination_warum), expanded = open, onExpandedChange = { open = it }) { close ->
-        MoreMenuItem(stringResource(R.string.warum_export), close) { asking = true }
+        MoreMenuItem(stringResource(R.string.warum_plan), close, onPlan)
+        if (hasReasons) {
+            MoreMenuItem(stringResource(R.string.warum_slideshow), close, onSlideshow)
+            MoreMenuItem(stringResource(R.string.warum_export), close) { asking = true }
+        }
     }
     if (asking) {
         AlertDialog(

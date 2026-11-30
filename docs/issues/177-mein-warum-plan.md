@@ -13,20 +13,21 @@ Neben dem Board ein **Plan für schwere Momente**: in eigenen Worten, was in ein
 
 ## Akzeptanzkriterien
 
-- [ ] Im Menü (⋮) der Ansicht von Mein Warum „Mein Plan“; beim ersten Öffnen leer, mit einem Satz, wozu er da ist
-- [ ] Sechs Abschnitte, der Reihe nach, jeder optional und ausblendbar, die Überschriften änderbar: **Woran ich merke, dass es schwer wird** · **Was ich selbst tun kann** · **Menschen und Orte, die mich ablenken** · **Menschen, die ich um Hilfe bitten kann** · **Fachliche Hilfe** · **Was mich sicherer macht**
-- [ ] Je Abschnitt eine Liste kurzer Einträge in eigenen Worten (bis 300 Zeichen je Eintrag); hinzufügen, ändern, verschieben, löschen wie bei den Gründen
-- [ ] Ansicht ruhig und groß lesbar, ein Abschnitt unter dem anderen; leere und ausgeblendete fehlen; bearbeitet wird über den Stift wie beim Board
-- [ ] Nichts ist vorbelegt: keine Nummern, keine Links, keine Ratschläge der App
-- [ ] Wie das Board: hinter der App-Sperre ohne eigene Sperre, nicht in der Suche, nichts hält fest, dass er geöffnet wurde (§18); im Backup
-- [ ] Kein Export, kein Teilen
-- [ ] Schema-Version eins hoch, Migration mit Test, im Backup (`docs/agents/schema-change.md`)
-- [ ] SPEC.md §18 nennt den Plan; CONTEXT.md erklärt den Begriff
+- [x] Im Menü (⋮) der Ansicht von Mein Warum „Mein Plan“; beim ersten Öffnen leer, mit einem Satz, wozu er da ist
+- [x] Sechs Abschnitte, der Reihe nach, jeder optional und ausblendbar, die Überschriften änderbar: **Woran ich merke, dass es schwer wird** · **Was ich selbst tun kann** · **Menschen und Orte, die mich ablenken** · **Menschen, die ich um Hilfe bitten kann** · **Fachliche Hilfe** · **Was mich sicherer macht**
+- [x] Je Abschnitt eine Liste kurzer Einträge in eigenen Worten (bis 300 Zeichen je Eintrag); hinzufügen, ändern, verschieben, löschen wie bei den Gründen
+  _Umgesetzt: verschoben wird über „Nach vorn“ und „Nach hinten“ im Menü eines Eintrags (auch für TalkBack); Ziehen mit langem Drücken gibt es im Plan nicht. Einträge und Überschriften werden auf einer eigenen Seite geschrieben._
+- [x] Ansicht ruhig und groß lesbar, ein Abschnitt unter dem anderen; leere und ausgeblendete fehlen; bearbeitet wird über den Stift wie beim Board
+- [x] Nichts ist vorbelegt: keine Nummern, keine Links, keine Ratschläge der App
+- [x] Wie das Board: hinter der App-Sperre ohne eigene Sperre, nicht in der Suche, nichts hält fest, dass er geöffnet wurde (§18); im Backup
+- [x] Kein Export, kein Teilen
+- [x] Schema-Version eins hoch, Migration mit Test, im Backup (`docs/agents/schema-change.md`)
+- [x] SPEC.md §18 nennt den Plan; CONTEXT.md erklärt den Begriff
 
 ## Tests
 
-- [ ] Unit: Abschnitte ausblenden und umbenennen, Einträge verschieben, Länge, Backup hin und zurück
-- [ ] UI: leer öffnen, Einträge anlegen, ansehen ohne leere Abschnitte, bearbeiten
+- [x] Unit: Abschnitte ausblenden und umbenennen, Einträge verschieben, Länge, Backup hin und zurück
+- [x] UI: leer öffnen, Einträge anlegen, ansehen ohne leere Abschnitte, bearbeiten
 
 ## Quelle
 

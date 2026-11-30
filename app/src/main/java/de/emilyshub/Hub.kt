@@ -38,6 +38,7 @@ import de.emilyshub.tracking.Tracking
 import de.emilyshub.tracking.TrackingModules
 import de.emilyshub.warum.BoardExport
 import de.emilyshub.warum.Reasons
+import de.emilyshub.warum.SafetyPlan
 import de.emilyshub.wishes.Wishes
 
 /**
@@ -65,6 +66,9 @@ interface Hub {
 
     /** Mein Warum: the Gründe, to look at in hard moments (SPEC.md §18). */
     val reasons: Reasons
+
+    /** Mein Warum's plan for hard moments (SPEC.md §18). */
+    val safetyPlan: SafetyPlan
 
     /** Mein Warum as images, the only copy of it outside its encryption (SPEC.md §18). */
     val boardExport: BoardExport

@@ -49,6 +49,7 @@ import de.emilyshub.todos.Due
 import de.emilyshub.todos.Recurrence
 import de.emilyshub.todos.RecurrenceEnd
 import de.emilyshub.todos.WakeTime
+import de.emilyshub.warum.PlanSection
 import de.emilyshub.warum.ReasonColor
 import de.emilyshub.warum.ReasonDraft
 import de.emilyshub.warum.ReasonFont
@@ -272,6 +273,33 @@ class BackupsTest {
 
         restore(older)
         assertEquals(emptyList<Any>(), everything().getValue("reasons"))
+    }
+
+    @Test
+    fun `a backup keeps the plan for hard moments, and one from before it loads with an empty plan`() {
+        val made = someOfEverything()
+        runBlocking {
+            app.safetyPlan.add(PlanSection.Helpers, "Ben schreiben")
+            app.safetyPlan.hide(PlanSection.Safety, hidden = true)
+        }
+        val now = exported()
+        val older = sealed(asOf(70, contentOf(now)), attachmentsOf(now))
+        runBlocking {
+            app.safetyPlan.parts().first().flatMap { it.entries }.forEach { app.safetyPlan.delete(it.id) }
+            app.safetyPlan.rename(PlanSection.Professionals, "")
+            app.safetyPlan.hide(PlanSection.Safety, hidden = false)
+        }
+
+        restore(now)
+        val parts = runBlocking { app.safetyPlan.parts().first() }.associateBy { it.section }
+        assertEquals(listOf("Lina anrufen", "Ben schreiben"), parts.getValue(PlanSection.Helpers).entries.map { it.text })
+        assertEquals("Meine Ärztin", parts.getValue(PlanSection.Professionals).title)
+        assertTrue(parts.getValue(PlanSection.Safety).hidden)
+        assertTrue(made.getValue("plan_entries").single() in everything().getValue("plan_entries"))
+
+        restore(older)
+        assertEquals(emptyList<Any>(), everything().getValue("plan_entries"))
+        assertEquals(emptyList<Any>(), everything().getValue("plan_sections"))
     }
 
     @Test
@@ -844,6 +872,8 @@ class BackupsTest {
             )
             app.inbox.capture("Zahnarzt anrufen\nwegen Kontrolle")
             app.reasons.save(null, ReasonDraft("Lina und ihr Lachen"))
+            app.safetyPlan.add(PlanSection.Helpers, "Lina anrufen")
+            app.safetyPlan.rename(PlanSection.Professionals, "Meine Ärztin")
             // Yesterday a Schontag (#168), with what was done on it kept.
             app.routines.rest(LocalDate.parse("2026-10-22"))
             app.flashcards.setOverallLimit(200)

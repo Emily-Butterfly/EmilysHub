@@ -108,6 +108,7 @@ import de.emilyshub.warum.BoardExport
 import de.emilyshub.warum.BoardPicture
 import de.emilyshub.warum.ReasonFont
 import de.emilyshub.warum.Reasons
+import de.emilyshub.warum.SafetyPlan
 import de.emilyshub.wishes.Wishes
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -299,6 +300,8 @@ open class EmilysHubApplication : Application(), Hub {
 
     final override val inbox: Inbox by lazy { Inbox({ database }, clock, io) }
     final override val reasons: Reasons by lazy { Reasons({ database }, lessonFiles.vault, io) }
+
+    final override val safetyPlan: SafetyPlan by lazy { SafetyPlan({ database }, io) }
     final override val boardExport: BoardExport by lazy {
         val typefaces = ReasonFont.entries.associateWith { font ->
             fontResourceOf(font)?.let { runCatching { ResourcesCompat.getFont(this, it) }.getOrNull() } ?: Typeface.DEFAULT

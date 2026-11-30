@@ -188,6 +188,12 @@ sealed interface Destination : Serializable {
     /** The Gründe of Mein Warum opened large, from the one tapped (SPEC.md §18). */
     data class ReasonViewer(val reasonId: Long) : Destination
 
+    /** The Gründe of Mein Warum as a calm slideshow (SPEC.md §18). */
+    data object Slideshow : Destination
+
+    /** Mein Plan, the plan for hard moments of Mein Warum (SPEC.md §18). */
+    data object SafetyPlan : Destination
+
     /** Why Tracking reads Health Connect, as Health Connect asks the app to show (SPEC.md §17). */
     data object HealthRationale : Destination
 

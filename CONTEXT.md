@@ -14,6 +14,14 @@ _Avoid_: Mood Board (beschreibt nur die Form), Hope Box
 Ein Eintrag in Mein Warum: ein Text, ein Foto oder ein Foto mit Text.
 _Avoid_: Kachel, Karte, Eintrag
 
+**Mein Plan**:
+Der Plan für schwere Momente in Mein Warum: in eigenen Worten, was in einer Krise der Reihe nach hilft, in sechs Abschnitten nach der Safety Planning Intervention (Stanley und Brown); jeder Inhalt kommt von der Nutzerin. Im Code `SafetyPlan`.
+_Avoid_: Notfallplan, Krisenplan (klingt nach einem Dienst), Sicherheitsplan (nur als Herkunft)
+
+**Diashow**:
+Die Gründe von Mein Warum, einer nach dem anderen bildschirmfüllend, langsam und ohne Knöpfe, damit in einem schweren Moment nichts zu entscheiden ist.
+_Avoid_: Slideshow (nur im Code), Präsentation
+
 ### Heute
 
 **Schontag**:
@@ -70,7 +78,8 @@ _Avoid_: Anhänge (heißen nur die der Sessions), Speicher, Vault (nur im Code)
 
 ## Relationships
 
-- **Mein Warum** hält beliebig viele **Gründe**
+- **Mein Warum** hält beliebig viele **Gründe** und einen **Mein Plan**; die **Diashow** zeigt die Gründe
+- Ein Eintrag in **Mein Plan** ist kein **Grund**
 - An einem **Schontag** **ruhen** die Routinen ohne „Auch am Schontag“; das **Tagespensum** nimmt an ihm keine neuen Karten
 - Eine **Sprache** hat an jedem Tag ein **Tagespensum**; eine **Runde** fragt es ab, oder die Karten eines Themas, die zu keinem Tagespensum zählen
 - Ein **Abgleich** bringt eine **Vokabeldatei** in die Karten einer **Sprache**; eine Karte aus ihr kennt den Schlüssel ihrer Vokabel

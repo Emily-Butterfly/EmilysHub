@@ -69,13 +69,16 @@ import de.emilyshub.todos.Todo
 import de.emilyshub.todos.TodoChecklistItem
 import de.emilyshub.todos.TodoWithDetails
 import de.emilyshub.todos.WakeTime
+import de.emilyshub.warum.PlanSection
 import de.emilyshub.warum.Reason
 import de.emilyshub.warum.ReasonColor
 import de.emilyshub.warum.ReasonFont
 import de.emilyshub.warum.ReasonLook
 import de.emilyshub.warum.ReasonSize
+import de.emilyshub.warum.SafetyPlan
 import de.emilyshub.wishes.Wish
 import de.emilyshub.wishes.WishWithTags
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import net.zetetic.database.sqlcipher.SQLiteDatabase as SQLCipherDatabase
@@ -1470,6 +1473,26 @@ class HubDatabaseMigrationTest {
             val listened = checkNotNull(languages.language(1))
             assertEquals(true to 60, listened.listening to listened.slowerPercent)
             assertEquals("its cards stay", "หนังสือ", database.cards().card(1)?.front)
+        }
+    }
+
+    @Test
+    fun `version 70 moves to version 71 with an empty plan for hard moments and then its entries and sections are kept`() {
+        createAtVersion(70) {
+            it.execSQL("INSERT INTO reasons (id, text, position) VALUES (1, 'Lina', 0)")
+        }
+
+        withMigratedDatabase { database ->
+            val plan = SafetyPlan({ database }, Dispatchers.Unconfined)
+            assertTrue(plan.parts().first().all { it.title == null && !it.hidden && it.entries.isEmpty() })
+            plan.add(PlanSection.Helpers, "Lina anrufen")
+            plan.rename(PlanSection.Helpers, "Meine Leute")
+            plan.hide(PlanSection.Safety, hidden = true)
+            val parts = plan.parts().first().associateBy { it.section }
+            assertEquals(listOf("Lina anrufen"), parts.getValue(PlanSection.Helpers).entries.map { it.text })
+            assertEquals("Meine Leute", parts.getValue(PlanSection.Helpers).title)
+            assertTrue(parts.getValue(PlanSection.Safety).hidden)
+            assertEquals("the reasons stay", listOf("Lina"), database.reasons().all().map { it.text })
         }
     }
 

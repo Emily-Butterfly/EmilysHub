@@ -8,9 +8,13 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
+import android.provider.Settings
+import android.view.View
+import android.view.ViewGroup
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -39,6 +43,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.emilyshub.data.Saving
+import de.emilyshub.ui.warum.FADE_MILLIS
+import de.emilyshub.ui.warum.SLIDE_MILLIS
 import de.emilyshub.warum.Reason
 import de.emilyshub.warum.ReasonColor
 import de.emilyshub.warum.ReasonDraft
@@ -365,18 +371,137 @@ class MeinWarumScreenTest {
     }
 
     @Test
-    fun `an empty board offers no export, nor does the board while it is edited`() {
+    fun `an empty board offers neither export nor slideshow but the plan, and the board edited has no menu`() {
         launchApp().use {
             openWarum()
-            compose.onNodeWithContentDescription("Mehr zu „Mein Warum“").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Mehr zu „Mein Warum“").performClick()
+            compose.onNode(hasText("Mein Plan") and hasAnyAncestor(isPopup())).assertIsDisplayed()
+            compose.onNode(hasText("Diashow") and hasAnyAncestor(isPopup())).assertDoesNotExist()
+            compose.onNode(hasText("Als Bild exportieren") and hasAnyAncestor(isPopup())).assertDoesNotExist()
         }
         reason("Lina")
-        launchApp().use {
+        launchApp().use { scenario ->
             openWarum()
-            compose.onNodeWithContentDescription("Mehr zu „Mein Warum“").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Mehr zu „Mein Warum“").performClick()
+            compose.onNode(hasText("Diashow") and hasAnyAncestor(isPopup())).assertIsDisplayed()
+            compose.onNode(hasText("Als Bild exportieren") and hasAnyAncestor(isPopup())).assertIsDisplayed()
+            compose.onNode(hasText("Mein Plan") and hasAnyAncestor(isPopup())).performClick()
+            compose.onNode(isHeading() and hasText("Mein Plan")).assertIsDisplayed()
+            scenario.pressBack()
             compose.onNodeWithContentDescription("Bearbeiten").performClick()
             compose.onNodeWithContentDescription("Mehr zu „Mein Warum“").assertDoesNotExist()
         }
+    }
+
+    @Test
+    fun `the slideshow runs through the reasons in their order and round again, pauses on a tap, is swiped, and back ends it`() {
+        reason("Das Meer")
+        reason("Lina")
+
+        launchApp().use { scenario ->
+            openWarum()
+            slideshow()
+            showing("Lina")
+            // No buttons, and the screen stays on.
+            compose.onNodeWithContentDescription("Diashow beenden").assertDoesNotExist()
+            scenario.onActivity { assertTrue(it.keepsScreenOn()) }
+
+            pass(SLIDE_MILLIS)
+            showing("Das Meer")
+            pass(SLIDE_MILLIS)
+            showing("Lina")
+
+            // A tap pauses it, its buttons show briefly.
+            compose.onRoot().performTouchInput { click() }
+            compose.onNodeWithContentDescription("Weiterlaufen").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Diashow beenden").assertIsDisplayed()
+            pass(SLIDE_MILLIS)
+            showing("Lina")
+            compose.onNodeWithContentDescription("Diashow beenden").assertDoesNotExist()
+
+            // Another resumes it.
+            compose.onRoot().performTouchInput { click() }
+            compose.onNodeWithContentDescription("Anhalten").assertIsDisplayed()
+            pass(SLIDE_MILLIS)
+            showing("Das Meer")
+
+            compose.onRoot().performTouchInput { swipeLeft() }
+            compose.waitForIdle()
+            showing("Lina")
+
+            scenario.pressBack()
+            compose.onNode(isHeading() and hasText("Mein Warum")).assertIsDisplayed()
+            scenario.onActivity { assertFalse(it.keepsScreenOn()) }
+        }
+    }
+
+    @Test
+    fun `with the phone's animations removed, the slideshow goes to the next without a fade`() {
+        Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        reason("Das Meer")
+        reason("Lina")
+
+        launchApp().use {
+            openWarum()
+            slideshow()
+            showing("Lina")
+            compose.mainClock.autoAdvance = false
+            compose.mainClock.advanceTimeBy(SLIDE_MILLIS + FRAME_MILLIS)
+            // At once, not one fading into the other.
+            compose.onNodeWithText("Lina").assertDoesNotExist()
+            showing("Das Meer")
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun `the slideshow fades from one reason into the next`() {
+        reason("Das Meer")
+        reason("Lina")
+
+        launchApp().use {
+            openWarum()
+            slideshow()
+            compose.mainClock.autoAdvance = false
+            compose.mainClock.advanceTimeBy(SLIDE_MILLIS + FADE_MILLIS / 2)
+            // Both, the one going and the one coming, in the same place.
+            val going = compose.onNodeWithText("Lina").fetchSemanticsNode().boundsInRoot
+            val coming = compose.onNodeWithText("Das Meer").fetchSemanticsNode().boundsInRoot
+            assertEquals(going.center.x, coming.center.x, 1f)
+            compose.mainClock.autoAdvance = true
+            compose.waitForIdle()
+            showing("Das Meer")
+        }
+    }
+
+    private fun ActivityScenario<MainActivity>.pressBack() {
+        compose.waitForIdle()
+        onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+    }
+
+    /** Lets [millis] pass on the test's clock, as the slideshow sees it, and what they start finish. */
+    private fun pass(millis: Long) {
+        compose.mainClock.advanceTimeBy(millis)
+        compose.waitForIdle()
+    }
+
+    private fun slideshow() {
+        compose.onNodeWithContentDescription("Mehr zu „Mein Warum“").performClick()
+        compose.onNode(hasText("Diashow") and hasAnyAncestor(isPopup())).performClick()
+    }
+
+    /** That the slideshow shows the reason that says [text], and only it. */
+    private fun showing(text: String) {
+        compose.onNodeWithText(text).assertIsDisplayed()
+        compose.onAllNodesWithText(if (text == "Lina") "Das Meer" else "Lina").fetchSemanticsNodes()
+            .forEach { node -> assertFalse("$text alone", node.boundsInRoot.overlaps(compose.onRoot().fetchSemanticsNode().boundsInRoot)) }
+    }
+
+    /** Whether some view of the activity keeps the screen on. */
+    private fun MainActivity.keepsScreenOn(): Boolean {
+        fun View.keeps(): Boolean = keepScreenOn || (this is ViewGroup && (0 until childCount).any { getChildAt(it).keeps() })
+        return window.decorView.keeps()
     }
 
     /** The request the app made of another app last, if any, without answering it. */
@@ -437,3 +562,6 @@ class MeinWarumScreenTest {
 
     private fun texts() = runBlocking { app.reasons.board().first().map { it.text } }
 }
+
+/** About one frame, at 60 a second. */
+private const val FRAME_MILLIS = 16L

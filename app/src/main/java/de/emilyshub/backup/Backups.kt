@@ -323,6 +323,7 @@ class Backups(
             "lesson_attachments" to dao::lessonAttachments, "inbox" to dao::inbox,
             "runs" to dao::runs, "cards" to dao::cards, "card_reviews" to dao::cardReviews,
             "card_goals" to dao::cardGoals, "card_settings" to dao::cardSettings, "reasons" to dao::reasons,
+            "plan_sections" to dao::planSections, "plan_entries" to dao::planEntries,
         )
         check(reads.keys == tables) { "Each table is to be read back: ${tables - reads.keys}" }
         try {

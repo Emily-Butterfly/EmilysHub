@@ -158,6 +158,8 @@ import de.emilyshub.ui.warum.FontLicensesScreen
 import de.emilyshub.ui.warum.ReasonEditorScreen
 import de.emilyshub.ui.warum.ReasonEditorTarget
 import de.emilyshub.ui.warum.ReasonViewerScreen
+import de.emilyshub.ui.warum.SafetyPlanScreen
+import de.emilyshub.ui.warum.SlideshowScreen
 import de.emilyshub.ui.warum.ReasonsBoard
 import de.emilyshub.ui.warum.WarumMenu
 import de.emilyshub.ui.wishes.WishEditorScreen
@@ -430,6 +432,8 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
                 is Destination.ReasonEditor -> ReasonEditorScreen(hub.reasons, top.target, onClose = back, onOpenLicenses = { open(Destination.FontLicenses) })
                 Destination.FontLicenses -> FontLicensesScreen(onBack = back)
                 is Destination.ReasonViewer -> ReasonViewerScreen(hub.reasons, top.reasonId, onBack = back)
+                Destination.Slideshow -> SlideshowScreen(hub.reasons, onBack = back)
+                Destination.SafetyPlan -> SafetyPlanScreen(hub.safetyPlan, onBack = back)
                 Destination.LanguageList ->
                     LanguageListScreen(hub.languages, hub.speech, onOpen = { open(Destination.LanguagePage(it)) }, onBack = back)
                 Destination.TeacherList ->
@@ -633,8 +637,14 @@ private fun TopLevelScaffold(
                                 )
                             }
                         }
-                        // Its menu only as it is looked at, with "Als Bild exportieren" (SPEC.md §18).
-                        if (moreOpen == MoreEntry.Warum && !tabs.warumEditing) WarumMenu(hub.reasons, hub.boardExport)
+                        // Its menu only as it is looked at, with Mein Plan, the slideshow and "Als Bild exportieren" (SPEC.md §18).
+                        if (moreOpen == MoreEntry.Warum && !tabs.warumEditing) {
+                            WarumMenu(
+                                hub.reasons, hub.boardExport,
+                                onPlan = { open(Destination.SafetyPlan) },
+                                onSlideshow = { open(Destination.Slideshow) },
+                            )
+                        }
                         // On Heute, not yesterday, practising the cards while some are open today, left of the "€" (SPEC.md §1; #158).
                         if (current == TopLevelDestination.Today && !yesterday) {
                             PractiseCardsButton(hub.flashcards, hub.day, onPractise = { open(Destination.Practice(it)) })

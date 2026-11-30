@@ -79,7 +79,7 @@ fun ReasonViewerScreen(reasons: Reasons, reasonId: Long, onBack: () -> Unit) {
 
 /** A reason as large as the screen lets it be, in its middle, its place among all ([place]) told to TalkBack. */
 @Composable
-private fun Large(reason: Reason, place: String) {
+internal fun Large(reason: Reason, place: String) {
     BoxWithConstraints(Modifier.fillMaxSize().background(backgroundOf(reason.look))) {
         Box(
             contentAlignment = Alignment.Center,
@@ -100,7 +100,7 @@ private fun Large(reason: Reason, place: String) {
  * place among all ([place]) told to TalkBack.
  */
 @Composable
-private fun LargePhoto(reasons: Reasons, reason: Reason, photo: String, place: String) {
+internal fun LargePhoto(reasons: Reasons, reason: Reason, photo: String, place: String) {
     val bytes by produceState<ByteArray?>(null, reasons, photo) { value = reasons.photo(photo) }
     Column(Modifier.fillMaxSize().semantics { stateDescription = place }) {
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentAlignment = Alignment.Center) {
