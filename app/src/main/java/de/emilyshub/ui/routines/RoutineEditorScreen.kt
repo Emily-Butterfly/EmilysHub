@@ -33,7 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
@@ -249,8 +248,9 @@ fun RoutineEditorScreen(
                 label = { Text(stringResource(R.string.routine_name)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
-                // On to the next field; with none to take it, as the times are chosen by tapping, the keyboard goes.
-                keyboardActions = KeyboardActions(onNext = { if (!focusManager.moveFocus(FocusDirection.Next)) focusManager.clearFocus() }),
+                // What follows is chosen by tapping (times, repetition), so the keyboard goes: moving on would come
+                // round to the name again, as the only field to take the focus on a touch screen.
+                keyboardActions = KeyboardActions(onNext = { focusManager.clearFocus() }),
                 isError = DraftProblem.NameTooLong in problems || (showMissingName && DraftProblem.NameMissing in problems),
                 supportingText = {
                     when {
