@@ -279,7 +279,7 @@ Aus der Durchsicht der App vom 30.11.2026; die Nutzerin hat den Ideen zugestimmt
 
 ## Etappe 20 – Energie & schnelles Einsortieren
 
-Aus der Durchsicht von Code und App vom 01.12.2026; die Nutzerin hat zwei der vorgeschlagenen Features gewählt und die offenen Einzelheiten am selben Tag abgestimmt. Sammel-Issue #182. #183 zählt die Schema-Version hoch und kommt zuerst; #184 und #185 bauen darauf auf, #186 ist unabhängig.
+Aus der Durchsicht von Code und App vom 01.12.2026; die Nutzerin hat zwei der vorgeschlagenen Features gewählt und die offenen Einzelheiten am selben Tag abgestimmt. Sammel-Issue #182. #183 zählt die Schema-Version hoch und kommt zuerst; #184 und #185 bauen darauf auf, #186 und #189 sind unabhängig.
 
 | # | Slice | Art | Blockiert durch |
 |---|---|---|---|
@@ -287,6 +287,7 @@ Aus der Durchsicht von Code und App vom 01.12.2026; die Nutzerin hat zwei der vo
 | 184 | [Heute: Energie im Schontag-Dialog und im Wochenrückblick](184-energie-schontag-wochenrueckblick.md) | 🤖 | 183 |
 | 185 | [Tracking: schwere Einträge als Vorschlag einer Anstrengung](185-tracking-vorschlag-aus-energie.md) | 🤖 | 183 |
 | 186 | [Eingang: erkannten Termin in einem Tippen als To-do anlegen](186-eingang-todo-mit-einem-tippen.md) | 🤖 | – |
+| 189 | [Heute: großer Knopf für Morgen- und Abendeintrag](189-heute-tracking-knopf.md) | 🤖 | – |
 
 ## Einzeltickets
 
