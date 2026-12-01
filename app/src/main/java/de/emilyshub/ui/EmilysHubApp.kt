@@ -67,11 +67,13 @@ import de.emilyshub.ledger.Ledger
 import de.emilyshub.ledger.Subscriptions
 import de.emilyshub.notes.Notes
 import de.emilyshub.places.Places
+import de.emilyshub.routines.OpensTracking
 import de.emilyshub.routines.Routines
 import de.emilyshub.search.Search
 import de.emilyshub.stats.StreakRule
 import de.emilyshub.tags.Tags
 import de.emilyshub.today.Heute
+import de.emilyshub.today.SavedEntries
 import de.emilyshub.todos.Todos
 import de.emilyshub.ui.backups.BackupScreen
 import de.emilyshub.ui.backups.BackupWarningCard
@@ -146,6 +148,7 @@ import de.emilyshub.ui.today.PractiseCardsButton
 import de.emilyshub.ui.today.StreakFlameButton
 import de.emilyshub.ui.today.TodayScreen
 import de.emilyshub.ui.today.YesterdayScreen
+import de.emilyshub.ui.today.rememberEntryButton
 import de.emilyshub.ui.today.rememberHeute
 import de.emilyshub.ui.todos.TodoArchiveScreen
 import de.emilyshub.ui.todos.TodoEditorScreen
@@ -285,6 +288,13 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
         }
         yesterday = false
     }
+    // The big button on Heute (#189): the day's morning or evening entry, as "Eintragen" on a routine opens it.
+    val trackEntry = { opens: OpensTracking ->
+        val now = hub.day.now().atZone(hub.day.zone())
+        tabs = tabs.track(TrackingErrand.of(occurrenceId = null, opens, now, from = current))
+        current = TopLevelDestination.More
+        yesterday = false
+    }
     LaunchedEffect(opening) {
         when (opening) {
             null -> return@LaunchedEffect
@@ -344,10 +354,17 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
             open = open,
             startRun = startRun,
             track = { occurrenceId -> scope.launchNow { track(occurrenceId) } },
+            trackEntry = trackEntry,
             onErrandSaved = {
-                // Only one still open: answered meanwhile, say while Tracking was locked, it stays as it was.
                 tabs.errand?.let { errand ->
-                    scope.launchNow { if (hub.routines.tracking(errand.occurrenceId) != null) hub.routines.markDone(errand.occurrenceId) }
+                    scope.launchNow {
+                        // For Heute's button to go until its next window (#189): that it was saved, nothing of it.
+                        errand.entry?.let { (opens, day) -> hub.settings.setEntrySaved(opens, day) }
+                        // Only one still open: answered meanwhile, say while Tracking was locked, it stays as it was.
+                        errand.occurrenceId?.let { occurrence ->
+                            if (hub.routines.tracking(occurrence) != null) hub.routines.markDone(occurrence)
+                        }
+                    }
                 }
                 changeTabs(tabs.closeMore())
             },
@@ -545,7 +562,8 @@ private fun AskOnceSomethingReminds(routines: Routines, todos: Todos, subscripti
  * tapped there opens over them ([open]). What is open in Sonstiges shows its name in the bar, with the arrow back to the
  * list, back within it as [TabViews.backInMore] has it. Heute shows [yesterday] instead, to catch up on, as [onYesterdayChange] has it,
  * and its blocks open as [folds] has it ([onFoldsChange]); "Starten" there starts a run ([startRun]), "Eintragen" opens a
- * routine's entry of Tracking ([track], #169), which once saved there says so ([onErrandSaved]).
+ * routine's entry of Tracking ([track], #169), as does its big button ([trackEntry], #189), which once saved there says
+ * so ([onErrandSaved]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -562,6 +580,7 @@ private fun TopLevelScaffold(
     open: (Destination) -> Unit,
     startRun: (occurrenceId: Long, routineId: Long) -> Unit,
     track: (occurrenceId: Long) -> Unit,
+    trackEntry: (OpensTracking) -> Unit,
     onErrandSaved: () -> Unit,
 ) {
     // Only while Heute shows, for its list and its flame alike, so that both turn to the new day together; none until
@@ -727,6 +746,8 @@ private fun TopLevelScaffold(
                     onOpenWeekReview = { open(Destination.WeekReview(it)) },
                     onPractise = { open(Destination.Practice(it)) },
                     energyBudget = hub.settings.current?.energyBudget,
+                    entryButton = rememberEntryButton(hub.day, hub.settings.current?.savedEntries ?: SavedEntries()),
+                    onOpenEntry = trackEntry,
                 )
             }
             TopLevelDestination.Routines -> RoutinesScreen(

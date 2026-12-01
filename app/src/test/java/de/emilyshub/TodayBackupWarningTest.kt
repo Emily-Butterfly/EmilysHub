@@ -13,11 +13,13 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 import java.time.Instant
 
 /** Heute tells when the last backup is over 30 days old or failed (SPEC.md §10), and leads to the backups. */
 @RunWith(AndroidJUnit4::class)
+@Config(qualifiers = "w411dp-h915dp") // the Galaxy A52: from 06:00 to 10:00 the big button for the morning entry stands above (#189)
 class TodayBackupWarningTest {
 
     @get:Rule

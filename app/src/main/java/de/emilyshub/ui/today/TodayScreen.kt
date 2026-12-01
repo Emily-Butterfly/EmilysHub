@@ -52,6 +52,7 @@ import de.emilyshub.ledger.SubscriptionReminder
 import de.emilyshub.routines.DueRoutine
 import de.emilyshub.routines.Energy
 import de.emilyshub.routines.OccurrenceStatus
+import de.emilyshub.routines.OpensTracking
 import de.emilyshub.stats.ReviewWeek
 import de.emilyshub.stats.StreakRule
 import de.emilyshub.today.Heute
@@ -108,7 +109,8 @@ data class HeuteFolds(val overdue: Boolean = false, val past: Boolean = false)
  * ([TodayHeatmap]). Nothing until all of it is there, so that Heute does not say there is nothing before it comes.
  * Under the date, the line a thought is captured in and the way to the Eingang ([capture], SPEC.md §16), and the way
  * to yesterday, to catch up on it ([onOpenYesterday], [YesterdayScreen]). Under the date, what the day asks of energy,
- * beside the [energyBudget] if one is set (#183).
+ * beside the [energyBudget] if one is set (#183). Right under the date, before the line for thoughts, the big button
+ * for the morning or evening entry of Tracking while it is due ([entryButton], [onOpenEntry]; #189).
  */
 @Composable
 fun TodayScreen(
@@ -129,6 +131,8 @@ fun TodayScreen(
     onPractise: (languageId: Long) -> Unit = {},
     capture: @Composable () -> Unit = {},
     energyBudget: Int? = null,
+    entryButton: OpensTracking? = null,
+    onOpenEntry: (OpensTracking) -> Unit = {},
 ) {
     day ?: return
     val scope = rememberCoroutineScope()
@@ -186,6 +190,7 @@ fun TodayScreen(
                     .padding(contentPadding),
             ) {
                 DateLine(day, energyBudget, onRest = rest, onUnrest = unrest)
+                entryButton?.let { EntryButtonRow(it, onOpenEntry) }
                 capture()
                 ToYesterday(onOpenYesterday)
                 warnings()
@@ -198,6 +203,7 @@ fun TodayScreen(
         } else {
             LazyColumn(contentPadding = contentPadding) {
                 item(key = "date") { DateLine(day, energyBudget, onRest = rest, onUnrest = unrest) }
+                entryButton?.let { opens -> item(key = "entry-button") { EntryButtonRow(opens, onOpenEntry) } }
                 item(key = "capture") { Column { capture() } }
                 item(key = "yesterday") { ToYesterday(onOpenYesterday) }
                 item(key = "warnings") { Column { warnings() } }

@@ -28,6 +28,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
 /**
  * Pinning and linking notes (SPEC.md §7): folders and notes pinned come first, folders before notes; a note pinned on
@@ -42,6 +43,7 @@ class NotePinsAndLinksScreenTest {
     private val app = ApplicationProvider.getApplicationContext<TestApplication>()
 
     @Test
+    @Config(qualifiers = "w411dp-h915dp") // the Galaxy A52, with the big button for the morning entry above (#189)
     fun `pinned folders and notes come first, and a note pinned on Heute shows there, opens, and is taken off again`() {
         runBlocking {
             app.notes.sort(Container(), NoteSort.Name)
