@@ -37,6 +37,12 @@ fun dayEnergy(entries: List<TodayEntry>): Int? =
     entries.filter { !it.skipped }.mapNotNull { it.energy }.takeIf { it.isNotEmpty() }?.sumOf { it.points }
 
 /**
+ * The to-dos of the Schontag dialog (SPEC.md §1; #168, #184) in their order: those with an energy first, the heaviest at
+ * the top, so that what asks most of the day is seen first; then those without; alike, in the order given.
+ */
+fun heaviestFirst(todos: List<DueTodo>): List<DueTodo> = todos.sortedByDescending { it.energy?.points ?: 0 }
+
+/**
  * Heute in its order (SPEC.md §1, §5): the overdue to-dos at the very top, the longest overdue first; then the to-dos
  * due on the day without a time; then the routines and the to-dos with a time, by it, a routine first at the same
  * time. A to-do ticked off stays where it was due, one ticked off overdue among those without a time.

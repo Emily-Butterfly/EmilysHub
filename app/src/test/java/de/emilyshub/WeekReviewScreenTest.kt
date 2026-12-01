@@ -13,9 +13,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.emilyshub.routines.Energy
 import de.emilyshub.routines.OccurrenceStatus.Done
 import de.emilyshub.routines.OccurrenceStatus.Missed
 import de.emilyshub.todos.Due
+import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -84,7 +86,23 @@ class WeekReviewScreenTest {
             // Nothing for what was not there: no expenses, no goals, no "0".
             compose.onNodeWithText("Ausgaben", substring = true).assertDoesNotExist()
             compose.onNodeWithText("Ziel", substring = true).assertDoesNotExist()
+            compose.onNodeWithText("Energie", substring = true).assertDoesNotExist()
             compose.onNodeWithText(" 0 ", substring = true).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `with energy done in the week, it says Energie erledigt among the numbers`() {
+        val yoga = app.routine("Yoga", "07:30", energy = Energy.Medium)
+        app.history(yoga, "2026-10-19" to Done, "2026-10-20" to Done, "2026-10-21" to Missed)
+        app.clock.now = Instant.parse("2026-10-25T15:30:00Z") // Sunday, 16:30
+        runBlocking { app.todos.markDone(app.todo("Rezept abholen", energy = Energy.Light)) }
+
+        launchApp().use {
+            compose.onNodeWithText("Deine Woche").performClick()
+
+            // Yoga 2 + 2, Rezept abholen 1.
+            compose.onNodeWithText("Energie erledigt: 5").performScrollTo().assertIsDisplayed()
         }
     }
 

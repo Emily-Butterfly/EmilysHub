@@ -116,6 +116,7 @@ private fun DoneLines(done: DoneInWeek) {
         Line(pluralStringResource(R.plurals.week_review_todos_done, todos.count, todos.count))
         Titles(todos.titles)
     }
+    done.energy?.let { Line(stringResource(R.string.week_review_energy, it)) }
     if (done.goals.isNotEmpty()) {
         Line(pluralStringResource(R.plurals.week_review_goals, done.goals.size, done.goals.size))
         Titles(done.goals)

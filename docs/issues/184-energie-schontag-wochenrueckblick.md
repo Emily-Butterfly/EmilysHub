@@ -13,14 +13,14 @@ Die Energie aus #183 hilft auch an den beiden Stellen, an denen der Tag oder die
 
 ## Akzeptanzkriterien
 
-- [ ] **Schontag-Dialog** (§1): jedes To-do nennt seine Energie („Rezept abholen · mittel“); die mit Energie stehen zuerst, die schwersten oben, dann die ohne; weiterhin keins vorab angekreuzt
-- [ ] **Wochenrückblick** (§8), „Diese Woche“: „Energie erledigt: 34“, die Summe der Energie der in der Woche erledigten Routinen und abgehakten To-dos; neutral wie die übrigen Zahlen, ohne Vergleich mit dem Budget oder mit Vorwochen; ohne Energie in der Woche fehlt die Zeile
-- [ ] SPEC.md §1 und §8 nennen beides
+- [x] **Schontag-Dialog** (§1): jedes To-do nennt seine Energie („Rezept abholen · mittel“); die mit Energie stehen zuerst, die schwersten oben, dann die ohne; weiterhin keins vorab angekreuzt
+- [x] **Wochenrückblick** (§8), „Diese Woche“: „Energie erledigt: 34“, die Summe der Energie der in der Woche erledigten Routinen und abgehakten To-dos; neutral wie die übrigen Zahlen, ohne Vergleich mit dem Budget oder mit Vorwochen; ohne Energie in der Woche fehlt die Zeile
+- [x] SPEC.md §1 und §8 nennen beides
 
 ## Tests
 
-- [ ] Unit: Reihenfolge im Schontag-Dialog; Summe im Wochenrückblick ohne Übersprungenes und Ruhendes, Woche ohne Energie
-- [ ] UI: Schontag-Dialog mit Energie; Wochenrückblick mit und ohne Zeile
+- [x] Unit: Reihenfolge im Schontag-Dialog; Summe im Wochenrückblick ohne Übersprungenes und Ruhendes, Woche ohne Energie
+- [x] UI: Schontag-Dialog mit Energie; Wochenrückblick mit und ohne Zeile
 
 ## Entscheidungen
 

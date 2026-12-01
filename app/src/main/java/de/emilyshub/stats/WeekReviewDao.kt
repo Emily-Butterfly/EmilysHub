@@ -5,6 +5,7 @@ import androidx.room.Query
 import de.emilyshub.languages.Card
 import de.emilyshub.ledger.BookingKind
 import de.emilyshub.ledger.Subscription
+import de.emilyshub.routines.Energy
 import de.emilyshub.routines.OccurrenceOutcome
 import de.emilyshub.wishes.WishStatus
 import java.time.Instant
@@ -12,6 +13,9 @@ import java.time.LocalDate
 
 /** A routine's name, by its id. */
 data class RoutineName(val id: Long, val name: String)
+
+/** A routine's energy, by its id. */
+data class RoutineEnergy(val id: Long, val energy: Energy)
 
 /** An exam with the name of its language. */
 data class ExamOfLanguage(val name: String, val language: String, val date: LocalDate)
@@ -32,6 +36,14 @@ interface WeekReviewDao {
     /** The titles of the to-dos ticked off from [from] to before [until], in the order they were. */
     @Query("SELECT title FROM todos WHERE done_at >= :from AND done_at < :until ORDER BY done_at, title")
     suspend fun todosDone(from: Instant, until: Instant): List<String>
+
+    /** The energies of the routines that have one (#183, #184). */
+    @Query("SELECT id, energy FROM routines WHERE energy IS NOT NULL")
+    suspend fun routineEnergies(): List<RoutineEnergy>
+
+    /** The energies of the to-dos ticked off from [from] to before [until] that have one (#184). */
+    @Query("SELECT energy FROM todos WHERE done_at >= :from AND done_at < :until AND energy IS NOT NULL")
+    suspend fun todoEnergiesDone(from: Instant, until: Instant): List<Energy>
 
     /** The titles of the goals reached from [from] to [to], in the order they were. */
     @Query("SELECT title FROM wishes WHERE status = :done AND done_on BETWEEN :from AND :to ORDER BY done_on, title")

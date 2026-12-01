@@ -59,7 +59,8 @@ internal fun RestDayButton(restDay: Boolean, onRest: () -> Unit, onUnrest: () ->
 
 /**
  * Asks which of today's [todos] go to tomorrow, as the day became a Schontag (#168): each to tick, none ticked at
- * first; [onMove] those ticked, the rest staying, or [onKeep] all.
+ * first, each with its energy if it has one ("Rezept abholen · mittel", #184), in the order given; [onMove] those
+ * ticked, the rest staying, or [onKeep] all.
  */
 @Composable
 internal fun RestDayTodosDialog(todos: List<DueTodo>, onMove: (List<DueTodo>) -> Unit, onKeep: () -> Unit) {
@@ -84,7 +85,7 @@ internal fun RestDayTodosDialog(todos: List<DueTodo>, onMove: (List<DueTodo>) ->
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Checkbox(checked = ticked, onCheckedChange = null)
-                        Text(todo.title, modifier = Modifier.padding(start = 12.dp))
+                        Text(withEnergy(todo.title, todo.energy), modifier = Modifier.padding(start = 12.dp))
                     }
                 }
             }

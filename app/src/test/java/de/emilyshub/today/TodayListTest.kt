@@ -214,6 +214,23 @@ class TodayListTest {
         assertEquals(1, dayEnergy(listOf(TodayEntry.OfTodo(todo("Leicht", Due.On(today), energy = Energy.Light)))))
     }
 
+    @Test
+    fun `the Schontag dialog names the to-dos with energy first, the heaviest at the top, then those without, else in Heute's order`() {
+        val todos = listOf(
+            todo("Arzt", Due.At(today, LocalTime.of(9, 0))),
+            todo("Rezept abholen", Due.On(today), energy = Energy.Medium),
+            todo("Müll", Due.On(today), energy = Energy.Light),
+            todo("Umzugskisten", Due.On(today), energy = Energy.Heavy),
+            todo("Post", Due.On(today)),
+            todo("Bank", Due.On(today), energy = Energy.Medium),
+        )
+
+        assertEquals(
+            listOf("Umzugskisten", "Rezept abholen", "Bank", "Müll", "Arzt", "Post"),
+            heaviestFirst(todos).map { it.title },
+        )
+    }
+
     private fun routine(
         name: String,
         time: String,

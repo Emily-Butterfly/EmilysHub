@@ -255,6 +255,7 @@
         <item quantity="one">%d To-do abgehakt</item>
         <item quantity="other">%d To-dos abgehakt</item>
     </plurals>
+    <string name="week_review_energy">Energie erledigt: %1$d</string>
     <plurals name="week_review_goals">
         <item quantity="one">%d Ziel erreicht</item>
         <item quantity="other">%d Ziele erreicht</item>

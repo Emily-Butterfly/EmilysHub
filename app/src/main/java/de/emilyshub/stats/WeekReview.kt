@@ -2,6 +2,7 @@ package de.emilyshub.stats
 
 import de.emilyshub.data.InputText
 import de.emilyshub.languages.Card
+import de.emilyshub.routines.Energy
 import de.emilyshub.routines.OccurrenceOutcome
 import de.emilyshub.routines.OccurrenceStatus
 import java.io.Serializable
@@ -79,7 +80,8 @@ data class WeekReview(val week: ReviewWeek, val done: DoneInWeek, val coming: Co
 
         /**
          * The review of [week] from what [WeekReviews] read: the [outcomes] of the routines' occurrences up to its Sunday
-         * and their [names], the [todosDone] in it, by their title, the [goalsReached], the [lessonMinutes], the [practised]
+         * and their [names], the [todosDone] in it, by their title, the [energies] of the routines and those of the to-dos
+         * done ([todoEnergies]), the [goalsReached], the [lessonMinutes], the [practised]
          * answers to cards and the [cards] with their answers ([cardReviews]), the [expensesCents], the [restDays], and of
          * the next week the [todosDue], the [subscriptions] whose last day to cancel lies in it and the [exams].
          */
@@ -90,6 +92,8 @@ data class WeekReview(val week: ReviewWeek, val done: DoneInWeek, val coming: Co
             outcomes: List<OccurrenceOutcome>,
             names: Map<Long, String>,
             todosDone: List<String>,
+            energies: Map<Long, Energy>,
+            todoEnergies: List<Energy>,
             goalsReached: List<String>,
             lessonMinutes: Long,
             practised: List<Instant>,
@@ -103,7 +107,9 @@ data class WeekReview(val week: ReviewWeek, val done: DoneInWeek, val coming: Co
         ): WeekReview {
             val inWeek = outcomes.filter { it.date in week }
             val due = inWeek.count { it.status in DUE }
-            val routines = RoutinesDone(done = inWeek.count { it.status == OccurrenceStatus.Done }, of = due).takeIf { due > 0 }
+            val doneInWeek = inWeek.filter { it.status == OccurrenceStatus.Done }
+            val energy = (doneInWeek.mapNotNull { energies[it.routineId] } + todoEnergies).takeIf { it.isNotEmpty() }?.sumOf { it.points }
+            val routines = RoutinesDone(done = doneInWeek.size, of = due).takeIf { due > 0 }
             val streak = longestStreak(outcomes.filter { !it.date.isAfter(week.sunday) }, inWeek.map { it.routineId }.toSet(), names)
             val days = practised.map { it.atZone(zone).toLocalDate() }.filter { it in week }.toSet().size
             val languages = LanguagesInWeek(lessonMinutes, days, newlySure(week, cards, cardReviews, zone))
@@ -113,6 +119,7 @@ data class WeekReview(val week: ReviewWeek, val done: DoneInWeek, val coming: Co
                     routines = routines,
                     longestStreak = streak,
                     todos = Titled.of(todosDone),
+                    energy = energy,
                     goals = goalsReached,
                     languages = languages.takeIf { !it.isEmpty },
                     expensesCents = expensesCents.takeIf { it > 0 },
@@ -169,20 +176,23 @@ data class CardAnswer(val cardId: Long, val reverse: Boolean, val at: Instant)
 
 /**
  * What was done in the week: the routines' occurrences done of those due ([routines]), the longest streak running at
- * its end ([longestStreak]), the to-dos ticked off, the goals reached, the languages, the expenses of the household
- * book, and the Schontage, each none or empty when there was nothing.
+ * its end ([longestStreak]), the to-dos ticked off, the [energy] of the routines done and the to-dos ticked off
+ * ("Energie erledigt", #184; what was skipped or rested asks nothing, and there is no budget or week before to compare
+ * with), the goals reached, the languages, the expenses of the household book, and the Schontage, each none or empty
+ * when there was nothing.
  */
 data class DoneInWeek(
     val routines: RoutinesDone? = null,
     val longestStreak: RunningStreak? = null,
     val todos: Titled? = null,
+    val energy: Int? = null,
     val goals: List<String> = emptyList(),
     val languages: LanguagesInWeek? = null,
     val expensesCents: Long? = null,
     val restDays: Int = 0,
 ) {
     val isEmpty: Boolean
-        get() = routines == null && longestStreak == null && todos == null && goals.isEmpty() && languages == null &&
+        get() = routines == null && longestStreak == null && todos == null && energy == null && goals.isEmpty() && languages == null &&
             expensesCents == null && restDays == 0
 }
 
