@@ -31,6 +31,8 @@ class WeekReviews(private val database: () -> HubDatabase, private val clock: Cl
             outcomes = dao.outcomesUntil(to),
             names = dao.routineNames().associate { it.id to it.name },
             todosDone = dao.todosDone(week.start(zone), week.end(zone)),
+            energies = dao.routineEnergies().associate { it.id to it.energy },
+            todoEnergies = dao.todoEnergiesDone(week.start(zone), week.end(zone)),
             goalsReached = dao.goalsReached(from, to),
             lessonMinutes = dao.lessonMinutes(from, to),
             practised = dao.answered(week.start(zone), week.end(zone)),

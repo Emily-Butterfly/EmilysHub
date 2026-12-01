@@ -2,6 +2,7 @@ package de.emilyshub
 
 import android.Manifest
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.emilyshub.routines.Energy
 import de.emilyshub.routines.OccurrenceStatus
 import de.emilyshub.todos.Due
 import kotlinx.coroutines.flow.first
@@ -94,6 +96,22 @@ class RestDayScreenTest {
 
             compose.onNodeWithText("Rückgängig").performClick()
             assertEquals(Due.At(FRIDAY, LocalTime.of(9, 0)), due(doctor))
+        }
+    }
+
+    @Test
+    fun `in the dialog each to-do names its energy, the heaviest first, those without after, none ticked`() {
+        app.todo("Post", due = Due.On(FRIDAY))
+        app.todo("Rezept abholen", due = Due.On(FRIDAY), energy = Energy.Medium)
+        app.todo("Umzugskisten", due = Due.On(FRIDAY), energy = Energy.Heavy)
+
+        launchApp().use {
+            compose.onNodeWithText("Schontag").performClick()
+
+            val rows = listOf("Umzugskisten · schwer", "Rezept abholen · mittel", "Post")
+            rows.forEach { dialogRow(it).assertIsDisplayed().assertIsOff() }
+            val tops = rows.map { dialogRow(it).fetchSemanticsNode().boundsInRoot.top }
+            assertEquals(tops.sorted(), tops)
         }
     }
 

@@ -61,6 +61,7 @@ import de.emilyshub.today.RoutineOffer
 import de.emilyshub.today.TodayEntry
 import de.emilyshub.today.catchUpTickable
 import de.emilyshub.today.covered
+import de.emilyshub.today.heaviestFirst
 import de.emilyshub.today.offer
 import de.emilyshub.today.startable
 import de.emilyshub.today.tickable
@@ -144,8 +145,8 @@ fun TodayScreen(
     val rest: () -> Unit = {
         scope.launchNow {
             heute.rest(today)
-            // Today's own to-dos, not the overdue ones.
-            val todos = day.blocks.upNext.filterIsInstance<TodayEntry.OfTodo>().map { it.todo }
+            // Today's own to-dos, not the overdue ones, the heaviest first (#184).
+            val todos = heaviestFirst(day.blocks.upNext.filterIsInstance<TodayEntry.OfTodo>().map { it.todo })
             if (todos.isEmpty()) snackbar.showSnackbar(restMessage) else restDayTodos = todos
         }
     }
@@ -328,9 +329,12 @@ private fun EnergyLine(energy: Int?, budget: Int?, @StringRes plain: Int, @Strin
     )
 }
 
-/** An entry's small [line] above its name, with its [energy] if it has one: "13:00 · mittel" (#183). */
+/**
+ * An entry's small [line] above its name, with its [energy] if it has one: "13:00 · mittel" (#183); so too a to-do's title in
+ * the Schontag dialog, "Rezept abholen · mittel" (#184).
+ */
 @Composable
-private fun withEnergy(line: String, energy: Energy?): String =
+internal fun withEnergy(line: String, energy: Energy?): String =
     energy?.let { stringResource(R.string.entry_line_energy, line, stringResource(it.note)) } ?: line
 
 /**
