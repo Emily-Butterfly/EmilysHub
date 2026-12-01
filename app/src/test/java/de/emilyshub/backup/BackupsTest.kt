@@ -38,6 +38,7 @@ import de.emilyshub.places.Coordinates
 import de.emilyshub.reminders.ReminderReceiver
 import de.emilyshub.reminders.Tone
 import de.emilyshub.routine
+import de.emilyshub.routines.Energy
 import de.emilyshub.routines.OccurrenceStatus.Done
 import de.emilyshub.routines.OccurrenceStatus.Dropped
 import de.emilyshub.routines.OccurrenceStatus.Missed
@@ -589,6 +590,22 @@ class BackupsTest {
 
         restore(older)
         assertEquals(listOf(null), runBlocking { app.todos.open().first() }.map { it.todo.wake })
+    }
+
+    @Test
+    fun `a backup keeps the energy of routines and to-dos, and one from before it loads without any`() {
+        app.routine("Wäsche", "10:00", energy = Energy.Heavy)
+        app.todo("Einkaufen", energy = Energy.Medium)
+        val now = exported()
+        val older = sealed(asOf(71, contentOf(now)))
+
+        restore(now)
+        assertEquals(listOf(Energy.Heavy), runBlocking { app.routines.inUse().first() }.map { it.energy })
+        assertEquals(listOf(Energy.Medium), runBlocking { app.todos.open().first() }.map { it.todo.energy })
+
+        restore(older)
+        assertEquals(listOf(null), runBlocking { app.routines.inUse().first() }.map { it.energy })
+        assertEquals(listOf(null), runBlocking { app.todos.open().first() }.map { it.todo.energy })
     }
 
     @Test

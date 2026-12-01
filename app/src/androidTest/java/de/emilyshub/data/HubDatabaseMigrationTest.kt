@@ -47,6 +47,7 @@ import de.emilyshub.places.PlaceWithWifis
 import de.emilyshub.reminders.Tone
 import de.emilyshub.routines.ChecklistItem
 import de.emilyshub.routines.ChecklistTick
+import de.emilyshub.routines.Energy
 import de.emilyshub.routines.FollowUps
 import de.emilyshub.routines.Occurrence
 import de.emilyshub.routines.OccurrenceStatus
@@ -1493,6 +1494,28 @@ class HubDatabaseMigrationTest {
             assertEquals("Meine Leute", parts.getValue(PlanSection.Helpers).title)
             assertTrue(parts.getValue(PlanSection.Safety).hidden)
             assertEquals("the reasons stay", listOf("Lina"), database.reasons().all().map { it.text })
+        }
+    }
+
+    @Test
+    fun `version 71 moves to version 72 with routines and to-dos without energy and then their energy is kept`() {
+        createAtVersion(71) {
+            it.execSQL(
+                "INSERT INTO routines (id, name, description, times, repetition, planned_from) " +
+                    "VALUES (1, 'Wäsche', '', '10:00', 'daily', '2026-10-01T06:00:00Z')",
+            )
+            it.execSQL("INSERT INTO todos (id, title, description, due_date, priority) VALUES (1, 'Einkaufen', '', '2026-12-01', 'normal')")
+        }
+
+        withMigratedDatabase { database ->
+            val laundry = checkNotNull(database.routines().get(1))
+            val shopping = checkNotNull(database.todos().get(1))
+            assertEquals(null to null, laundry.energy to shopping.energy)
+            database.routines().update(laundry.copy(energy = Energy.Heavy))
+            database.todos().update(shopping.copy(energy = Energy.Medium))
+            assertEquals(Energy.Heavy, database.routines().get(1)?.energy)
+            assertEquals(Energy.Medium, database.todos().get(1)?.energy)
+            assertEquals("the rest of the to-do stays", "Einkaufen", database.todos().get(1)?.title)
         }
     }
 

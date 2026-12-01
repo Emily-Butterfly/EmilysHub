@@ -59,7 +59,10 @@ data class HeuteDay(
  * The day before Heute's [date], to catch up on (SPEC.md §1, Gestern nachtragen): its routines' occurrences and to-dos
  * as [entries], in Heute's order ([todayList]), the to-dos as they stood at the end of that day.
  */
-data class Yesterday(val date: LocalDate, val entries: List<TodayEntry>, val restDay: Boolean = false)
+data class Yesterday(val date: LocalDate, val entries: List<TodayEntry>, val restDay: Boolean = false) {
+    /** What the day asked of energy (SPEC.md §1; #183), as [dayEnergy] counts it; none without any energy. */
+    val energy: Int? get() = dayEnergy(entries)
+}
 
 /**
  * Heute (SPEC.md §1), from the routines, the to-dos, the notes and the Abos, for the day it is by [day]: what is on it,

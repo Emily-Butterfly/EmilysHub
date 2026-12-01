@@ -4,6 +4,7 @@ import de.emilyshub.data.InputText
 import de.emilyshub.reminders.RemindingStyle
 import de.emilyshub.routines.ChecklistDraftItem
 import de.emilyshub.routines.Checklists
+import de.emilyshub.routines.Energy
 import de.emilyshub.routines.Priority
 import de.emilyshub.routines.RoutineDraft
 import java.io.Serializable
@@ -59,6 +60,8 @@ data class TodoDraft(
      * "am Wochenende" in an Eingang entry sorted in (#171); only while it is due on a Saturday, and only as it is made.
      */
     val overWeekend: Boolean = false,
+    /** "Energie" (SPEC.md §5; #183): how much it asks of its day; none: "keine". */
+    val energy: Energy? = null,
 ) : Serializable {
 
     val problems: Set<TodoProblem>
@@ -127,6 +130,7 @@ data class TodoDraft(
             showsDaysBefore = showsDaysBefore,
             style = style,
             dueUntil = weekendUntil,
+            energy = energy,
         ).withWake(wake)
 
     companion object {
@@ -141,5 +145,5 @@ data class TodoDraft(
 /** The to-do with its [checklist], [tagIds] and [placeIds] as the editor starts out with it. */
 fun Todo.toDraft(checklist: List<TodoChecklistItem>, tagIds: Set<Long>, placeIds: Set<Long>) = TodoDraft(
     title, description, due, priority, checklist.map { ChecklistDraftItem(it.id, it.text) }, tagIds, placeIds, goalId, recurrence,
-    end, showsDaysBefore, style, wake,
+    end, showsDaysBefore, style, wake, energy = energy,
 )

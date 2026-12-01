@@ -88,6 +88,7 @@ fun SettingsScreen(
     val onNotificationToneChange = { tone: Tone -> scope.launchNow { appSettings.setNotificationTone(tone) }; Unit }
     val onCaptureChange = { enabled: Boolean -> scope.launchNow { appSettings.setCaptureInNotifications(enabled) }; Unit }
     val onStreakRuleChange = { rule: StreakRule -> scope.launchNow { appSettings.setStreakRule(rule) }; Unit }
+    val onEnergyBudgetChange = { budget: Int? -> scope.launchNow { appSettings.setEnergyBudget(budget) }; Unit }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -157,6 +158,9 @@ fun SettingsScreen(
 
             SectionHeader(R.string.settings_inbox)
             CaptureSwitch(on = settings.captureInNotifications, onChange = onCaptureChange)
+
+            SectionHeader(R.string.settings_today)
+            EnergyBudgetSetting(settings.energyBudget, onChange = onEnergyBudgetChange)
 
             SectionHeader(R.string.settings_statistics)
             StreakRuleSetting(settings.streakRule, onChange = onStreakRuleChange)

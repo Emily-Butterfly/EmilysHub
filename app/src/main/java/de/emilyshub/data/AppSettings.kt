@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import de.emilyshub.reminders.DefaultTones
 import de.emilyshub.reminders.Tone
+import de.emilyshub.routines.Energy
 import de.emilyshub.stats.StreakRule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -29,6 +30,11 @@ data class Settings(
     val captureInNotifications: Boolean = false,
     /** From when a day counts for the overall streak (SPEC.md §8; #109), on this device only. */
     val streakRule: StreakRule = StreakRule.DEFAULT,
+    /**
+     * "Energie-Budget pro Tag" (SPEC.md §1; #183): what a day may ask of energy, 1 to 30 ([Energy.BUDGETS]), for Heute to
+     * name beside what it asks; none: off. On this device only.
+     */
+    val energyBudget: Int? = null,
 )
 
 /**
@@ -53,10 +59,11 @@ class AppSettings(
 
     suspend fun load(): Settings {
         val stored = withContext(io) {
-            listOf(DESIGN, APP_LOCK, REMINDERS_ASKED, LOOK_AROUND, CAPTURE, STREAK_RULE).map { dao().get(it) }
+            listOf(DESIGN, APP_LOCK, REMINDERS_ASKED, LOOK_AROUND, CAPTURE, STREAK_RULE, ENERGY_BUDGET).map { dao().get(it) }
         }
         val (design, appLock, remindersAsked, lookAround, capture) = stored
         val streakRule = stored[STORED_STREAK_RULE]
+        val energyBudget = stored[STORED_ENERGY_BUDGET]
         return Settings(
             design = Design.entries.firstOrNull { it.stored == design } ?: Design.System,
             appLockEnabled = isOn(appLock),
@@ -65,6 +72,7 @@ class AppSettings(
             tones = defaultTones(),
             captureInNotifications = capture == ON,
             streakRule = StreakRule.of(streakRule),
+            energyBudget = energyBudget?.toIntOrNull()?.takeIf { it in Energy.BUDGETS },
         ).also { current = it }
     }
 
@@ -82,6 +90,15 @@ class AppSettings(
 
     /** From when a day counts for the overall streak (SPEC.md §8; #109), on this device only: not in the backups. */
     suspend fun setStreakRule(rule: StreakRule) = save(STREAK_RULE, rule.stored) { it.copy(streakRule = rule) }
+
+    /**
+     * What a day may ask of energy (SPEC.md §1; #183), one of [Energy.BUDGETS], or none to turn it off; on this device
+     * only: not in the backups.
+     */
+    suspend fun setEnergyBudget(budget: Int?) {
+        require(budget == null || budget in Energy.BUDGETS) { "An energy budget is 1 to 30, or none" }
+        save(ENERGY_BUDGET, budget?.toString() ?: OFF) { it.copy(energyBudget = budget) }
+    }
 
     /** "Gedanke festhalten" in the notifications (SPEC.md §16), on this device only. */
     suspend fun setCaptureInNotifications(enabled: Boolean) =
@@ -133,8 +150,12 @@ class AppSettings(
         const val NOTIFICATION_TONE = "notification-tone"
         const val CAPTURE = "capture-notification"
         const val STREAK_RULE = "streak-rule"
+        const val ENERGY_BUDGET = "energy-budget"
 
         /** Where the rule of the overall streak is among what [load] reads, past the five it takes apart. */
         const val STORED_STREAK_RULE = 5
+
+        /** Where the energy budget is among what [load] reads, after the rule of the overall streak. */
+        const val STORED_ENERGY_BUDGET = 6
     }
 }

@@ -699,7 +699,9 @@ private fun TopLevelScaffold(
     ) { contentPadding ->
         when (current) {
             TopLevelDestination.Today -> if (yesterday) {
-                YesterdayScreen(hub.heute, contentPadding, onToday = { onYesterdayChange(false) })
+                YesterdayScreen(
+                    hub.heute, contentPadding, onToday = { onYesterdayChange(false) }, energyBudget = hub.settings.current?.energyBudget,
+                )
             } else {
                 TodayScreen(
                     day = heuteDay,
@@ -724,6 +726,7 @@ private fun TopLevelScaffold(
                     onTrack = { track(it.occurrenceId) },
                     onOpenWeekReview = { open(Destination.WeekReview(it)) },
                     onPractise = { open(Destination.Practice(it)) },
+                    energyBudget = hub.settings.current?.energyBudget,
                 )
             }
             TopLevelDestination.Routines -> RoutinesScreen(
