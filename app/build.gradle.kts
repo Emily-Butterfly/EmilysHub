@@ -16,7 +16,10 @@ val appVersion = AppVersion.of(
 
 android {
     namespace = "de.emilyshub"
-    compileSdk = 37
+    compileSdk {
+        // 37.1 at least, as Compose 1.13 asks; targetSdk stays as the spec fixes it.
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "de.emilyshub"
