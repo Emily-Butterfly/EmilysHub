@@ -2,6 +2,7 @@ package de.emilyshub.today
 
 import de.emilyshub.data.InputText
 import de.emilyshub.routines.DueRoutine
+import de.emilyshub.routines.Energy
 import de.emilyshub.routines.OccurrenceStatus
 import de.emilyshub.todos.Due
 import de.emilyshub.todos.DueTodo
@@ -13,14 +14,27 @@ sealed interface TodayEntry {
     /** The routine's name, or the to-do's title. */
     val name: String
 
+    /** How much it asks of the day (SPEC.md §1; #183), if anything. */
+    val energy: Energy?
+
     data class OfRoutine(val routine: DueRoutine) : TodayEntry {
         override val name: String get() = routine.name
+        override val energy: Energy? get() = routine.energy
     }
 
     data class OfTodo(val todo: DueTodo) : TodayEntry {
         override val name: String get() = todo.title
+        override val energy: Energy? get() = todo.energy
     }
 }
+
+/**
+ * "Energie heute" (SPEC.md §1; #183): what [entries], those of one day, ask of it, added up by [Energy.points]: what is
+ * open and what is done, and what was missed or dropped too, but not what was skipped, by hand or by another of its
+ * group, nor what rests on a Schontag. None while none of those counted has an energy, so that the line is left out.
+ */
+fun dayEnergy(entries: List<TodayEntry>): Int? =
+    entries.filter { !it.skipped }.mapNotNull { it.energy }.takeIf { it.isNotEmpty() }?.sumOf { it.points }
 
 /**
  * Heute in its order (SPEC.md §1, §5): the overdue to-dos at the very top, the longest overdue first; then the to-dos
@@ -54,6 +68,9 @@ data class TodayBlocks(
 
     /** All of Heute's entries, block by block. */
     val all: List<TodayEntry> get() = overdue + upNext + past
+
+    /** What the day asks of energy, all of its entries together, as [dayEnergy] counts it; none without any energy. */
+    val energy: Int? get() = dayEnergy(all)
 
     /** What [past] holds, by its status; what a coupled routine did is left out, its row saying so. */
     val summary: PastSummary

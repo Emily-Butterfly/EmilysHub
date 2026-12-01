@@ -29,6 +29,7 @@ import de.emilyshub.places.PlaceDraft
 import de.emilyshub.reminders.RemindingStyle
 import de.emilyshub.reminders.Tone
 import de.emilyshub.routines.ChecklistDraftItem
+import de.emilyshub.routines.Energy
 import de.emilyshub.routines.FollowUps
 import de.emilyshub.routines.Occurrence
 import de.emilyshub.routines.OccurrenceStatus
@@ -111,12 +112,13 @@ fun TestApplication.routine(
     tone: Tone = Tone.Standard,
     coupledWith: Set<Long> = emptySet(),
     opensTracking: OpensTracking? = null,
+    energy: Energy? = null,
 ): Long = runBlocking {
     val draft = RoutineDraft(
         name, description = "", times.map(LocalTime::parse), repetition, followUps,
         RemindingStyle(fullScreen, nameOnLockScreen, tone), window, priority,
         checklist.mapIndexed { i, text -> ChecklistDraftItem(text = text, minutes = minutes.getOrNull(i)) }, tags, places, goal, target, endsOn,
-        coupledWith, opensTracking = opensTracking,
+        coupledWith, opensTracking = opensTracking, energy = energy,
     )
     routines.create(draft)
 }
@@ -147,6 +149,7 @@ fun TestApplication.todo(
     nameOnLockScreen: Boolean = false,
     description: String = "",
     tone: Tone = Tone.Standard,
+    energy: Energy? = null,
 ): Long = runBlocking {
     val items = checklist.map { ChecklistDraftItem(text = it) }
     val draft = TodoDraft(
@@ -155,7 +158,7 @@ fun TestApplication.todo(
     todos.create(
         draft.copy(
             recurrence = recurrence, end = end, showsDaysBefore = showsDaysBefore, wake = wake,
-            style = RemindingStyle(fullScreen, nameOnLockScreen, tone),
+            style = RemindingStyle(fullScreen, nameOnLockScreen, tone), energy = energy,
         ),
     )
 }

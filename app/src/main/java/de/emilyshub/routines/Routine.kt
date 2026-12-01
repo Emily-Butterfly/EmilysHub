@@ -79,6 +79,8 @@ data class Routine(
     @ColumnInfo(name = "on_rest_days", defaultValue = "0") val onRestDays: Boolean = false,
     /** The entry of Tracking it opens, if any ("Öffnet in Tracking", SPEC.md §2; #169); none: it opens Heute as any other. */
     @ColumnInfo(name = "opens_tracking") val opensTracking: OpensTracking? = null,
+    /** How much each of its occurrences asks of the day ("Energie", SPEC.md §2; #183); none: it counts nothing. */
+    val energy: Energy? = null,
 ) {
     /** The times it is due on [date]; none if its repetition skips that day, or it has ended by then. */
     fun timesOn(date: LocalDate): List<LocalTime> =
@@ -265,6 +267,8 @@ data class DueRoutine(
     val vocabulary: VocabularyLanguage? = null,
     /** The entry of Tracking its routine opens, if any (#169). */
     val opensTracking: OpensTracking? = null,
+    /** How much its routine asks of the day (SPEC.md §1, §2; #183), if anything. */
+    val energy: Energy? = null,
 )
 
 /** The language a routine is done by, its cards' workload done (SPEC.md §15; #106): by its id and [name]. */

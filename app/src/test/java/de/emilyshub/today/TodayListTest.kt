@@ -2,11 +2,13 @@ package de.emilyshub.today
 
 import de.emilyshub.routines.ChecklistEntry
 import de.emilyshub.routines.DueRoutine
+import de.emilyshub.routines.Energy
 import de.emilyshub.routines.OccurrenceStatus
 import de.emilyshub.routines.Priority
 import de.emilyshub.todos.Due
 import de.emilyshub.todos.DueTodo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -177,12 +179,48 @@ class TodayListTest {
         assertEquals(DayStand(done = 0, total = 0), blocks.stand)
     }
 
+    @Test
+    fun `the energy of the day adds up what is open and done, missed and dropped, but not what is skipped or rests`() {
+        val routines = listOf(
+            routine("Offen", "08:00", energy = Energy.Medium),
+            routine("Erledigt", "09:00", OccurrenceStatus.Done, energy = Energy.Heavy),
+            routine("Verpasst", "07:00", OccurrenceStatus.Missed, energy = Energy.Light),
+            routine("Ausgelassen", "07:30", OccurrenceStatus.Dropped, energy = Energy.Light),
+            routine("Übersprungen", "10:00", OccurrenceStatus.Skipped, energy = Energy.Heavy),
+            routine("Gekoppelt", "10:00", OccurrenceStatus.Skipped, coveredBy = "Offen", energy = Energy.Heavy),
+            routine("Ruht", "11:00", OccurrenceStatus.Rested, energy = Energy.Heavy),
+            routine("Ohne", "12:00"),
+        )
+        val todos = listOf(
+            todo("Überfällig", Due.On(today.minusDays(1)), overdue = true, energy = Energy.Light),
+            todo("Abgehakt", Due.On(today), done = true, energy = Energy.Medium),
+            todo("Ohne Energie", Due.On(today)),
+        )
+
+        // 2 + 3 + 1 + 1 + 1 + 2
+        assertEquals(10, todayBlocks(routines, todos, today).energy)
+    }
+
+    @Test
+    fun `without an entry with energy the day names none, also when only what is skipped or rests has one`() {
+        val routines = listOf(
+            routine("Ohne", "08:00"),
+            routine("Übersprungen", "10:00", OccurrenceStatus.Skipped, energy = Energy.Heavy),
+            routine("Ruht", "11:00", OccurrenceStatus.Rested, energy = Energy.Medium),
+        )
+
+        assertNull(todayBlocks(routines, listOf(todo("Müll", Due.On(today))), today).energy)
+        assertNull(todayBlocks(emptyList(), emptyList(), today).energy)
+        assertEquals(1, dayEnergy(listOf(TodayEntry.OfTodo(todo("Leicht", Due.On(today), energy = Energy.Light)))))
+    }
+
     private fun routine(
         name: String,
         time: String,
         status: OccurrenceStatus = OccurrenceStatus.Open,
         coveredBy: String? = null,
         date: LocalDate = today,
+        energy: Energy? = null,
     ) = DueRoutine(
         occurrenceId = name.hashCode().toLong(),
         routineId = 1,
@@ -191,10 +229,11 @@ class TodayListTest {
         status = status,
         priority = Priority.Normal,
         coveredBy = coveredBy,
+        energy = energy,
     )
 
-    private fun todo(title: String, due: Due, overdue: Boolean = false, done: Boolean = false) =
-        DueTodo(title.hashCode().toLong(), title, due, Priority.Normal, done = done, overdue = overdue)
+    private fun todo(title: String, due: Due, overdue: Boolean = false, done: Boolean = false, energy: Energy? = null) =
+        DueTodo(title.hashCode().toLong(), title, due, Priority.Normal, done = done, overdue = overdue, energy = energy)
 
     private val TodayEntry.title: String
         get() = when (this) {

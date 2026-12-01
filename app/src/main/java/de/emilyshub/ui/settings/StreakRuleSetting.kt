@@ -83,16 +83,25 @@ private fun KindRow(@StringRes label: Int, selected: Boolean, onSelect: () -> Un
     }
 }
 
-/** The [value] chosen, with a step down ([onLess]) and up ([onMore]) where there is one. */
+/**
+ * The [value] chosen, with a step down ([onLess]) and up ([onMore]) where there is one, named [lessLabel] and
+ * [moreLabel].
+ */
 @Composable
-private fun Stepper(value: String, onLess: (() -> Unit)?, onMore: (() -> Unit)?) {
+internal fun Stepper(
+    value: String,
+    onLess: (() -> Unit)?,
+    onMore: (() -> Unit)?,
+    @StringRes lessLabel: Int = R.string.streak_rule_less,
+    @StringRes moreLabel: Int = R.string.streak_rule_more,
+) {
     Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        val less = stringResource(R.string.streak_rule_less)
+        val less = stringResource(lessLabel)
         IconButton(onClick = { onLess?.invoke() }, enabled = onLess != null, modifier = Modifier.semantics { contentDescription = less }) {
             Text("−", style = MaterialTheme.typography.titleLarge)
         }
         Text(value, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 8.dp))
-        val more = stringResource(R.string.streak_rule_more)
+        val more = stringResource(moreLabel)
         IconButton(onClick = { onMore?.invoke() }, enabled = onMore != null, modifier = Modifier.semantics { contentDescription = more }) {
             Text("+", style = MaterialTheme.typography.titleLarge)
         }

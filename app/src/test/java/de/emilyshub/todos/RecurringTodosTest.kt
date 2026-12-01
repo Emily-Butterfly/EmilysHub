@@ -6,6 +6,7 @@ import de.emilyshub.data.inMemoryDatabase
 import de.emilyshub.places.PlaceDraft
 import de.emilyshub.places.Places
 import de.emilyshub.routines.ChecklistDraftItem
+import de.emilyshub.routines.Energy
 import de.emilyshub.routines.Priority
 import de.emilyshub.tags.Tags
 import de.emilyshub.wishes.WishDraft
@@ -93,6 +94,17 @@ class RecurringTodosTest {
         val next = todos.open().first().single().todo
         assertTrue(next.reminding.remindsAtDueTime)
         assertTrue(next.reminding.waiting)
+    }
+
+    @Test
+    fun `the next has its energy, and is on Heute with it`() = runBlocking {
+        val laundry = todos.create(TodoDraft("Wäsche", due = Due.On(day("2026-10-19")), recurrence = mondays, energy = Energy.Heavy))
+
+        todos.markDone(laundry)
+
+        val next = todos.open().first().single().todo
+        assertEquals(Energy.Heavy, next.energy)
+        assertEquals(listOf(Energy.Heavy), todos.dueOn(day("2026-10-26"), clock.now).first().map { it.energy })
     }
 
     @Test

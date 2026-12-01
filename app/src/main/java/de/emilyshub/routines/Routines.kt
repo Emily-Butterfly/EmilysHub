@@ -305,6 +305,7 @@ class Routines(
                         coveredBy = occurrence.coveredBy?.let(names::get),
                         vocabulary = routine.vocabularyLanguageId?.let(vocabulary::get),
                         opensTracking = routine.opensTracking,
+                        energy = routine.energy,
                     )
                 }
                 .sortedWith(compareBy<DueRoutine> { it.dueAt.toInstant() }.thenBy(InputText.byName) { it.name })

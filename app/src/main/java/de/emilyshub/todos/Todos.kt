@@ -96,6 +96,7 @@ class Todos(
             todo.id, todo.title, todo.due, todo.priority, done = todo.doneAt != null, overdue = isOverdue(todo, now),
             checklist(), if (waiting) placeNames else emptyList(), todo.recurrence, todo.end, todo.seriesNumber,
             dueUntil = todo.dueUntil,
+            energy = todo.energy,
         )
     }
 

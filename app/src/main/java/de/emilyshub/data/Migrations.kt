@@ -1006,3 +1006,14 @@ val MIGRATION_70_71 = object : Migration(70, 71) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_plan_entries_section` ON `plan_entries` (`section`)")
     }
 }
+
+/**
+ * 71 → 72: the energy of a routine and of a to-do (SPEC.md §1, §2, §5; #183): how much it asks of the day, light, medium
+ * or heavy; none until chosen.
+ */
+val MIGRATION_71_72 = object : Migration(71, 72) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `routines` ADD COLUMN `energy` TEXT")
+        db.execSQL("ALTER TABLE `todos` ADD COLUMN `energy` TEXT")
+    }
+}

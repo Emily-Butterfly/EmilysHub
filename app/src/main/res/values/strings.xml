@@ -118,8 +118,23 @@
     <string name="priority_low_note">Niedrige Priorität</string>
     <string name="priority_high_note">Hohe Priorität</string>
     <string name="more_options">Mehr Optionen</string>
-    <string name="more_options_routine">Beschreibung, Priorität, Tags, Orte, Ziel, Gekoppelt mit, Erneut erinnern, Vollbild-Alarm, Name auf dem Sperrbildschirm, Ton, Zeitfenster</string>
-    <string name="more_options_todo">In Heute zeigen, Wiederholung, Weckzeit, Orte, Vollbild-Alarm, Name auf dem Sperrbildschirm, Ton, Priorität, Checkliste, Tags, Ziel, Notizen</string>
+    <!-- Energie je Routine und To-do (SPEC.md §1, §2, §5; #183) -->
+    <string name="field_energy">Energie</string>
+    <string name="energy_none">Keine</string>
+    <string name="energy_light">Leicht</string>
+    <string name="energy_medium">Mittel</string>
+    <string name="energy_heavy">Schwer</string>
+    <string name="energy_light_note">leicht</string>
+    <string name="energy_medium_note">mittel</string>
+    <string name="energy_heavy_note">schwer</string>
+    <string name="option_energy">Energie: %1$s</string>
+    <string name="entry_line_energy">%1$s · %2$s</string>
+    <string name="today_energy">Energie heute: %1$d</string>
+    <string name="today_energy_budget">Energie heute: %1$d von %2$d</string>
+    <string name="yesterday_energy">Energie gestern: %1$d</string>
+    <string name="yesterday_energy_budget">Energie gestern: %1$d von %2$d</string>
+    <string name="more_options_routine">Beschreibung, Priorität, Energie, Tags, Orte, Ziel, Gekoppelt mit, Erneut erinnern, Vollbild-Alarm, Name auf dem Sperrbildschirm, Ton, Zeitfenster</string>
+    <string name="more_options_todo">In Heute zeigen, Wiederholung, Weckzeit, Orte, Vollbild-Alarm, Name auf dem Sperrbildschirm, Ton, Priorität, Energie, Checkliste, Tags, Ziel, Notizen</string>
     <string name="option_description">Beschreibung</string>
     <plurals name="option_tags">
         <item quantity="one">%1$d Tag</item>
@@ -1853,6 +1868,13 @@
 
     <!-- Gesamt-Streak (SPEC.md §8, #109) -->
     <string name="settings_statistics">Statistik</string>
+    <string name="settings_today">Heute</string>
+    <string name="energy_budget_title">Energie-Budget pro Tag</string>
+    <string name="energy_budget_off">Aus: Heute nennt nur, wie viel Energie der Tag verlangt.</string>
+    <string name="energy_budget_on">Heute nennt es neben der Energie des Tages: „7 von 10“.</string>
+    <string name="energy_budget_value">%d</string>
+    <string name="energy_budget_less">Budget kleiner</string>
+    <string name="energy_budget_more">Budget größer</string>
     <string name="streak_rule_title">Ein Tag zählt für den Gesamt-Streak</string>
     <string name="streak_rule_count">ab einer Anzahl Erledigungen</string>
     <string name="streak_rule_share">ab einer Quote</string>

@@ -23,6 +23,8 @@ Startbildschirm ist **Heute**. **Sonstiges** ist eine Liste mit **Ziele** (§6; 
 ### Heute-Übersicht
 
 - **Kopfzeile** mit dem Datum und dem Stand des Tages („Fr., 23. Okt. · 2 von 13 erledigt“), darunter **„Schontag“** (unten)
+- Unter der Kopfzeile **„Energie heute: 7“**: die Summe der Energie (§2, §5; leicht 1 · mittel 2 · schwer 3) aller Einträge des Tages, auch der überfälligen To-dos, Offenes und Erledigtes, Verpasstes und Ausgelassenes, ohne Übersprungenes (auch durch eine gekoppelte Routine) und Ruhendes (Schontag). Ohne einen solchen Eintrag mit Energie fehlt die Zeile. Mit einem **Energie-Budget pro Tag** (Einstellungen, Heute: aus (Standard) oder 1–30, bleibt auf dem Gerät wie die Einstellung zum Gesamt-Streak, §8) heißt sie „Energie heute: 7 von 10“. Darüber keine Warnfarbe, kein Hinweis, keine Benachrichtigung: die Zahl sagt es („12 von 10“).
+- Ein Eintrag mit Energie nennt sie in seiner kleinen Zeile über dem Namen („13:00 · mittel“, „To-do · schwer“); die Listen der Tabs Routinen und To-dos zeigen sie nicht
 - Die Zeile des **Eingangs** (§16): ein Gedanke, mit Enter festgehalten; darunter „Eingang (3)“, solange etwas darin liegt
 - Alle heute fälligen Routinen und To-dos, direkt abhakbar, in **drei Blöcken** (unten)
 - Einträge, die auf das Erreichen eines Ortes warten
@@ -67,6 +69,7 @@ Startbildschirm ist **Heute**. **Sonstiges** ist eine Liste mit **Ziele** (§6; 
 - „‹ Gestern“ zeigt den Vortag, deutlich markiert („Gestern, Fr. 6. Nov. – nachtragen“), mit „Heute ›“ zurück; die Zurück-Taste führt ebenfalls zurück. Es geht nur einen Tag zurück.
 - Gezeigt werden nur die Routinen und To-dos des Vortags, ohne Demnächst, angepinnte Notizen, Heatmap und Warnbanner.
 - Verpasste, ausgelassene und noch offene Routinen lassen sich als erledigt abhaken, offene To-dos ebenso; der Haken lässt sich wieder entfernen. Überspringen und „Heute nicht“ gibt es dort nicht.
+- Unter der Kopfzeile „Energie gestern: 7“ (mit Budget „7 von 10“), gezählt wie in Heute
 - Unter der Kopfzeile „Schontag“: macht den Vortag nachträglich zum Schontag (oben), ohne Dialog; „Zurücknehmen“ nimmt ihn zurück, ruhende Routinen sind dann wieder verpasst. Ruhende Routinen lassen sich auch dort abhaken; ohne Haken ruhen sie wieder.
 - Nachgetragenes zählt voll als erledigt am Vortag: für Streak, Flamme, Statistik und Heatmap, ohne Sondermarkierung. Ein To-do gilt als gestern erledigt; bei Wiederholung „ab Erledigung“ rechnet der nächste Termin ab gestern.
 - Wechsel des Tabs oder ein neuer Start der App zeigt wieder den heutigen Tag.
@@ -87,6 +90,7 @@ Startbildschirm ist **Heute**. **Sonstiges** ist eine Liste mit **Ziele** (§6; 
 | Kopplung | Mit anderen Routinen zu einer Gruppe, in der eine erledigte für den Tag reicht; nur Routinen mit genau einer Uhrzeit am Tag |
 | Wiederholungs-Erinnerungen | Abstand (Standard 30 min) und Anzahl (Standard 3, max. 5) pro Routine |
 | Priorität | Niedrig / Normal / Hoch |
+| Energie | Keine (Standard) · leicht · mittel · schwer: was jede Fälligkeit vom Tag verlangt, zählt 0 · 1 · 2 · 3 für „Energie heute“ (§1) |
 | Checkliste | Unterpunkte; Routine ist erledigt, wenn alle abgehakt sind, oder direkt komplett abhaken; je Unterpunkt optional Minuten für den Ablauf-Modus (unten) |
 | Tags | Gemeinsame Tags (alle Bereiche) |
 | Routinen-Ziel (optional) | z. B. „30 Tage Streak“ oder „100 × erledigt“ – für den Fortschritt verknüpfter Ziele (§6) |
@@ -171,6 +175,7 @@ Ankommen erkennt die App beim Verbinden mit einem WLAN. Solange ein To-do auf ei
 | Name auf dem Sperrbildschirm | An/aus pro To-do (Standard: aus), §3 |
 | Ort | Optional; Erinnerung beim Ankommen, auch ohne Uhrzeit |
 | Priorität | Niedrig / Normal / Hoch |
+| Energie | Wie bei Routinen (§2); ein wiederkehrendes To-do gibt sie an das nächste weiter |
 | Checkliste | Unterpunkte |
 | Tags | Gemeinsame Tags |
 
