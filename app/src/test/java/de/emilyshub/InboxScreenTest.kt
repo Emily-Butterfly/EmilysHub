@@ -189,6 +189,40 @@ class InboxScreenTest {
     }
 
     @Test
+    fun `an entry with a date or time found becomes a to-do in one tap, and Rückgängig brings the entry back`() {
+        app.inbox("Zahnarzt Do 15 Uhr\nKarte mitnehmen")
+
+        launchApp().use {
+            openInbox()
+            compose.onNode(hasText("To-do · Do., 29. Okt., 15:00") and hasClickAction()).performClick()
+
+            compose.onNodeWithText("Der Eingang ist leer").assertIsDisplayed()
+            compose.onNodeWithText("To-do „Zahnarzt“ angelegt").assertIsDisplayed()
+            val todo = runBlocking { app.todos.open().first().single().todo }
+            assertEquals(Triple("Zahnarzt", "Karte mitnehmen", Due.At(LocalDate.parse("2026-10-29"), LocalTime.of(15, 0))), Triple(todo.title, todo.description, todo.due))
+
+            compose.onNodeWithText("Rückgängig").performClick()
+            compose.onNodeWithText("Zahnarzt Do 15 Uhr\nKarte mitnehmen").assertIsDisplayed()
+        }
+        assertEquals(listOf("Zahnarzt Do 15 Uhr\nKarte mitnehmen"), texts())
+        assertEquals(emptyList<Long>(), runBlocking { app.todos.open().first() }.map { it.todo.id })
+    }
+
+    @Test
+    fun `only an entry with a date or time found and a title left offers a to-do in one tap`() {
+        app.inbox("Zahnarzt anrufen")
+        app.inbox("Morgen 15 Uhr")
+        app.inbox("Fenster putzen am Wochenende")
+
+        launchApp().use {
+            openInbox()
+            val oneTap = compose.onAllNodes(hasText("To-do · ", substring = true) and hasClickAction())
+                .fetchSemanticsNodes().map { it.config[SemanticsProperties.Text].joinToString() }
+            assertEquals(listOf("To-do · Sa., 24. Okt. bis So., 25. Okt."), oneTap)
+        }
+    }
+
+    @Test
     fun `sorted in as a note or a routine, it leaves the inbox once saved`() {
         app.inbox("Vitamine")
         app.inbox("Rezept Linsensuppe\nRote Linsen\nKokosmilch")

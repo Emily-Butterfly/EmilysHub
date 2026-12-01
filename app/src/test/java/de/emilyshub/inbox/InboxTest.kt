@@ -3,6 +3,9 @@ package de.emilyshub.inbox
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.emilyshub.TestClock
 import de.emilyshub.data.inMemoryDatabase
+import de.emilyshub.todos.Due
+import de.emilyshub.todos.TodoDraft
+import de.emilyshub.todos.Todos
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -15,6 +18,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 
 @RunWith(AndroidJUnit4::class)
@@ -23,6 +28,8 @@ class InboxTest {
     private val database = inMemoryDatabase()
     private val clock = TestClock(Instant.parse("2026-11-13T08:00:00Z"), ZoneId.of("Europe/Berlin"))
     private val inbox = Inbox({ database }, clock, Dispatchers.Unconfined)
+    private val todos = Todos({ database }, clock, Dispatchers.Unconfined)
+    private val today = LocalDate.parse("2026-11-13") // a Friday
 
     @After
     fun closeDatabase() {
@@ -116,5 +123,64 @@ class InboxTest {
         )
         // Cut where it fits, with no word to cut at.
         assertEquals(Sorting(1, "🌱🌱🌱", "🌱🌱"), Sorting.of(1, "🌱🌱🌱🌱🌱", titleMax = 3))
+    }
+
+    @Test
+    fun `in one tap, the title is the first line without the date and time found, the rest the description, due as found`() {
+        val oneTap = checkNotNull(TodoInOneTap.of("Zahnarzt morgen um 15 Uhr\nKarte mitnehmen", today))
+
+        assertEquals(
+            TodoDraft(title = "Zahnarzt", description = "Karte mitnehmen", due = Due.At(LocalDate.parse("2026-11-14"), LocalTime.of(15, 0))),
+            oneTap.draft,
+        )
+        assertEquals(oneTap.draft.due, oneTap.found.due)
+    }
+
+    @Test
+    fun `in one tap, am Wochenende is due over the weekend`() {
+        val draft = checkNotNull(TodoInOneTap.of("Fenster putzen am Wochenende", today)).draft
+
+        assertEquals("Fenster putzen" to Due.On(LocalDate.parse("2026-11-14")), draft.title to draft.due)
+        assertTrue(draft.overWeekend)
+    }
+
+    @Test
+    fun `no to-do in one tap without a date or time found, in doubt, or with no title left`() {
+        assertNull(TodoInOneTap.of("Zahnarzt anrufen", today))
+        assertNull(TodoInOneTap.of("Zahnarzt morgen oder Montag", today))
+        assertNull(TodoInOneTap.of("am 31.2.", today))
+        assertNull(TodoInOneTap.of("Morgen 15 Uhr", today))
+        assertNull(TodoInOneTap.of("morgen –\nZahnarzt", today))
+        // Only the first line counts.
+        assertNull(TodoInOneTap.of("Zahnarzt\nmorgen", today))
+    }
+
+    @Test
+    fun `sorted as a to-do in one tap, the to-do is made and the entry gone, and undone the to-do is gone and the entry back`() = runBlocking {
+        inbox.capture("Zahnarzt Montag 9:30\nKarte mitnehmen")
+        val entry = inbox.entries().first().single()
+
+        val sorted = checkNotNull(inbox.sortAsTodo(entry.id, checkNotNull(TodoInOneTap.of(entry.text, today)), todos))
+
+        assertEquals(0, inbox.count().first())
+        val todo = todos.open().first().single().todo
+        assertEquals(sorted.todoId, todo.id)
+        assertEquals(Triple("Zahnarzt", "Karte mitnehmen", Due.At(LocalDate.parse("2026-11-16"), LocalTime.of(9, 30))), Triple(todo.title, todo.description, todo.due))
+
+        inbox.undo(sorted, todos)
+
+        assertEquals(emptyList<Long>(), todos.open().first().map { it.todo.id })
+        assertEquals(entry, inbox.entry(entry.id))
+    }
+
+    @Test
+    fun `an entry gone meanwhile makes no to-do in one tap`() = runBlocking {
+        inbox.capture("Zahnarzt morgen")
+        val entry = inbox.entries().first().single()
+        val oneTap = checkNotNull(TodoInOneTap.of(entry.text, today))
+        inbox.delete(entry.id)
+
+        assertNull(inbox.sortAsTodo(entry.id, oneTap, todos))
+        assertEquals(emptyList<Long>(), todos.open().first().map { it.todo.id })
     }
 }

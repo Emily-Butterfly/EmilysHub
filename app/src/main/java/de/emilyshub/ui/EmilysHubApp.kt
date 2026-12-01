@@ -442,7 +442,7 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
                 Destination.Capture -> CaptureScreen(hub.inbox, onBack = back)
                 Destination.HealthRationale -> HealthRationaleScreen(onBack = back)
                 Destination.Inbox -> InboxScreen(
-                    hub.inbox, hub.flashcards, hub.day, onSort = { into, entry -> open(Destination.sorting(into, entry)) }, onBack = back,
+                    hub.inbox, hub.todos, hub.flashcards, hub.day, onSort = { into, entry -> open(Destination.sorting(into, entry)) }, onBack = back,
                 )
                 Destination.Recurring -> RecurringListScreen(hub.ledger, onOpen = { open(Destination.RecurringEditor(it)) }, onBack = back)
                 Destination.LedgerArchive ->

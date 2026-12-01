@@ -3,6 +3,7 @@ package de.emilyshub.inbox
 import androidx.room.withTransaction
 import de.emilyshub.data.HubDatabase
 import de.emilyshub.data.InputText
+import de.emilyshub.todos.Todos
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -61,6 +62,21 @@ class Inbox(
 
     /** The entry [id] is sorted in, as what it became was saved: it leaves the inbox. Gone meanwhile, nothing happens. */
     suspend fun sortedOut(id: Long) = write { dao.delete(id) }
+
+    /**
+     * Makes the entry [id] the to-do [oneTap] of [todos] at once, without the editor (SPEC.md §16; #186): the entry leaves
+     * the inbox and the to-do is made. Tells what was done, to [undo] it; nothing is made if the entry was gone already.
+     */
+    suspend fun sortAsTodo(id: Long, oneTap: TodoInOneTap, todos: Todos): SortedAsTodo? = write {
+        val entry = delete(id) ?: return@write null
+        SortedAsTodo(todos.create(oneTap.draft), entry)
+    }
+
+    /** Undoes [sorted]: the to-do of [todos] is deleted and the entry is back as it was. */
+    suspend fun undo(sorted: SortedAsTodo, todos: Todos) = write {
+        todos.delete(sorted.todoId)
+        restore(sorted.entry)
+    }
 
     private suspend fun <T> write(block: suspend () -> T): T = withContext(io + NonCancellable) { block() }
 
