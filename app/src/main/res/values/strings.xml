@@ -1485,6 +1485,8 @@
     <string name="inbox_open">Eingang (%1$d)</string>
     <string name="inbox_empty">Der Eingang ist leer</string>
     <string name="inbox_as_todo">To-do</string>
+    <string name="inbox_as_todo_due">To-do · %1$s</string>
+    <string name="inbox_todo_made">To-do „%1$s“ angelegt</string>
     <string name="inbox_as_note">Notiz</string>
     <string name="inbox_as_routine">Routine</string>
     <string name="inbox_as_card">Karte</string>
