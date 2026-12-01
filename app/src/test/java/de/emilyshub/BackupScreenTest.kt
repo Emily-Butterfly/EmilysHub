@@ -98,7 +98,7 @@ class BackupScreenTest {
             compose.unlockWithFingerprint(app.authenticator)
             openBackups()
             compose.onNodeWithText("Passwort ändern").performScrollTo().performClick()
-            compose.onNodeWithText("Passwort vergessen?").performClick()
+            compose.onNodeWithText("Passwort vergessen?").performScrollTo().performClick()
             compose.onNodeWithText("lassen sich dann nicht mehr öffnen", substring = true).assertIsDisplayed()
             val prompts = app.authenticator.prompts
             compose.onNodeWithText("Weiter").performClick()
@@ -113,7 +113,7 @@ class BackupScreenTest {
             assertTrue(runBlocking { app.backups.changePassword(PASSWORD, PASSWORD) })
 
             compose.onNodeWithText("Passwort ändern").performScrollTo().performClick()
-            compose.onNodeWithText("Passwort vergessen?").performClick()
+            compose.onNodeWithText("Passwort vergessen?").performScrollTo().performClick()
             compose.onNodeWithText("Weiter").performClick()
             app.authenticator.succeed()
             compose.waitForIdle()
@@ -137,13 +137,13 @@ class BackupScreenTest {
             compose.onNodeWithText("Abbrechen").performClick()
 
             compose.onNodeWithText("Passwort ändern").performScrollTo().performClick()
-            compose.onNodeWithText("Passwort vergessen?").performClick()
+            compose.onNodeWithText("Passwort vergessen?").performScrollTo().performClick()
             compose.onNodeWithText("Abbrechen").performClick()
             compose.onNode(isDialog()).assertDoesNotExist()
 
             // The prompt dismissed, nothing follows.
             compose.onNodeWithText("Passwort ändern").performScrollTo().performClick()
-            compose.onNodeWithText("Passwort vergessen?").performClick()
+            compose.onNodeWithText("Passwort vergessen?").performScrollTo().performClick()
             compose.onNodeWithText("Weiter").performClick()
             compose.onNodeWithText("Neues Backup-Passwort").assertDoesNotExist()
         }
@@ -158,7 +158,7 @@ class BackupScreenTest {
             compose.unlockWithFingerprint(app.authenticator)
             openBackups()
             compose.onNodeWithText("Passwort ändern").performScrollTo().performClick()
-            compose.onNodeWithText("Passwort vergessen?").performClick()
+            compose.onNodeWithText("Passwort vergessen?").performScrollTo().performClick()
             compose.onNodeWithText("Weiter").performClick()
             app.authenticator.succeed()
             compose.waitForIdle()
@@ -180,7 +180,7 @@ class BackupScreenTest {
 
             compose.onNode(hasText("Passwort vergessen?") and hasClickAction()).assertDoesNotExist()
             compose.onNodeWithText("Richte in den Android-Einstellungen eine Displaysperre ein", substring = true)
-                .assertIsDisplayed()
+                .performScrollTo().assertIsDisplayed()
             assertEquals(0, app.authenticator.prompts)
         }
         assertTrue(runBlocking { app.backups.changePassword(PASSWORD, PASSWORD) })

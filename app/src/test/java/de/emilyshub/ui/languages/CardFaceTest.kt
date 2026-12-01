@@ -107,6 +107,8 @@ class CardFaceTest {
             }
             compose.onNodeWithText("Vorderseite").performTextInput("Kitab")
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            // The moment after the last key, on the clock the composition waits by.
+            compose.mainClock.advanceTimeBy(1_000)
             compose.waitForIdle()
 
             compose.onNodeWithText("Diese Karte gibt es schon.", useUnmergedTree = true).assertExists()

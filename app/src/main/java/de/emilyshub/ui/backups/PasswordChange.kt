@@ -4,6 +4,8 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -66,7 +68,8 @@ internal fun ChangePassword(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(stringResource(R.string.backup_password_change_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Scrolled on a small screen, where the fields and what follows them would not fit.
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.backup_password_change_text))
                 PasswordField(
                     value = old,
@@ -118,7 +121,8 @@ internal fun PasswordInsteadOfForgotten(busy: Boolean, onSet: (String) -> Unit, 
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(stringResource(R.string.backup_password_new_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Scrolled on a small screen, where the fields and what follows them would not fit.
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NewPasswordFields(new)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
