@@ -1,6 +1,6 @@
 # Slices
 
-Vertikale Slices aus [SPEC.md](../../SPEC.md). Jede Datei entspricht einem GitHub-Issue mit derselben Nummer; Sammel-Issues: #29 **EmilysHub v1** (Etappen 1–7), #49 **EmilysHub v1.1** (Etappe 8), #64 **Etappe 10**, #77 **Etappe 11**, #85 **Etappe 12**, #86 **Etappe 13**, #110 **Etappe 14**, #122 **Etappe 15**, #135 **Etappe 16**, #142 **Etappe 17**, #160 **Etappe 18** und #167 **Etappe 19**; Etappe 9 hat keins.
+Vertikale Slices aus [SPEC.md](../../SPEC.md). Jede Datei entspricht einem GitHub-Issue mit derselben Nummer; Sammel-Issues: #29 **EmilysHub v1** (Etappen 1–7), #49 **EmilysHub v1.1** (Etappe 8), #64 **Etappe 10**, #77 **Etappe 11**, #85 **Etappe 12**, #86 **Etappe 13**, #110 **Etappe 14**, #122 **Etappe 15**, #135 **Etappe 16**, #142 **Etappe 17**, #160 **Etappe 18**, #167 **Etappe 19** und #182 **Etappe 20**; Etappe 9 hat keins.
 
 ## Etappe 1 – Grundgerüst & Sicherheit
 
@@ -276,6 +276,17 @@ Aus der Durchsicht der App vom 30.11.2026; die Nutzerin hat den Ideen zugestimmt
 | 175 | [Vokabeltrainer: Hör-Abfrage (optional)](175-hoer-abfrage.md) | 🤖 | – |
 | 176 | [Mein Warum: ruhige Diashow (niedrige Priorität)](176-mein-warum-diashow.md) | 🤖 | – |
 | 177 | [Mein Warum: Plan für schwere Momente](177-mein-warum-plan.md) | 🤖 | – |
+
+## Etappe 20 – Energie & schnelles Einsortieren
+
+Aus der Durchsicht von Code und App vom 01.12.2026; die Nutzerin hat zwei der vorgeschlagenen Features gewählt und die offenen Einzelheiten am selben Tag abgestimmt. Sammel-Issue #182. #183 zählt die Schema-Version hoch und kommt zuerst; #184 und #185 bauen darauf auf, #186 ist unabhängig.
+
+| # | Slice | Art | Blockiert durch |
+|---|---|---|---|
+| 183 | [Heute: Energie je Routine und To-do, mit Tagesbudget](183-energie-je-eintrag.md) | 🤖 | – |
+| 184 | [Heute: Energie im Schontag-Dialog und im Wochenrückblick](184-energie-schontag-wochenrueckblick.md) | 🤖 | 183 |
+| 185 | [Tracking: schwere Einträge als Vorschlag einer Anstrengung](185-tracking-vorschlag-aus-energie.md) | 🤖 | 183 |
+| 186 | [Eingang: erkannten Termin in einem Tippen als To-do anlegen](186-eingang-todo-mit-einem-tippen.md) | 🤖 | – |
 
 ## Einzeltickets
 
