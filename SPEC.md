@@ -699,12 +699,13 @@ Für Situationen, die Beschwerden auslösen (Duschen, Baden, Sauna, Hitze, lange
 
 ### Anstrengungen, PEM & Crash
 
-- **Anstrengung:** Datum, Uhrzeit, Art (körperlich, kognitiv, emotional, sozial, Stehen/Wärme), Dauer, Stärke 0–3. Sie entsteht auf vier Wegen:
+- **Anstrengung:** Datum, Uhrzeit, Art (körperlich, kognitiv, emotional, sozial, Stehen/Wärme), Dauer, Stärke 0–3. Sie entsteht auf fünf Wegen:
   - von Hand mit „+ Anstrengung“;
   - **direkt aus dem Abendeintrag:** Belastung körperlich, kognitiv, emotional oder sozial ≥ 2 gilt als Anstrengung des Tages, mit dieser Art und Stärke;
   - als **Vorschlag aus den Schritten**, wenn ein Tag mehr als 150 % des Mittels der letzten 14 Tage hat;
-  - als **Vorschlag aus der Herzfrequenz**, wenn die Minuten über der Pacing-Schwelle mehr als 150 % des Mittels der letzten 14 Tage betragen.
-  Vorschläge erscheinen im Abendeintrag und auf der Startseite; bestätigt werden sie eine Anstrengung, verworfene kommen nicht wieder. Die 150 % und die 14 Tage sind eigene Arbeitswerte.
+  - als **Vorschlag aus der Herzfrequenz**, wenn die Minuten über der Pacing-Schwelle mehr als 150 % des Mittels der letzten 14 Tage betragen;
+  - als **Vorschlag aus Heute** (#185), wenn an einem Tag Routinen oder To-dos mit der Energie „schwer“ (§1) erledigt wurden: höchstens einer je Tag, „Erledigt, schwer: Wäsche, Einkaufen“ (bis drei Namen, sonst „und 2 weitere“). Ein in „Gestern nachtragen“ abgehakter Eintrag zählt für seinen Tag. Beim Bestätigen wird die Art gewählt, die Stärke ist mit 2 vorbelegt und änderbar, die Dauer bleibt leer; die Herkunft heißt „aus Heute“. Gelesen wird nur bei entsperrtem Tracking; die Namen der Einträge kommen nicht in die Tracking-Datenbank, nur die bestätigte Anstrengung und die Entscheidung. Heute zeigt nichts aus Tracking.
+  Vorschläge erscheinen im Abendeintrag und auf der Startseite; bestätigt werden sie eine Anstrengung, verworfene kommen für ihren Tag nicht wieder. Die 150 % und die 14 Tage sind eigene Arbeitswerte.
 - **Pacing-Schwelle** im Menü: ein eigener Wert in Schlägen/min, z. B. die anaerobe Schwelle aus einer Spiroergometrie (am besten vom zweiten Testtag). Ohne eigenen Wert gilt das Mittel der Morgen-Ruhepulse der letzten 7 Tage + 15, gekennzeichnet als „Faustregel, schwach belegt“. [WORKWELL-15] [KELLER-2024] Jeder Tag rechnet mit der Schwelle, die an ihm galt: der eigene Wert ab dem Tag, an dem er gesetzt wurde, sonst die Faustregel aus den 7 Tagen bis zu ihm; eine Änderung rechnet frühere Wochen nicht neu. Die Minuten über der Schwelle erzeugen nur Vorschläge, nie einen Hinweis. Ohne eigenen Wert und mit einem Medikament „senkt den Puls“ steht dabei: „Medikamente, die den Puls senken, verschieben die Schwelle; eine individuelle Schwelle (Spiroergometrie) ärztlich erfragen.“ [DIAZ-BUSCHMANN-2014]
 - **Folgetage:** Nach einer Anstrengung der Stärke 2–3 fragen die Abendeinträge der folgenden drei Tage „Schlechter als vor der Anstrengung?“.
 - **Episode** („+ Episode“ oder „Crash oder PEM?“ im Abendeintrag): Art PEM (spürbare Verschlechterung) oder Crash (schwer, Tag weitgehend abgebrochen); Beginn mit Datum und ungefährer Uhrzeit; Ende (solange offen „läuft noch“); Schwere 1–3; **vermutete Auslöser:** Anstrengungen der letzten 3 Tage vor dem Beginn auswählen oder direkt neu anlegen; je Auslöser die Sicherheit sicher, wahrscheinlich oder unklar. Die App zeigt den Abstand „Beginn x Stunden nach der Anstrengung“.
@@ -784,7 +785,7 @@ Abgestimmt im Interview vom 15.11.2026.
 - Nachtragen bis 7 Tage; bis 04:00 der Vortag als Vorschlag.
 - Medikamente getrennt von den Routinen; erinnert wird über eine normale Routine.
 - Standardwerte und Arbeitswerte fest, als eigene Festlegung gekennzeichnet; Schmerzen getrennt in Muskel- und Gelenkschmerzen.
-- PEM und Crash als Episode mit vermuteten Auslösern; Abendbelastung ≥ 2 zählt direkt als Anstrengung, Schritte und Herzfrequenz schlagen vor; Folgetage nur nach Stärke 2–3.
+- PEM und Crash als Episode mit vermuteten Auslösern; Abendbelastung ≥ 2 zählt direkt als Anstrengung, Schritte und Herzfrequenz schlagen vor, ebenso in Heute schwer Erledigtes (#185, 01.12.2026); Folgetage nur nach Stärke 2–3.
 - Garmin über Health Connect jetzt, FIT-Import mit HRV, Stress, Body Battery und SpO₂ in der HRV-Etappe; Gewichtung über drei Stufen statt Zahlen; Brustgurt nach Gerätetyp; Garmin-Ruhepuls neben, nicht statt des Morgenwerts.
 - Pacing-Schwelle: eigener Wert, sonst Ruhepuls + 15 als schwach belegte Faustregel; daraus nur Vorschläge.
 - Fotos kommen zuletzt.

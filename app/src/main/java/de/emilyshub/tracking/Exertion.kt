@@ -17,8 +17,8 @@ import java.time.LocalTime
 /** What kind of load an exertion was (SPEC.md §17, "Anstrengungen, PEM & Crash"). */
 enum class ExertionKind(val stored: String) { Physical("physical"), Cognitive("cognitive"), Emotional("emotional"), Social("social"), StandingHeat("standing_heat") }
 
-/** How an exertion came about: by hand, from the evening's load, or confirmed from a suggestion. */
-enum class ExertionOrigin(val stored: String) { Manual("manual"), Evening("evening"), Steps("steps"), HeartRate("heart_rate") }
+/** How an exertion came about: by hand, from the evening's load, or confirmed from a suggestion ("aus Heute", #185). */
+enum class ExertionOrigin(val stored: String) { Manual("manual"), Evening("evening"), Steps("steps"), HeartRate("heart_rate"), Today("today") }
 
 /**
  * An exertion on [date], at [time] if known, of [kind], for [durationMinutes], of [strength] 0–3. One of [origin]
@@ -35,10 +35,14 @@ data class Exertion(
     val origin: ExertionOrigin = ExertionOrigin.Manual,
 )
 
-/** What suggests an exertion, and what one confirmed is said to come from. */
+/**
+ * What suggests an exertion, and what one confirmed is said to come from: Garmin's steps or heart rate, or the entries
+ * of Heute done heavy ([HeavyDoneSource], #185).
+ */
 enum class SuggestionSource(val stored: String, val origin: ExertionOrigin) {
     Steps("steps", ExertionOrigin.Steps),
     HeartRate("heart_rate", ExertionOrigin.HeartRate),
+    Today("today", ExertionOrigin.Today),
 }
 
 /** A suggestion of [source] for [date], decided: [confirmed] into an exertion, or dismissed; either way it does not come again. */

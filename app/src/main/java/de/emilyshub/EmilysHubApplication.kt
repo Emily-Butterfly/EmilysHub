@@ -81,6 +81,7 @@ import de.emilyshub.speech.AndroidSpeech
 import de.emilyshub.speech.Speech
 import de.emilyshub.tags.Tags
 import de.emilyshub.stats.WeekReviews
+import de.emilyshub.today.HeavyDoneInHeute
 import de.emilyshub.today.Heute
 import de.emilyshub.todos.Todos
 import de.emilyshub.tracking.EventPhotos
@@ -407,7 +408,7 @@ open class EmilysHubApplication : Application(), Hub {
         val symptoms = TrackingSymptoms(tracking)
         val entries = TrackingEntries(tracking, symptoms, clock)
         val standTests = TrackingStandTests(tracking, clock)
-        val exertions = TrackingExertions(tracking, entries, clock)
+        val exertions = TrackingExertions(tracking, entries, clock, HeavyDoneInHeute({ database }, clock, io))
         TrackingModules(
             entries = entries,
             symptoms = symptoms,

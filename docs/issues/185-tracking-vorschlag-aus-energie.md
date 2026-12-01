@@ -13,19 +13,19 @@ Wer an einem Tag Schweres erledigt hat, soll das in Tracking nicht noch einmal e
 
 ## Akzeptanzkriterien
 
-- [ ] Wurden an einem Tag Routinen oder To-dos mit Energie „schwer“ erledigt, steht im Abendeintrag dieses Tages und auf der Startseite von Tracking ein Vorschlag „Erledigt, schwer: Wäsche, Einkaufen“ (bis drei Namen, sonst „und 2 weitere“)
-- [ ] Wie die anderen Vorschläge: bestätigt wird er eine Anstrengung, verworfen kommt er für den Tag nicht wieder; höchstens ein solcher Vorschlag je Tag
-- [ ] Beim Bestätigen wählt sie die Art (körperlich, kognitiv, emotional, sozial, Stehen/Wärme); die Stärke ist mit 2 vorbelegt und änderbar, die Dauer leer; die Herkunft heißt „aus Heute“
-- [ ] Ein Eintrag, der in „Gestern nachtragen“ abgehakt wird, zählt für seinen Tag
-- [ ] Gelesen wird nur bei entsperrtem Tracking; die Namen der Einträge kommen nicht in die Tracking-Datenbank, nur die bestätigte Anstrengung und die Entscheidung
-- [ ] Heute zeigt nichts aus Tracking
-- [ ] Ändert sich das Schema der Tracking-Datenbank: Version eins hoch, Migration mit Test (`docs/agents/schema-change.md`)
-- [ ] SPEC.md §17 nennt die Quelle
+- [x] Wurden an einem Tag Routinen oder To-dos mit Energie „schwer“ erledigt, steht im Abendeintrag dieses Tages und auf der Startseite von Tracking ein Vorschlag „Erledigt, schwer: Wäsche, Einkaufen“ (bis drei Namen, sonst „und 2 weitere“)
+- [x] Wie die anderen Vorschläge: bestätigt wird er eine Anstrengung, verworfen kommt er für den Tag nicht wieder; höchstens ein solcher Vorschlag je Tag
+- [x] Beim Bestätigen wählt sie die Art (körperlich, kognitiv, emotional, sozial, Stehen/Wärme); die Stärke ist mit 2 vorbelegt und änderbar, die Dauer leer; die Herkunft heißt „aus Heute“
+- [x] Ein Eintrag, der in „Gestern nachtragen“ abgehakt wird, zählt für seinen Tag
+- [x] Gelesen wird nur bei entsperrtem Tracking; die Namen der Einträge kommen nicht in die Tracking-Datenbank, nur die bestätigte Anstrengung und die Entscheidung
+- [x] Heute zeigt nichts aus Tracking
+- [x] Ändert sich das Schema der Tracking-Datenbank: Version eins hoch, Migration mit Test (`docs/agents/schema-change.md`) – nicht nötig: Herkunft und Quelle sind Text, „today“ kommt als neuer Wert ohne Schemaänderung hinzu
+- [x] SPEC.md §17 nennt die Quelle
 
 ## Tests
 
-- [ ] Unit: Vorschlag nur mit Erledigtem der Energie „schwer“; einmal je Tag; verworfen kommt er nicht wieder; nachgetragen zählt für den Vortag
-- [ ] UI: Vorschlag im Abendeintrag bestätigen, mit gewählter Art
+- [x] Unit: Vorschlag nur mit Erledigtem der Energie „schwer“; einmal je Tag; verworfen kommt er nicht wieder; nachgetragen zählt für den Vortag
+- [x] UI: Vorschlag im Abendeintrag bestätigen, mit gewählter Art
 
 ## Entscheidungen
 
