@@ -73,6 +73,7 @@ class StreakFlameScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h915dp") // the Galaxy A52, with the big button for the morning entry above (#189)
     fun `without a streak the flame stands at 0, grey, naming the last one, and only Heute has one`() {
         val vitamins = app.routine("Vitamine", "07:30")
         app.history(vitamins, "2026-10-21" to Done, "2026-10-22" to Missed)

@@ -6,10 +6,14 @@ import androidx.compose.runtime.setValue
 import de.emilyshub.reminders.DefaultTones
 import de.emilyshub.reminders.Tone
 import de.emilyshub.routines.Energy
+import de.emilyshub.routines.OpensTracking
 import de.emilyshub.stats.StreakRule
+import de.emilyshub.today.SavedEntries
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
 import kotlin.coroutines.CoroutineContext
 
 /** The in-app design choice (SPEC.md §1): follow the system, or always light (Flieder) or dark (Lila). */
@@ -35,6 +39,11 @@ data class Settings(
      * name beside what it asks; none: off. On this device only.
      */
     val energyBudget: Int? = null,
+    /**
+     * Which morning and evening entries of Tracking were saved through the app (SPEC.md §1; #189), for Heute's big button
+     * to go; on this device only.
+     */
+    val savedEntries: SavedEntries = SavedEntries(),
 )
 
 /**
@@ -59,7 +68,7 @@ class AppSettings(
 
     suspend fun load(): Settings {
         val stored = withContext(io) {
-            listOf(DESIGN, APP_LOCK, REMINDERS_ASKED, LOOK_AROUND, CAPTURE, STREAK_RULE, ENERGY_BUDGET).map { dao().get(it) }
+            listOf(DESIGN, APP_LOCK, REMINDERS_ASKED, LOOK_AROUND, CAPTURE, STREAK_RULE, ENERGY_BUDGET, SAVED_MORNING, SAVED_EVENING).map { dao().get(it) }
         }
         val (design, appLock, remindersAsked, lookAround, capture) = stored
         val streakRule = stored[STORED_STREAK_RULE]
@@ -73,6 +82,7 @@ class AppSettings(
             captureInNotifications = capture == ON,
             streakRule = StreakRule.of(streakRule),
             energyBudget = energyBudget?.toIntOrNull()?.takeIf { it in Energy.BUDGETS },
+            savedEntries = SavedEntries(morning = dayOf(stored[STORED_SAVED_MORNING]), evening = dayOf(stored[STORED_SAVED_EVENING])),
         ).also { current = it }
     }
 
@@ -100,6 +110,18 @@ class AppSettings(
         save(ENERGY_BUDGET, budget?.toString() ?: OFF) { it.copy(energyBudget = budget) }
     }
 
+    /**
+     * That the entry [opens] of Tracking for [day] was saved through the app (SPEC.md §1; #189), for Heute's big button to
+     * go; nothing of the entry itself. On this device only: not in the backups.
+     */
+    suspend fun setEntrySaved(opens: OpensTracking, day: LocalDate) {
+        val name = when (opens) {
+            OpensTracking.Morning -> SAVED_MORNING
+            OpensTracking.Evening -> SAVED_EVENING
+        }
+        save(name, day.toString()) { it.copy(savedEntries = it.savedEntries.saved(opens, day)) }
+    }
+
     /** "Gedanke festhalten" in the notifications (SPEC.md §16), on this device only. */
     suspend fun setCaptureInNotifications(enabled: Boolean) =
         save(CAPTURE, if (enabled) ON else OFF, then = onCaptureChange) { it.copy(captureInNotifications = enabled) }
@@ -122,6 +144,14 @@ class AppSettings(
 
     /** Whether the app may look around, read anew from the database: the reminders ask while the app may be closed. */
     suspend fun mayLookAround(): Boolean = isOn(withContext(io) { dao().get(LOOK_AROUND) })
+
+    /** The day [stored], none if it is none or unknown. */
+    private fun dayOf(stored: String?): LocalDate? =
+        try {
+            stored?.let(LocalDate::parse)
+        } catch (_: DateTimeParseException) {
+            null
+        }
 
     /** On unless stored as off, as for the app lock and looking around. */
     private fun isOn(stored: String?) = stored != OFF
@@ -151,11 +181,17 @@ class AppSettings(
         const val CAPTURE = "capture-notification"
         const val STREAK_RULE = "streak-rule"
         const val ENERGY_BUDGET = "energy-budget"
+        const val SAVED_MORNING = "saved-morning-entry"
+        const val SAVED_EVENING = "saved-evening-entry"
 
         /** Where the rule of the overall streak is among what [load] reads, past the five it takes apart. */
         const val STORED_STREAK_RULE = 5
 
         /** Where the energy budget is among what [load] reads, after the rule of the overall streak. */
         const val STORED_ENERGY_BUDGET = 6
+
+        /** Where the days of the entries saved through the app are among what [load] reads (#189). */
+        const val STORED_SAVED_MORNING = 7
+        const val STORED_SAVED_EVENING = 8
     }
 }

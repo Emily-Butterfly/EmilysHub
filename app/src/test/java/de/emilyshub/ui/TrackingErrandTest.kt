@@ -40,6 +40,17 @@ class TrackingErrandTest {
     }
 
     @Test
+    fun `from Heute's button it has no occurrence, and each errand names its entry and day for Heute to note once saved`() {
+        val now = ZonedDateTime.of(friday.atTime(20, 0), berlin)
+
+        val button = TrackingErrand.of(null, OpensTracking.Evening, now, TopLevelDestination.Today)
+
+        assertNull(button.occurrenceId)
+        assertEquals(OpensTracking.Evening to friday, button.entry)
+        assertEquals(OpensTracking.Morning to friday, TrackingErrand.of(1, OpensTracking.Morning, now, TopLevelDestination.Today).entry)
+    }
+
+    @Test
     fun `opened, Tracking shows the entry over its start page, and goes back to it once locked`() {
         val errand = TrackingErrand(7, TrackingPage.Evening(friday), TopLevelDestination.Today)
 
