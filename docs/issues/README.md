@@ -297,6 +297,7 @@ Aus der Durchsicht von Code und App vom 01.12.2026; die Nutzerin hat zwei der vo
 | 165 | [Vokabeltrainer: Vokabeldatei abgleichen](165-vokabeln-vokabeldatei-abgleichen.md) | 🤖 | – |
 | 166 | [Vokabeltrainer: nicht gewusste Karten nach Verlassen weiter üben](166-vokabeln-nicht-gewusste-ueben.md) | 🤖 | – |
 | 178 | [Vokabeltrainer: Protokoll der Antworten als Datei exportieren](178-vokabeln-protokoll-export.md) | 🤖 | – |
+| 188 | [Build: Prüfsummen der Abhängigkeiten festhalten](188-build-pruefsummen.md) | 🤖 | – |
 
 ## Ohne Ticket
 
