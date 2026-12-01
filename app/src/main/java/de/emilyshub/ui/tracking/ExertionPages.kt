@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -165,6 +166,7 @@ internal fun ExertionsPage(tracking: Tracking, exertions: TrackingExertions, con
                 ExertionOrigin.Evening -> R.string.tracking_exertion_from_evening
                 ExertionOrigin.Steps -> R.string.tracking_exertion_from_steps
                 ExertionOrigin.HeartRate -> R.string.tracking_exertion_from_heart_rate
+                ExertionOrigin.Today -> R.string.tracking_exertion_from_today
             }
             Column(
                 Modifier
@@ -191,7 +193,7 @@ internal fun Suggestions(tracking: Tracking, exertions: TrackingExertions, only:
         shown.forEach { suggestion ->
             SuggestionCard(
                 suggestion,
-                onConfirm = { strength -> scope.launch { exertions.confirm(suggestion.date, suggestion.source, strength) } },
+                onConfirm = { strength, kind -> scope.launch { exertions.confirm(suggestion.date, suggestion.source, strength, kind) } },
                 onDismiss = { scope.launch { exertions.dismiss(suggestion.date, suggestion.source) } },
             )
         }
@@ -199,22 +201,56 @@ internal fun Suggestions(tracking: Tracking, exertions: TrackingExertions, only:
     }
 }
 
+/**
+ * A suggestion to confirm or dismiss. One from Garmin is physical, its strength to choose; one from Heute (#185) has its
+ * kind to choose and its strength set to [FROM_TODAY_STRENGTH], to change.
+ */
 @Composable
-private fun SuggestionCard(suggestion: Suggestion, onConfirm: (Int) -> Unit, onDismiss: () -> Unit) {
-    var strength by remember(suggestion) { mutableStateOf<Int?>(null) }
-    val mean = String.format(Locale.GERMANY, "%.0f", suggestion.check.mean)
-    val text = when (suggestion.source) {
-        SuggestionSource.Steps -> R.string.tracking_suggestion_steps
-        SuggestionSource.HeartRate -> R.string.tracking_suggestion_heart_rate
-    }
+private fun SuggestionCard(suggestion: Suggestion, onConfirm: (Int, ExertionKind) -> Unit, onDismiss: () -> Unit) {
+    val fromToday = suggestion.source == SuggestionSource.Today
+    var strength by remember(suggestion) { mutableStateOf(if (fromToday) FROM_TODAY_STRENGTH else null) }
+    var kind by remember(suggestion) { mutableStateOf(if (fromToday) null else ExertionKind.Physical) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(text, suggestion.date.numericDate(), suggestion.check.value.toInt(), mean))
+            Text(suggestionText(suggestion))
+            if (fromToday) {
+                val label = stringResource(R.string.tracking_exertion_kind)
+                ChoiceField(label, ExertionKind.entries.map { stringResource(kindName(it)) }, kind?.ordinal) { index -> kind = index?.let { ExertionKind.entries[it] } }
+            }
             LevelField(stringResource(R.string.tracking_exertion_strength), strength, { strength = it })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { strength?.let(onConfirm) }, enabled = strength != null) { Text(stringResource(R.string.tracking_suggestion_confirm)) }
+                OutlinedButton(
+                    onClick = {
+                        val chosenStrength = strength
+                        val chosenKind = kind
+                        if (chosenStrength != null && chosenKind != null) onConfirm(chosenStrength, chosenKind)
+                    },
+                    enabled = strength != null && kind != null,
+                ) { Text(stringResource(R.string.tracking_suggestion_confirm)) }
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.tracking_suggestion_dismiss)) }
             }
+        }
+    }
+}
+
+/** The strength a suggestion from Heute is confirmed with unless changed (#185). */
+private const val FROM_TODAY_STRENGTH = 2
+
+/** What [suggestion] says: Garmin's value against the mean, or Heute's entries done heavy, the rest counted. */
+@Composable
+private fun suggestionText(suggestion: Suggestion): String {
+    val day = suggestion.date.numericDate()
+    val check = suggestion.check
+    return when (suggestion.source) {
+        SuggestionSource.Today -> {
+            val shown = suggestion.namesShown.joinToString(", ")
+            val names = if (suggestion.namesLeft == 0) shown else pluralStringResource(R.plurals.tracking_suggestion_today_more, suggestion.namesLeft, shown, suggestion.namesLeft)
+            stringResource(R.string.tracking_suggestion_today, day, names)
+        }
+        SuggestionSource.Steps, SuggestionSource.HeartRate -> {
+            checkNotNull(check) { "A suggestion from Garmin has its check" }
+            val text = if (suggestion.source == SuggestionSource.Steps) R.string.tracking_suggestion_steps else R.string.tracking_suggestion_heart_rate
+            stringResource(text, day, check.value.toInt(), String.format(Locale.GERMANY, "%.0f", check.mean))
         }
     }
 }

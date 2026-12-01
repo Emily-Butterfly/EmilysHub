@@ -6,6 +6,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 import de.emilyshub.reminders.Tone
+import de.emilyshub.routines.Energy
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 
@@ -43,6 +44,10 @@ interface TodoDao {
     /** As [observeDoneSince], once. */
     @Query("SELECT done_at FROM todos WHERE done_at >= :since")
     suspend fun doneSince(since: Instant): List<Instant>
+
+    /** The to-dos of [energy] ticked off at [since] or later, as [observeOpenOrDoneSince] compares it (#185). */
+    @Query("SELECT * FROM todos WHERE energy = :energy AND done_at >= :since")
+    suspend fun doneOfEnergySince(energy: Energy, since: Instant): List<Todo>
 
     /** When the to-do ticked off first was, if there is one; as the text it is kept as, exact to the second only. */
     @Query("SELECT MIN(done_at) FROM todos")

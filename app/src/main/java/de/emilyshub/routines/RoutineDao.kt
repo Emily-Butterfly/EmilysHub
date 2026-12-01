@@ -18,6 +18,9 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 
+/** An occurrence done on [date] at [time], of the routine called [name]. */
+data class DoneOccurrence(val date: LocalDate, val time: LocalTime, val name: String)
+
 /**
  * An occurrence with its routine, which says how it is reminded of, where, and how long it stays open, and the ids of
  * its routine's checklist items, which tell whether it can be run through (SPEC.md §2, Ablauf-Modus).
@@ -119,6 +122,14 @@ interface RoutineDao {
     /** How the occurrences from [from] on ended, for the flame (#108). */
     @Query("SELECT routine_id, date, status FROM occurrences WHERE date >= :from")
     suspend fun outcomesFrom(from: LocalDate): List<OccurrenceOutcome>
+
+    /** The occurrences done from [from] to [to] of the routines of [energy], each with its routine's name (#185). */
+    @Query(
+        "SELECT occurrences.date AS date, occurrences.time AS time, routines.name AS name FROM occurrences " +
+            "JOIN routines ON routines.id = occurrences.routine_id " +
+            "WHERE occurrences.status = :done AND routines.energy = :energy AND occurrences.date BETWEEN :from AND :to",
+    )
+    suspend fun doneOfEnergy(energy: Energy, from: LocalDate, to: LocalDate, done: OccurrenceStatus = OccurrenceStatus.Done): List<DoneOccurrence>
 
     /** The day of the first occurrence, if there is one. */
     @Query("SELECT MIN(date) FROM occurrences")
