@@ -8,6 +8,7 @@ import de.emilyshub.reminders.Tone
 import de.emilyshub.routines.Energy
 import de.emilyshub.routines.OpensTracking
 import de.emilyshub.stats.StreakRule
+import de.emilyshub.today.DayEntry
 import de.emilyshub.today.SavedEntries
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -68,8 +69,9 @@ class AppSettings(
 
     suspend fun load(): Settings {
         val stored = withContext(io) {
-            listOf(DESIGN, APP_LOCK, REMINDERS_ASKED, LOOK_AROUND, CAPTURE, STREAK_RULE, ENERGY_BUDGET, SAVED_MORNING, SAVED_EVENING).map { dao().get(it) }
+            listOf(DESIGN, APP_LOCK, REMINDERS_ASKED, LOOK_AROUND, CAPTURE, STREAK_RULE, ENERGY_BUDGET).map { dao().get(it) }
         }
+        val saved = withContext(io) { OpensTracking.entries.mapNotNull { opens -> dayOf(dao().get(savedName(opens)))?.let { opens to it } }.toMap() }
         val (design, appLock, remindersAsked, lookAround, capture) = stored
         val streakRule = stored[STORED_STREAK_RULE]
         val energyBudget = stored[STORED_ENERGY_BUDGET]
@@ -82,7 +84,7 @@ class AppSettings(
             captureInNotifications = capture == ON,
             streakRule = StreakRule.of(streakRule),
             energyBudget = energyBudget?.toIntOrNull()?.takeIf { it in Energy.BUDGETS },
-            savedEntries = SavedEntries(morning = dayOf(stored[STORED_SAVED_MORNING]), evening = dayOf(stored[STORED_SAVED_EVENING])),
+            savedEntries = SavedEntries(saved),
         ).also { current = it }
     }
 
@@ -111,16 +113,14 @@ class AppSettings(
     }
 
     /**
-     * That the entry [opens] of Tracking for [day] was saved through the app (SPEC.md §1; #189), for Heute's big button to
-     * go; nothing of the entry itself. On this device only: not in the backups.
+     * That the [entry] of Tracking was saved through the app (SPEC.md §1; #189), for Heute's big button to go; nothing of
+     * the entry itself. On this device only: not in the backups.
      */
-    suspend fun setEntrySaved(opens: OpensTracking, day: LocalDate) {
-        val name = when (opens) {
-            OpensTracking.Morning -> SAVED_MORNING
-            OpensTracking.Evening -> SAVED_EVENING
-        }
-        save(name, day.toString()) { it.copy(savedEntries = it.savedEntries.saved(opens, day)) }
-    }
+    suspend fun setEntrySaved(entry: DayEntry) =
+        save(savedName(entry.opens), entry.day.toString()) { it.copy(savedEntries = it.savedEntries.saved(entry)) }
+
+    /** Where the day the entry [opens] was last saved through the app is kept: "saved-morning-entry", "saved-evening-entry". */
+    private fun savedName(opens: OpensTracking) = "saved-${opens.stored}-entry"
 
     /** "Gedanke festhalten" in the notifications (SPEC.md §16), on this device only. */
     suspend fun setCaptureInNotifications(enabled: Boolean) =
@@ -181,17 +181,11 @@ class AppSettings(
         const val CAPTURE = "capture-notification"
         const val STREAK_RULE = "streak-rule"
         const val ENERGY_BUDGET = "energy-budget"
-        const val SAVED_MORNING = "saved-morning-entry"
-        const val SAVED_EVENING = "saved-evening-entry"
 
         /** Where the rule of the overall streak is among what [load] reads, past the five it takes apart. */
         const val STORED_STREAK_RULE = 5
 
         /** Where the energy budget is among what [load] reads, after the rule of the overall streak. */
         const val STORED_ENERGY_BUDGET = 6
-
-        /** Where the days of the entries saved through the app are among what [load] reads (#189). */
-        const val STORED_SAVED_MORNING = 7
-        const val STORED_SAVED_EVENING = 8
     }
 }

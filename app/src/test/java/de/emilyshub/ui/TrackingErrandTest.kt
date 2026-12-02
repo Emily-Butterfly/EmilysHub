@@ -1,6 +1,7 @@
 package de.emilyshub.ui
 
 import de.emilyshub.routines.OpensTracking
+import de.emilyshub.today.DayEntry
 import de.emilyshub.ui.tracking.TrackingPage
 import de.emilyshub.ui.tracking.TrackingPages
 import org.junit.Assert.assertEquals
@@ -46,8 +47,8 @@ class TrackingErrandTest {
         val button = TrackingErrand.of(null, OpensTracking.Evening, now, TopLevelDestination.Today)
 
         assertNull(button.occurrenceId)
-        assertEquals(OpensTracking.Evening to friday, button.entry)
-        assertEquals(OpensTracking.Morning to friday, TrackingErrand.of(1, OpensTracking.Morning, now, TopLevelDestination.Today).entry)
+        assertEquals(DayEntry(OpensTracking.Evening, friday), button.entry)
+        assertEquals(DayEntry(OpensTracking.Morning, friday), TrackingErrand.of(1, OpensTracking.Morning, now, TopLevelDestination.Today).entry)
     }
 
     @Test

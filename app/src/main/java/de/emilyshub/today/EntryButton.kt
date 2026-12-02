@@ -6,23 +6,23 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 
 /**
- * The days whose morning ([morning]) and evening entry ([evening]) of Tracking were last saved through the app's way
- * into them: the big button on Heute or a routine's "Öffnet in Tracking" (SPEC.md §1, §17; #189). All Heute knows of
- * them, nothing from Tracking; kept on the device, not in the backups.
+ * The morning or evening entry of Tracking ([opens]) of one [day] (SPEC.md §1, §17; #169, #189): what Heute's big button
+ * and a routine's "Öffnet in Tracking" open, and what Heute notes once it is saved.
  */
-data class SavedEntries(val morning: LocalDate? = null, val evening: LocalDate? = null) {
+data class DayEntry(val opens: OpensTracking, val day: LocalDate)
 
-    /** With the entry [opens] of [day] saved. */
-    fun saved(opens: OpensTracking, day: LocalDate): SavedEntries = when (opens) {
-        OpensTracking.Morning -> copy(morning = day)
-        OpensTracking.Evening -> copy(evening = day)
-    }
+/**
+ * The day each entry of Tracking, morning or evening, was last saved through the app's way into it ([days]): the big
+ * button on Heute or a routine's "Öffnet in Tracking" (SPEC.md §1, §17; #189). All Heute knows of them, nothing from
+ * Tracking; kept on the device, not in the backups.
+ */
+data class SavedEntries(val days: Map<OpensTracking, LocalDate> = emptyMap()) {
 
-    /** Whether the entry [opens] of [day] was saved through the app. */
-    fun has(opens: OpensTracking, day: LocalDate): Boolean = when (opens) {
-        OpensTracking.Morning -> morning == day
-        OpensTracking.Evening -> evening == day
-    }
+    /** With [entry] saved. */
+    fun saved(entry: DayEntry): SavedEntries = copy(days = days + (entry.opens to entry.day))
+
+    /** Whether [entry] was saved through the app. */
+    fun has(entry: DayEntry): Boolean = days[entry.opens] == entry.day
 }
 
 /**
@@ -43,6 +43,6 @@ object EntryButton {
             time >= EVENING_FROM -> OpensTracking.Evening
             else -> return null
         }
-        return opens.takeUnless { saved.has(it, now.toLocalDate()) }
+        return opens.takeUnless { saved.has(DayEntry(it, now.toLocalDate())) }
     }
 }

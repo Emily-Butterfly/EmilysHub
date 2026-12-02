@@ -1,10 +1,10 @@
 package de.emilyshub.ui
 
 import de.emilyshub.routines.OpensTracking
+import de.emilyshub.today.DayEntry
 import de.emilyshub.tracking.EntryDay
 import de.emilyshub.ui.tracking.TrackingPage
 import java.io.Serializable
-import java.time.LocalDate
 import java.time.ZonedDateTime
 
 /**
@@ -16,10 +16,10 @@ import java.time.ZonedDateTime
 data class TrackingErrand(val occurrenceId: Long?, val page: TrackingPage, val from: TopLevelDestination) : Serializable {
 
     /** Which of the day's entries it opens, and that day: for Heute to know, once saved, that it was saved (#189). */
-    val entry: Pair<OpensTracking, LocalDate>?
+    val entry: DayEntry?
         get() = when (page) {
-            is TrackingPage.Morning -> OpensTracking.Morning to page.day
-            is TrackingPage.Evening -> OpensTracking.Evening to page.day
+            is TrackingPage.Morning -> DayEntry(OpensTracking.Morning, page.day)
+            is TrackingPage.Evening -> DayEntry(OpensTracking.Evening, page.day)
             else -> null
         }
 
@@ -29,12 +29,14 @@ data class TrackingErrand(val occurrenceId: Long?, val page: TrackingPage, val f
          * (#189), [now]: the entry of the day an entry made now is for, the day before until 04:00 as in Tracking.
          */
         fun of(occurrenceId: Long?, opens: OpensTracking, now: ZonedDateTime, from: TopLevelDestination): TrackingErrand {
-            val day = EntryDay.suggested(now)
-            val page = when (opens) {
-                OpensTracking.Morning -> TrackingPage.Morning(day)
-                OpensTracking.Evening -> TrackingPage.Evening(day)
-            }
-            return TrackingErrand(occurrenceId, page, from)
+            val entry = DayEntry(opens, EntryDay.suggested(now))
+            return TrackingErrand(occurrenceId, pageOf(entry), from)
+        }
+
+        /** The page of Tracking [entry] is: the morning or evening entry of its day, as [TrackingErrand.entry] has it back. */
+        private fun pageOf(entry: DayEntry): TrackingPage = when (entry.opens) {
+            OpensTracking.Morning -> TrackingPage.Morning(entry.day)
+            OpensTracking.Evening -> TrackingPage.Evening(entry.day)
         }
     }
 }
