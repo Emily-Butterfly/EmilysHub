@@ -44,6 +44,7 @@ import de.emilyshub.routines.OccurrenceStatus.Dropped
 import de.emilyshub.routines.OccurrenceStatus.Missed
 import de.emilyshub.routines.RoutineTarget
 import de.emilyshub.routines.RunRow
+import de.emilyshub.stats.ReviewWeek
 import de.emilyshub.tag
 import de.emilyshub.todo
 import de.emilyshub.todos.Due
@@ -606,6 +607,22 @@ class BackupsTest {
         restore(older)
         assertEquals(listOf(null), runBlocking { app.routines.inUse().first() }.map { it.energy })
         assertEquals(listOf(null), runBlocking { app.todos.open().first() }.map { it.todo.energy })
+    }
+
+    @Test
+    fun `a backup keeps the energy an occurrence was done with, and one from before it has its routine's for those done`() {
+        val laundry = app.routine("Wäsche", "10:00", energy = Energy.Heavy)
+        app.history(laundry, "2026-10-20" to Done, "2026-10-21" to Missed)
+        runBlocking { app.testDatabase.routines().update(checkNotNull(app.routines.get(laundry)).copy(energy = Energy.Light)) }
+        val now = exported()
+        val older = sealed(asOf(72, contentOf(now)))
+        val week = ReviewWeek(LocalDate.parse("2026-10-19"))
+
+        restore(now)
+        assertEquals("as it was done", 3, runBlocking { app.weekReviews.of(week) }.done.energy)
+
+        restore(older)
+        assertEquals("as its routine asks now", 1, runBlocking { app.weekReviews.of(week) }.done.energy)
     }
 
     @Test

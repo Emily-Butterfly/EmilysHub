@@ -3,6 +3,7 @@ package de.emilyshub.data
 import de.emilyshub.reminders.DefaultTones
 import de.emilyshub.reminders.Tone
 import de.emilyshub.routines.OpensTracking
+import de.emilyshub.today.DayEntry
 import de.emilyshub.today.SavedEntries
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -98,12 +99,12 @@ class AppSettingsTest {
     fun `which entries of Tracking were saved through the app is kept on the device, none at first`() {
         assertEquals(SavedEntries(), load().savedEntries)
 
-        runBlocking { AppSettings({ dao }).apply { load() }.setEntrySaved(OpensTracking.Morning, FRIDAY) }
-        runBlocking { AppSettings({ dao }).apply { load() }.setEntrySaved(OpensTracking.Evening, FRIDAY.minusDays(1)) }
-        assertEquals(SavedEntries(morning = FRIDAY, evening = FRIDAY.minusDays(1)), load().savedEntries)
+        runBlocking { AppSettings({ dao }).apply { load() }.setEntrySaved(DayEntry(OpensTracking.Morning, FRIDAY)) }
+        runBlocking { AppSettings({ dao }).apply { load() }.setEntrySaved(DayEntry(OpensTracking.Evening, FRIDAY.minusDays(1))) }
+        assertEquals(SavedEntries(mapOf(OpensTracking.Morning to FRIDAY, OpensTracking.Evening to FRIDAY.minusDays(1))), load().savedEntries)
 
         dao.values["saved-morning-entry"] = "kaputt"
-        assertNull(load().savedEntries.morning)
+        assertNull(load().savedEntries.days[OpensTracking.Morning])
     }
 
     private fun load() = runBlocking { AppSettings({ dao }).load() }

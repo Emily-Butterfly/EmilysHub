@@ -2,6 +2,7 @@ package de.emilyshub
 
 import android.Manifest
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -16,12 +17,14 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.emilyshub.routines.Energy
 import de.emilyshub.routines.OpensTracking
 import de.emilyshub.tracking.TrackingDatabase
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -81,6 +84,20 @@ class TodayEntryButtonTest {
             app.trackingModules.entries.morning(FRIDAY)
         }
         assertEquals(64, saved?.entry?.restingPulse)
+    }
+
+    @Test
+    fun `the button sits right under the line with the date and the day's stand, before the energy of the day`() {
+        app.routine("Wäsche", "10:00", energy = Energy.Heavy)
+
+        launchApp().use {
+            val header = compose.onNodeWithText("Fr., 23. Okt.", substring = true).getUnclippedBoundsInRoot()
+            val entry = button("Morgeneintrag").getUnclippedBoundsInRoot()
+            val energy = compose.onNodeWithText("Energie heute: 3").getUnclippedBoundsInRoot()
+
+            assertTrue("under the header: $header, $entry", entry.top >= header.bottom)
+            assertTrue("before the energy of the day: $entry, $energy", entry.bottom <= energy.top)
+        }
     }
 
     @Test

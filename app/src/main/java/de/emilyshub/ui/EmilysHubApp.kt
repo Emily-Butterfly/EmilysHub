@@ -359,7 +359,7 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
                 tabs.errand?.let { errand ->
                     scope.launchNow {
                         // For Heute's button to go until its next window (#189): that it was saved, nothing of it.
-                        errand.entry?.let { (opens, day) -> hub.settings.setEntrySaved(opens, day) }
+                        errand.entry?.let { hub.settings.setEntrySaved(it) }
                         // Only one still open: answered meanwhile, say while Tracking was locked, it stays as it was.
                         errand.occurrenceId?.let { occurrence ->
                             if (hub.routines.tracking(occurrence) != null) hub.routines.markDone(occurrence)

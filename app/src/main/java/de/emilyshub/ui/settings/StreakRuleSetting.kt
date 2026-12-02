@@ -51,6 +51,8 @@ internal fun StreakRuleSetting(rule: StreakRule, onChange: (StreakRule) -> Unit)
                     value = pluralStringResource(R.plurals.streak_rule_count_value, rule.count, rule.count),
                     onLess = { onChange(StreakRule.Count(rule.count - 1)) }.takeIf { rule.count > counts.first },
                     onMore = { onChange(StreakRule.Count(rule.count + 1)) }.takeIf { rule.count < counts.last },
+                    lessLabel = R.string.streak_rule_less,
+                    moreLabel = R.string.streak_rule_more,
                 )
                 Hint(stringResource(R.string.streak_rule_count_hint))
             }
@@ -61,6 +63,8 @@ internal fun StreakRuleSetting(rule: StreakRule, onChange: (StreakRule) -> Unit)
                     value = stringResource(R.string.streak_rule_share_value, rule.percent),
                     onLess = { onChange(StreakRule.Share(shares[at - 1])) }.takeIf { at > 0 },
                     onMore = { onChange(StreakRule.Share(shares[at + 1])) }.takeIf { at < shares.lastIndex },
+                    lessLabel = R.string.streak_rule_less,
+                    moreLabel = R.string.streak_rule_more,
                 )
                 Hint(stringResource(R.string.streak_rule_share_hint))
             }
@@ -92,8 +96,8 @@ internal fun Stepper(
     value: String,
     onLess: (() -> Unit)?,
     onMore: (() -> Unit)?,
-    @StringRes lessLabel: Int = R.string.streak_rule_less,
-    @StringRes moreLabel: Int = R.string.streak_rule_more,
+    @StringRes lessLabel: Int,
+    @StringRes moreLabel: Int,
 ) {
     Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         val less = stringResource(lessLabel)

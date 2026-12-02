@@ -68,6 +68,7 @@ import de.emilyshub.ui.dateLine
 import de.emilyshub.ui.dateAndTime
 import de.emilyshub.ui.fields.LengthHint
 import de.emilyshub.ui.launchNow
+import de.emilyshub.ui.rememberToday
 
 /** What an entry of the inbox can be sorted in as (SPEC.md §16): a to-do, a note, a routine, or a card of a language (#152). */
 sealed interface SortInto {
@@ -205,6 +206,8 @@ fun InboxScreen(
     val deletedMessage = stringResource(R.string.inbox_deleted)
     val undoLabel = stringResource(R.string.undo)
     val todoMade = stringResource(R.string.inbox_todo_made)
+    // The day it is, anew past midnight, for "morgen" to be found from it (#186).
+    val today = rememberToday(day)
     Scaffold(
         topBar = {
             TopAppBar(
@@ -236,7 +239,6 @@ fun InboxScreen(
         }
         LazyColumn(contentPadding = contentPadding) {
             items(list, key = { it.id }) { entry ->
-                val today = day.today()
                 val oneTap = remember(entry.text, today) { TodoInOneTap.of(entry.text, today) }
                 InboxRow(
                     entry = entry,

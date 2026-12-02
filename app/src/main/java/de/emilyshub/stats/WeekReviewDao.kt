@@ -7,15 +7,13 @@ import de.emilyshub.ledger.BookingKind
 import de.emilyshub.ledger.Subscription
 import de.emilyshub.routines.Energy
 import de.emilyshub.routines.OccurrenceOutcome
+import de.emilyshub.routines.OccurrenceStatus
 import de.emilyshub.wishes.WishStatus
 import java.time.Instant
 import java.time.LocalDate
 
 /** A routine's name, by its id. */
 data class RoutineName(val id: Long, val name: String)
-
-/** A routine's energy, by its id. */
-data class RoutineEnergy(val id: Long, val energy: Energy)
 
 /** An exam with the name of its language. */
 data class ExamOfLanguage(val name: String, val language: String, val date: LocalDate)
@@ -37,11 +35,14 @@ interface WeekReviewDao {
     @Query("SELECT title FROM todos WHERE done_at >= :from AND done_at < :until ORDER BY done_at, title")
     suspend fun todosDone(from: Instant, until: Instant): List<String>
 
-    /** The energies of the routines that have one (#183, #184). */
-    @Query("SELECT id, energy FROM routines WHERE energy IS NOT NULL")
-    suspend fun routineEnergies(): List<RoutineEnergy>
+    /**
+     * "Energie erledigt" of the routines (SPEC.md §8; #184): the energies the occurrences done from [from] to [to] were
+     * done with, of those that had one; as they were, whatever their routines ask now.
+     */
+    @Query("SELECT energy FROM occurrences WHERE status = :done AND date BETWEEN :from AND :to AND energy IS NOT NULL")
+    suspend fun occurrenceEnergiesDone(from: LocalDate, to: LocalDate, done: OccurrenceStatus = OccurrenceStatus.Done): List<Energy>
 
-    /** The energies of the to-dos ticked off from [from] to before [until] that have one (#184). */
+    /** "Energie erledigt" of the to-dos (SPEC.md §8; #184): the energies of those ticked off from [from] to before [until] that have one. */
     @Query("SELECT energy FROM todos WHERE done_at >= :from AND done_at < :until AND energy IS NOT NULL")
     suspend fun todoEnergiesDone(from: Instant, until: Instant): List<Energy>
 

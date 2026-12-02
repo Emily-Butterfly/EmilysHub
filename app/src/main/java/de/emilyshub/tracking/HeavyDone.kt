@@ -13,13 +13,11 @@ data class HeavyDone(val date: LocalDate, val name: String)
  * the day they count for, so one caught up on with "Gestern nachtragen" for the day before; in the order they were done.
  */
 fun interface HeavyDoneSource {
+    /** The entries done heavy from [from] to [to] (SPEC.md §17; #185), by the day they count for, in the order they were done. */
     suspend fun between(from: LocalDate, to: LocalDate): List<HeavyDone>
 
     companion object {
         /** None done heavy, ever. */
         val NONE = HeavyDoneSource { _, _ -> emptyList() }
-
-        /** How many names a suggestion from Heute names; the rest it counts ("und 2 weitere"). */
-        const val NAMES_SHOWN = 3
     }
 }

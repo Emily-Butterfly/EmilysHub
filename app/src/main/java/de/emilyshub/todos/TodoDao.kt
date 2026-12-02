@@ -45,7 +45,10 @@ interface TodoDao {
     @Query("SELECT done_at FROM todos WHERE done_at >= :since")
     suspend fun doneSince(since: Instant): List<Instant>
 
-    /** The to-dos of [energy] ticked off at [since] or later, as [observeOpenOrDoneSince] compares it (#185). */
+    /**
+     * The to-dos of [energy] ticked off at [since] or later, as [observeOpenOrDoneSince] compares it: for Tracking's
+     * suggestion from Heute (SPEC.md §17; #185).
+     */
     @Query("SELECT * FROM todos WHERE energy = :energy AND done_at >= :since")
     suspend fun doneOfEnergySince(energy: Energy, since: Instant): List<Todo>
 

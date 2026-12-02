@@ -207,7 +207,7 @@ internal fun Suggestions(tracking: Tracking, exertions: TrackingExertions, only:
  */
 @Composable
 private fun SuggestionCard(suggestion: Suggestion, onConfirm: (Int, ExertionKind) -> Unit, onDismiss: () -> Unit) {
-    val fromToday = suggestion.source == SuggestionSource.Today
+    val fromToday = suggestion is Suggestion.FromToday
     var strength by remember(suggestion) { mutableStateOf(if (fromToday) FROM_TODAY_STRENGTH else null) }
     var kind by remember(suggestion) { mutableStateOf(if (fromToday) null else ExertionKind.Physical) }
     Card(Modifier.fillMaxWidth()) {
@@ -240,15 +240,14 @@ private const val FROM_TODAY_STRENGTH = 2
 @Composable
 private fun suggestionText(suggestion: Suggestion): String {
     val day = suggestion.date.numericDate()
-    val check = suggestion.check
-    return when (suggestion.source) {
-        SuggestionSource.Today -> {
+    return when (suggestion) {
+        is Suggestion.FromToday -> {
             val shown = suggestion.namesShown.joinToString(", ")
             val names = if (suggestion.namesLeft == 0) shown else pluralStringResource(R.plurals.tracking_suggestion_today_more, suggestion.namesLeft, shown, suggestion.namesLeft)
             stringResource(R.string.tracking_suggestion_today, day, names)
         }
-        SuggestionSource.Steps, SuggestionSource.HeartRate -> {
-            checkNotNull(check) { "A suggestion from Garmin has its check" }
+        is Suggestion.FromGarmin -> {
+            val check = suggestion.check
             val text = if (suggestion.source == SuggestionSource.Steps) R.string.tracking_suggestion_steps else R.string.tracking_suggestion_heart_rate
             stringResource(text, day, check.value.toInt(), String.format(Locale.GERMANY, "%.0f", check.mean))
         }

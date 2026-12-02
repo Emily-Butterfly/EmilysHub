@@ -39,15 +39,17 @@ fun energyOption(energy: Energy?): String? = energy?.let { stringResource(R.stri
 
 /** How an entry on Heute names its energy in its small line: "leicht", "mittel" or "schwer" (SPEC.md §1; #183). */
 val Energy.note: Int
-    @StringRes get() = when (this) {
-        Energy.Light -> R.string.energy_light_note
-        Energy.Medium -> R.string.energy_medium_note
-        Energy.Heavy -> R.string.energy_heavy_note
-    }
+    @StringRes get() = names.note
 
 private val Energy.choiceLabel: Int
-    @StringRes get() = when (this) {
-        Energy.Light -> R.string.energy_light
-        Energy.Medium -> R.string.energy_medium
-        Energy.Heavy -> R.string.energy_heavy
+    @StringRes get() = names.choice
+
+/** The names of an energy (SPEC.md §1, §2; #183): as a [choice] in the editors, "Leicht", and as a [note] on Heute, "leicht". */
+private class EnergyNames(@StringRes val choice: Int, @StringRes val note: Int)
+
+private val Energy.names: EnergyNames
+    get() = when (this) {
+        Energy.Light -> EnergyNames(R.string.energy_light, R.string.energy_light_note)
+        Energy.Medium -> EnergyNames(R.string.energy_medium, R.string.energy_medium_note)
+        Energy.Heavy -> EnergyNames(R.string.energy_heavy, R.string.energy_heavy_note)
     }

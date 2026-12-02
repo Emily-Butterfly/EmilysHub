@@ -33,14 +33,14 @@ class EntryButtonTest {
 
     @Test
     fun `saved through the button or a routine, it is gone until the next window`() {
-        val morningSaved = SavedEntries().saved(OpensTracking.Morning, friday)
+        val morningSaved = SavedEntries().saved(DayEntry(OpensTracking.Morning, friday))
 
         assertNull(at("06:00", morningSaved))
         assertNull(at("09:59", morningSaved))
         assertEquals(OpensTracking.Evening, at("20:00", morningSaved))
         assertEquals(OpensTracking.Morning, EntryButton.at(friday.plusDays(1).atTime(6, 0), morningSaved))
 
-        val bothSaved = morningSaved.saved(OpensTracking.Evening, friday)
+        val bothSaved = morningSaved.saved(DayEntry(OpensTracking.Evening, friday))
         assertNull(at("20:00", bothSaved))
         assertNull(at("23:59", bothSaved))
         assertEquals(OpensTracking.Evening, EntryButton.at(friday.plusDays(1).atTime(20, 0), bothSaved))
@@ -48,7 +48,7 @@ class EntryButtonTest {
 
     @Test
     fun `an entry saved for the day before does not hide today's`() {
-        val yesterdayEvening = SavedEntries().saved(OpensTracking.Evening, friday.minusDays(1))
+        val yesterdayEvening = SavedEntries().saved(DayEntry(OpensTracking.Evening, friday.minusDays(1)))
 
         assertEquals(OpensTracking.Evening, at("20:00", yesterdayEvening))
     }

@@ -156,6 +156,22 @@ class WeekReviewsTest {
         }
 
     @Test
+    fun `a routine done keeps the energy it was done with, so the week stays as it was when its energy changes`() = runBlocking {
+        val walk = app.routine("Spaziergang", "17:00", energy = Energy.Heavy)
+        val today = LocalDate.parse("2026-10-23")
+        app.routines.markDone(app.routines.dueOn(today).first().single().occurrenceId)
+
+        val editing = checkNotNull(app.routines.editing(walk))
+        app.routines.update(walk, checkNotNull(editing.original).copy(energy = Energy.Light))
+
+        assertEquals("heavy as it was done", 3, app.weekReviews.of(week).done.energy)
+        assertEquals("Heute too names it as done", Energy.Heavy, app.routines.dueOn(today).first().single().energy)
+        app.routines.reopen(app.routines.dueOn(today).first().single().occurrenceId)
+        assertEquals("open again, it asks what its routine asks now", Energy.Light, app.routines.dueOn(today).first().single().energy)
+        assertNull(app.weekReviews.of(week).done.energy)
+    }
+
+    @Test
     fun `a week without energy done has no Energie erledigt`() = runBlocking {
         val walk = app.routine("Spaziergang", "17:00", energy = Energy.Heavy)
         val without = app.routine("Ohne", "12:00")

@@ -180,25 +180,46 @@ class TodayListTest {
     }
 
     @Test
-    fun `the energy of the day adds up what is open and done, missed and dropped, but not what is skipped or rests`() {
+    fun `the energy of the day adds up what is open and done and missed, but not what is skipped, rests or was dropped`() {
         val routines = listOf(
             routine("Offen", "08:00", energy = Energy.Medium),
             routine("Erledigt", "09:00", OccurrenceStatus.Done, energy = Energy.Heavy),
             routine("Verpasst", "07:00", OccurrenceStatus.Missed, energy = Energy.Light),
-            routine("Ausgelassen", "07:30", OccurrenceStatus.Dropped, energy = Energy.Light),
+            routine("Heute nicht", "07:30", OccurrenceStatus.Dropped, energy = Energy.Heavy),
             routine("Übersprungen", "10:00", OccurrenceStatus.Skipped, energy = Energy.Heavy),
             routine("Gekoppelt", "10:00", OccurrenceStatus.Skipped, coveredBy = "Offen", energy = Energy.Heavy),
             routine("Ruht", "11:00", OccurrenceStatus.Rested, energy = Energy.Heavy),
             routine("Ohne", "12:00"),
         )
         val todos = listOf(
-            todo("Überfällig", Due.On(today.minusDays(1)), overdue = true, energy = Energy.Light),
             todo("Abgehakt", Due.On(today), done = true, energy = Energy.Medium),
             todo("Ohne Energie", Due.On(today)),
         )
 
-        // 2 + 3 + 1 + 1 + 1 + 2
-        assertEquals(10, todayBlocks(routines, todos, today).energy)
+        // 2 + 3 + 1 + 2
+        assertEquals(8, todayBlocks(routines, todos, today).energy)
+    }
+
+    @Test
+    fun `each entry counts for its own day only, an overdue to-do and yesterday's routine still open on Heute not again`() {
+        val yesterday = today.minusDays(1)
+        val routines = listOf(
+            routine("Spät gestern", "23:00", date = yesterday, energy = Energy.Heavy),
+            routine("Heute", "08:00", energy = Energy.Light),
+        )
+        val todos = listOf(
+            todo("Überfällig", Due.On(yesterday), overdue = true, energy = Energy.Medium),
+            todo("Heute fällig", Due.At(today, LocalTime.of(9, 0)), energy = Energy.Light),
+        )
+
+        assertEquals("today's own: 1 + 1", 2, todayBlocks(routines, todos, today).energy)
+        // Yesterday as Gestern nachtragen has it: its routine and its to-do, but not one overdue there already.
+        val yesterdays = todayList(
+            listOf(routine("Spät gestern", "23:00", date = yesterday, energy = Energy.Heavy)),
+            listOf(todo("Überfällig", Due.On(yesterday), energy = Energy.Medium), todo("Älter", Due.On(yesterday.minusDays(3)), overdue = true, energy = Energy.Heavy)),
+            yesterday,
+        )
+        assertEquals("yesterday's own: 3 + 2", 5, dayEnergy(yesterdays, yesterday))
     }
 
     @Test
@@ -211,7 +232,7 @@ class TodayListTest {
 
         assertNull(todayBlocks(routines, listOf(todo("Müll", Due.On(today))), today).energy)
         assertNull(todayBlocks(emptyList(), emptyList(), today).energy)
-        assertEquals(1, dayEnergy(listOf(TodayEntry.OfTodo(todo("Leicht", Due.On(today), energy = Energy.Light)))))
+        assertEquals(1, dayEnergy(listOf(TodayEntry.OfTodo(todo("Leicht", Due.On(today), energy = Energy.Light))), today))
     }
 
     @Test

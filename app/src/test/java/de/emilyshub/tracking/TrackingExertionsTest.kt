@@ -82,7 +82,7 @@ class TrackingExertionsTest {
 
         val suggestions = checkNotNull(exertions.suggestions())
         assertEquals(listOf(today to SuggestionSource.Steps), suggestions.map { it.date to it.source })
-        assertEquals(9000L, checkNotNull(suggestions.single().check).value)
+        assertEquals(9000L, (suggestions.single() as Suggestion.FromGarmin).check.value)
 
         val id = checkNotNull(exertions.confirm(today, SuggestionSource.Steps, strength = 2))
         val confirmed = checkNotNull(exertions.get(id))
@@ -228,7 +228,7 @@ class TrackingExertionsTest {
 
         assertEquals(listOf(today.minusDays(1), today), suggestions.map { it.date })
         assertTrue(suggestions.all { it.source == SuggestionSource.Today })
-        assertEquals("each name once", listOf("Wäsche", "Einkaufen"), suggestions.last().names)
+        assertEquals("each name once", listOf("Wäsche", "Einkaufen"), (suggestions.last() as Suggestion.FromToday).names)
         assertEquals("only the days an entry can be made for", listOf(fixture.entries.earliestDay()..today), askedFor)
     }
 
@@ -239,10 +239,10 @@ class TrackingExertionsTest {
 
     @Test
     fun `a suggestion from Heute shows three names and counts the rest`() {
-        val five = Suggestion(today, SuggestionSource.Today, names = listOf("A", "B", "C", "D", "E"))
+        val five = Suggestion.FromToday(today, listOf("A", "B", "C", "D", "E"))
         assertEquals(listOf("A", "B", "C"), five.namesShown)
         assertEquals(2, five.namesLeft)
-        val two = Suggestion(today, SuggestionSource.Today, names = listOf("A", "B"))
+        val two = Suggestion.FromToday(today, listOf("A", "B"))
         assertEquals(listOf("A", "B"), two.namesShown)
         assertEquals(0, two.namesLeft)
     }
