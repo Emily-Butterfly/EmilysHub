@@ -180,6 +180,11 @@ data class Occurrence(
      * it when the run is taken up again; none while none was.
      */
     @ColumnInfo(name = "run_started_at") val runStartedAt: Instant? = null,
+    /**
+     * The energy it was done with (SPEC.md §1, §8; #184): its routine's as it was ticked off, so that a week gone by stays
+     * as it was when the routine's energy changes later; none while it is not done.
+     */
+    val energy: Energy? = null,
 ) {
     /** When it is reminded of: at its due time, or when it was put off to. */
     fun reminderTime(zone: ZoneId): Instant = remindAt ?: dueAt(date, time, zone).toInstant()
@@ -267,7 +272,10 @@ data class DueRoutine(
     val vocabulary: VocabularyLanguage? = null,
     /** The entry of Tracking its routine opens, if any (#169). */
     val opensTracking: OpensTracking? = null,
-    /** How much its routine asks of the day (SPEC.md §1, §2; #183), if anything. */
+    /**
+     * How much it asks of the day (SPEC.md §1, §2; #183, #184), if anything: what its routine asks, or once done, what it
+     * was done with.
+     */
     val energy: Energy? = null,
     /**
      * The day it is the occurrence of, which Heute's "Energie heute" counts it for (SPEC.md §1; #183): one of the day

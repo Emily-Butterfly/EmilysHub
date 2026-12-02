@@ -1519,6 +1519,35 @@ class HubDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun `version 72 moves to version 73 with the occurrences done keeping their routine's energy, the others none`() {
+        createAtVersion(72) {
+            it.execSQL(
+                "INSERT INTO routines (id, name, description, times, repetition, planned_from, energy) " +
+                    "VALUES (1, 'Wäsche', '', '10:00', 'daily', '2026-10-01T06:00:00Z', 'heavy')",
+            )
+            it.execSQL(
+                "INSERT INTO routines (id, name, description, times, repetition, planned_from) " +
+                    "VALUES (2, 'Lesen', '', '20:00', 'daily', '2026-10-01T06:00:00Z')",
+            )
+            it.execSQL("INSERT INTO occurrences (id, routine_id, date, time, status) VALUES (1, 1, '2026-11-30', '10:00', 'done')")
+            it.execSQL("INSERT INTO occurrences (id, routine_id, date, time, status) VALUES (2, 1, '2026-12-01', '10:00', 'missed')")
+            it.execSQL("INSERT INTO occurrences (id, routine_id, date, time, status) VALUES (3, 2, '2026-11-30', '20:00', 'done')")
+        }
+
+        withMigratedDatabase { database ->
+            val energies = database.routines().occurrencesWithRoutines(listOf(1L, 2L, 3L)).associate { it.occurrence.id to it.occurrence.energy }
+            assertEquals(mapOf(1L to Energy.Heavy, 2L to null, 3L to null), energies)
+            val laundry = checkNotNull(database.routines().get(1))
+            database.routines().update(laundry.copy(energy = Energy.Light))
+            assertEquals(
+                "done with it, it keeps what it was done with",
+                Energy.Heavy,
+                database.routines().occurrencesWithRoutines(listOf(1L)).single().occurrence.energy,
+            )
+        }
+    }
+
     /** Every to-do, open or ticked off, with its checklist, tags and places. */
     private suspend fun HubDatabase.allTodos(): List<TodoWithDetails> = todos().observeOpenOrDoneSince(Instant.EPOCH).first()
 

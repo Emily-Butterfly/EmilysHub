@@ -29,7 +29,7 @@ Ein Tag, an dem es schlecht geht (Crash, PEM, krank), mit einem Tippen in Heute 
 _Avoid_: Ruhetag, Pausentag, Krankentag, Rest day (nur im Code)
 
 **Energie**:
-Wie viel eine Routine oder ein To-do vom Tag verlangt: leicht, mittel oder schwer (zählt 1, 2, 3), ohne Angabe nichts. Heute zählt sie als „Energie heute“ zusammen, auf Wunsch neben dem **Energie-Budget** pro Tag, der **Wochenrückblick** das Erledigte als „Energie erledigt“; der Schontag-Dialog nennt die schwersten To-dos zuerst; nur eine Zahl, keine Wertung, keine Warnung. Im Code `Energy`.
+Wie viel eine Routine oder ein To-do vom Tag verlangt: leicht, mittel oder schwer (zählt 1, 2, 3), ohne Angabe nichts. Eine erledigte Fälligkeit behält die Energie, mit der sie erledigt wurde. Heute zählt sie als „Energie heute“ zusammen, auf Wunsch neben dem **Energie-Budget** pro Tag, der **Wochenrückblick** das Erledigte als „Energie erledigt“; der Schontag-Dialog nennt die schwersten To-dos zuerst; nur eine Zahl, keine Wertung, keine Warnung. Im Code `Energy`.
 _Avoid_: Aufwand, Anstrengung (heißt die nachträgliche in Tracking), Löffel, Spoons
 
 **Wochenrückblick**:
