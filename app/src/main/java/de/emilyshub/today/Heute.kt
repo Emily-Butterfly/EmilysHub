@@ -61,7 +61,7 @@ data class HeuteDay(
  */
 data class Yesterday(val date: LocalDate, val entries: List<TodayEntry>, val restDay: Boolean = false) {
     /** What the day asked of energy (SPEC.md §1; #183), as [dayEnergy] counts it; none without any energy. */
-    val energy: Int? get() = dayEnergy(entries)
+    val energy: Int? get() = dayEnergy(entries, date)
 }
 
 /**

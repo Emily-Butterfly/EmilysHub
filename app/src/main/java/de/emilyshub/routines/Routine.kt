@@ -269,6 +269,11 @@ data class DueRoutine(
     val opensTracking: OpensTracking? = null,
     /** How much its routine asks of the day (SPEC.md §1, §2; #183), if anything. */
     val energy: Energy? = null,
+    /**
+     * The day it is the occurrence of, which Heute's "Energie heute" counts it for (SPEC.md §1; #183): one of the day
+     * before still in its time window counts for that day, not again for today.
+     */
+    val date: LocalDate = dueAt.toLocalDate(),
 )
 
 /** The language a routine is done by, its cards' workload done (SPEC.md §15; #106): by its id and [name]. */

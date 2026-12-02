@@ -29,12 +29,15 @@ sealed interface TodayEntry {
 }
 
 /**
- * "Energie heute" (SPEC.md §1; #183): what [entries], those of one day, ask of it, added up by [Energy.points]: what is
- * open and what is done, and what was missed or dropped too, but not what was skipped, by hand or by another of its
- * group, nor what rests on a Schontag. None while none of those counted has an energy, so that the line is left out.
+ * "Energie heute" (SPEC.md §1; #183): what [entries] ask of [date], added up by [Energy.points] ([Energy.total]): what is
+ * open and what is done, and what was missed, but not what was skipped, by hand or by another of its group, nor what
+ * rests on a Schontag, nor what was dropped with "Heute nicht" (decided 02.12.2026). Each entry counts for its own day
+ * only: a routine for the day of its occurrence, a to-do for the day it is due, so that one overdue or one of the day
+ * before still in its time window is not counted again. None while none of those counted has an energy, so that the
+ * line is left out.
  */
-fun dayEnergy(entries: List<TodayEntry>): Int? =
-    entries.filter { !it.skipped }.mapNotNull { it.energy }.takeIf { it.isNotEmpty() }?.sumOf { it.points }
+fun dayEnergy(entries: List<TodayEntry>, date: LocalDate): Int? =
+    Energy.total(entries.filter { it.of(date) && !it.skipped && !it.dropped }.mapNotNull { it.energy })
 
 /**
  * The to-dos of the Schontag dialog (SPEC.md §1; #168, #184) in their order: those with an energy first, the heaviest at
@@ -68,15 +71,14 @@ data class TodayBlocks(
     val upNext: List<TodayEntry>,
     val past: List<TodayEntry>,
     val stand: DayStand,
+    /** What the day asks of energy, as [dayEnergy] counts it for the day; none without any energy. */
+    val energy: Int? = null,
 ) {
     /** Whether there is nothing on Heute at all. */
     val isEmpty: Boolean get() = overdue.isEmpty() && upNext.isEmpty() && past.isEmpty()
 
     /** All of Heute's entries, block by block. */
     val all: List<TodayEntry> get() = overdue + upNext + past
-
-    /** What the day asks of energy, all of its entries together, as [dayEnergy] counts it; none without any energy. */
-    val energy: Int? get() = dayEnergy(all)
 
     /** What [past] holds, by its status; what a coupled routine did is left out, its row saying so. */
     val summary: PastSummary
@@ -116,18 +118,22 @@ fun todayBlocks(routines: List<DueRoutine>, todos: List<DueTodo>, today: LocalDa
                 .thenBy(InputText.byName) { it.name },
         ),
         stand = DayStand(done = counted.count { it.done }, total = counted.size),
+        energy = dayEnergy(list, today),
     )
 }
 
 /** Whether it counts for [today]: a routine's occurrence on Heute always, a to-do when due that day. */
-private fun TodayEntry.dueToday(today: LocalDate): Boolean = when (this) {
-    is TodayEntry.OfRoutine -> true
-    is TodayEntry.OfTodo -> when (val due = todo.due) {
-        is Due.On -> due.date == today
-        is Due.At -> due.date == today
-        Due.None -> false
-    }
+private fun TodayEntry.dueToday(today: LocalDate): Boolean = this is TodayEntry.OfRoutine || of(today)
+
+/** Whether it is an entry of [date]: a routine's occurrence of that day, a to-do due that day. */
+private fun TodayEntry.of(date: LocalDate): Boolean = when (this) {
+    is TodayEntry.OfRoutine -> routine.date == date
+    is TodayEntry.OfTodo -> todo.due.date == date
 }
+
+/** Dropped for the day with "Heute nicht". */
+private val TodayEntry.dropped: Boolean
+    get() = this is TodayEntry.OfRoutine && routine.status == OccurrenceStatus.Dropped
 
 /** Still to do: a to-do not ticked off, an occurrence open, and not done by another of its group. */
 private val TodayEntry.open: Boolean

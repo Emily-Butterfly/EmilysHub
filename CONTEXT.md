@@ -85,7 +85,7 @@ _Avoid_: Anhänge (heißen nur die der Sessions), Speicher, Vault (nur im Code)
 - **Mein Warum** hält beliebig viele **Gründe** und einen **Mein Plan**; die **Diashow** zeigt die Gründe
 - Ein Eintrag in **Mein Plan** ist kein **Grund**
 - An einem **Schontag** **ruhen** die Routinen ohne „Auch am Schontag“; das **Tagespensum** nimmt an ihm keine neuen Karten
-- Die **Energie** des Tages zählt Offenes und Erledigtes, nicht Übersprungenes und nicht, was am **Schontag** **ruht**
+- Die **Energie** des Tages zählt Offenes und Erledigtes, nicht Übersprungenes, nicht mit „Heute nicht“ Weggelassenes und nicht, was am **Schontag** **ruht**; jeder Eintrag nur für seinen eigenen Tag
 - Eine **Sprache** hat an jedem Tag ein **Tagespensum**; eine **Runde** fragt es ab, oder die Karten eines Themas, die zu keinem Tagespensum zählen
 - Ein **Abgleich** bringt eine **Vokabeldatei** in die Karten einer **Sprache**; eine Karte aus ihr kennt den Schlüssel ihrer Vokabel
 - Karten mit einer gemeinsamen **Wurzel** bilden eine **Wortfamilie**

@@ -108,7 +108,7 @@ data class WeekReview(val week: ReviewWeek, val done: DoneInWeek, val coming: Co
             val inWeek = outcomes.filter { it.date in week }
             val due = inWeek.count { it.status in DUE }
             val doneInWeek = inWeek.filter { it.status == OccurrenceStatus.Done }
-            val energy = (doneInWeek.mapNotNull { energies[it.routineId] } + todoEnergies).takeIf { it.isNotEmpty() }?.sumOf { it.points }
+            val energy = Energy.total(doneInWeek.mapNotNull { energies[it.routineId] } + todoEnergies)
             val routines = RoutinesDone(done = doneInWeek.size, of = due).takeIf { due > 0 }
             val streak = longestStreak(outcomes.filter { !it.date.isAfter(week.sunday) }, inWeek.map { it.routineId }.toSet(), names)
             val days = practised.map { it.atZone(zone).toLocalDate() }.filter { it in week }.toSet().size
