@@ -19,8 +19,5 @@ fun interface HeavyDoneSource {
     companion object {
         /** None done heavy, ever. */
         val NONE = HeavyDoneSource { _, _ -> emptyList() }
-
-        /** How many names a suggestion from Heute names; the rest it counts ("und 2 weitere"). */
-        const val NAMES_SHOWN = 3
     }
 }

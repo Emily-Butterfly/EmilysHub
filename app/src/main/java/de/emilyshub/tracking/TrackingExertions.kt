@@ -5,16 +5,29 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZonedDateTime
 
-/**
- * A suggested exertion for [date] from [source]: from Garmin, its value above the mean of the days before ([check]); from
- * Heute, the [names] of the entries done heavy that day (#185), each once, in the order they were done.
- */
-data class Suggestion(val date: LocalDate, val source: SuggestionSource, val check: SuggestionCheck? = null, val names: List<String> = emptyList()) {
-    /** The names it shows, the first [HeavyDoneSource.NAMES_SHOWN]: "Erledigt, schwer: Wäsche, Einkaufen". */
-    val namesShown: List<String> get() = names.take(HeavyDoneSource.NAMES_SHOWN)
+/** A suggested exertion for [date] from [source] (SPEC.md §17, "Anstrengungen, PEM & Crash"), to confirm or dismiss. */
+sealed interface Suggestion {
+    val date: LocalDate
+    val source: SuggestionSource
 
-    /** How many names it leaves out, to count: "und 2 weitere". */
-    val namesLeft: Int get() = (names.size - HeavyDoneSource.NAMES_SHOWN).coerceAtLeast(0)
+    /** From Garmin's steps or heart rate ([source]): its value above the mean of the days before ([check]). */
+    data class FromGarmin(override val date: LocalDate, override val source: SuggestionSource, val check: SuggestionCheck) : Suggestion
+
+    /** From Heute (#185): the [names] of the entries done heavy that day, each once, in the order they were done. */
+    data class FromToday(override val date: LocalDate, val names: List<String>) : Suggestion {
+        override val source: SuggestionSource get() = SuggestionSource.Today
+
+        /** The names it shows, the first [NAMES_SHOWN]: "Erledigt, schwer: Wäsche, Einkaufen". */
+        val namesShown: List<String> get() = names.take(NAMES_SHOWN)
+
+        /** How many names it leaves out, to count: "und 2 weitere". */
+        val namesLeft: Int get() = (names.size - NAMES_SHOWN).coerceAtLeast(0)
+
+        private companion object {
+            /** How many names a suggestion from Heute names; the rest it counts. */
+            const val NAMES_SHOWN = 3
+        }
+    }
 }
 
 /**
@@ -89,9 +102,9 @@ class TrackingExertions(
         val heavy = heavyDone.between(from, to).groupBy({ it.date }, { it.name })
         generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.flatMap { day ->
             listOfNotNull(
-                ExertionRules.exceeds(steps, day)?.let { Suggestion(day, SuggestionSource.Steps, it) },
-                ExertionRules.exceeds(minutes, day)?.let { Suggestion(day, SuggestionSource.HeartRate, it) },
-                heavy[day]?.let { Suggestion(day, SuggestionSource.Today, names = it.distinct()) },
+                ExertionRules.exceeds(steps, day)?.let { Suggestion.FromGarmin(day, SuggestionSource.Steps, it) },
+                ExertionRules.exceeds(minutes, day)?.let { Suggestion.FromGarmin(day, SuggestionSource.HeartRate, it) },
+                heavy[day]?.let { Suggestion.FromToday(day, it.distinct()) },
             )
         }.filter { (it.date to it.source) !in decided }.toList()
     }
