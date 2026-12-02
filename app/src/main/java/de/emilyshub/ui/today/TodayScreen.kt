@@ -108,9 +108,9 @@ data class HeuteFolds(val overdue: Boolean = false, val past: Boolean = false)
  * which open with a tap ([onOpenSubscription], #80); and under it all, what was done each day of the last six months
  * ([TodayHeatmap]). Nothing until all of it is there, so that Heute does not say there is nothing before it comes.
  * Under the date, the line a thought is captured in and the way to the Eingang ([capture], SPEC.md §16), and the way
- * to yesterday, to catch up on it ([onOpenYesterday], [YesterdayScreen]). Under the date, what the day asks of energy,
- * beside the [energyBudget] if one is set (#183). Right under the date, before the line for thoughts, the big button
- * for the morning or evening entry of Tracking while it is due ([entryButton], [onOpenEntry]; #189).
+ * to yesterday, to catch up on it ([onOpenYesterday], [YesterdayScreen]). Right under the date, before all else, the big
+ * button for the morning or evening entry of Tracking while it is due ([entryButton], [onOpenEntry]; #189); after it,
+ * what the day asks of energy, beside the [energyBudget] if one is set (#183).
  */
 @Composable
 fun TodayScreen(
@@ -189,8 +189,9 @@ fun TodayScreen(
                     .fillMaxSize()
                     .padding(contentPadding),
             ) {
-                DateLine(day, energyBudget, onRest = rest, onUnrest = unrest)
+                DateLine(day, onRest = rest, onUnrest = unrest)
                 entryButton?.let { EntryButtonRow(it, onOpenEntry) }
+                EnergyLine(day.blocks.energy, energyBudget, R.string.today_energy, R.string.today_energy_budget)
                 capture()
                 ToYesterday(onOpenYesterday)
                 warnings()
@@ -202,8 +203,11 @@ fun TodayScreen(
             }
         } else {
             LazyColumn(contentPadding = contentPadding) {
-                item(key = "date") { DateLine(day, energyBudget, onRest = rest, onUnrest = unrest) }
+                item(key = "date") { DateLine(day, onRest = rest, onUnrest = unrest) }
                 entryButton?.let { opens -> item(key = "entry-button") { EntryButtonRow(opens, onOpenEntry) } }
+                item(key = "energy") {
+                    Column { EnergyLine(day.blocks.energy, energyBudget, R.string.today_energy, R.string.today_energy_budget) }
+                }
                 item(key = "capture") { Column { capture() } }
                 item(key = "yesterday") { ToYesterday(onOpenYesterday) }
                 item(key = "warnings") { Column { warnings() } }
@@ -299,24 +303,20 @@ private fun BlockTitle(text: String) {
 
 /**
  * The date at the top of Heute, and how far the day is, while anything on it counts (SPEC.md §1, Kopfzeile); beside it
- * the Schontag (#168): "Schontag" to make the day one ([onRest]), and on one, "Zurücknehmen" ([onUnrest]). Under it, what
- * the day asks of energy, with the [energyBudget] if one is set (#183).
+ * the Schontag (#168): "Schontag" to make the day one ([onRest]), and on one, "Zurücknehmen" ([onUnrest]).
  */
 @Composable
-private fun DateLine(day: HeuteDay, energyBudget: Int?, onRest: () -> Unit, onUnrest: () -> Unit) {
+private fun DateLine(day: HeuteDay, onRest: () -> Unit, onUnrest: () -> Unit) {
     val date = day.date.dateLine()
     val stand = day.blocks.stand
     val line = if (stand.total == 0) date else stringResource(R.string.today_stand, date, stand.done, stand.total)
-    Column {
-        Row(Modifier.padding(start = 16.dp, top = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = if (day.restDay) stringResource(R.string.today_rest_day, line) else line,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
-            )
-            RestDayButton(day.restDay, onRest, onUnrest)
-        }
-        EnergyLine(day.blocks.energy, energyBudget, R.string.today_energy, R.string.today_energy_budget)
+    Row(Modifier.padding(start = 16.dp, top = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = if (day.restDay) stringResource(R.string.today_rest_day, line) else line,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f),
+        )
+        RestDayButton(day.restDay, onRest, onUnrest)
     }
 }
 
