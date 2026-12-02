@@ -1520,7 +1520,7 @@ class HubDatabaseMigrationTest {
     }
 
     @Test
-    fun `version 72 moves to version 73 with the occurrences done keeping their routine's energy, the others none`() {
+    fun `version 72 moves to version 73 with the occurrences done keeping the energy of their routine and the others none`() {
         createAtVersion(72) {
             it.execSQL(
                 "INSERT INTO routines (id, name, description, times, repetition, planned_from, energy) " +
