@@ -56,12 +56,19 @@ import de.emilyshub.Day
 import de.emilyshub.R
 import de.emilyshub.data.InputText
 import de.emilyshub.inbox.Inbox
+import de.emilyshub.inbox.FoundDue
 import de.emilyshub.inbox.InboxEntry
+import de.emilyshub.inbox.TodoInOneTap
 import de.emilyshub.languages.Flashcards
 import de.emilyshub.languages.Language
+import de.emilyshub.todos.Due
+import de.emilyshub.todos.Todos
+import de.emilyshub.ui.clockTime
+import de.emilyshub.ui.dateLine
 import de.emilyshub.ui.dateAndTime
 import de.emilyshub.ui.fields.LengthHint
 import de.emilyshub.ui.launchNow
+import de.emilyshub.ui.rememberToday
 
 /** What an entry of the inbox can be sorted in as (SPEC.md §16): a to-do, a note, a routine, or a card of a language (#152). */
 sealed interface SortInto {
@@ -175,11 +182,20 @@ fun InboxLine(inbox: Inbox, onOpen: () -> Unit) {
  * The inbox (SPEC.md §16), the newest first, each entry with its text and when it was captured. Its text changes with a
  * tap, on as many lines as it takes; each is sorted in as a to-do, a note, a routine or, while there is a language not
  * archived, a card ([onSort]), which leaves the inbox once that is saved, or deleted at once, with the way to undo it.
- * With more than one language, a card asks first which, the one the newest card was made for on top (#152).
+ * With more than one language, a card asks first which, the one the newest card was made for on top (#152). One with a
+ * date or time in its first line also becomes a to-do of [todos] in one tap, without the editor, with the way to undo it
+ * (#186).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun InboxScreen(inbox: Inbox, flashcards: Flashcards, day: Day, onSort: (SortInto, InboxEntry) -> Unit, onBack: () -> Unit) {
+fun InboxScreen(
+    inbox: Inbox,
+    todos: Todos,
+    flashcards: Flashcards,
+    day: Day,
+    onSort: (SortInto, InboxEntry) -> Unit,
+    onBack: () -> Unit,
+) {
     val entries by remember(inbox) { inbox.entries() }.collectAsState(initial = null)
     val cardLanguages by remember(flashcards) { flashcards.cardLanguages() }.collectAsState(initial = emptyList())
     // The entry whose language for a card is being chosen.
@@ -189,6 +205,9 @@ fun InboxScreen(inbox: Inbox, flashcards: Flashcards, day: Day, onSort: (SortInt
     var changing by rememberSaveable { mutableStateOf<Long?>(null) }
     val deletedMessage = stringResource(R.string.inbox_deleted)
     val undoLabel = stringResource(R.string.undo)
+    val todoMade = stringResource(R.string.inbox_todo_made)
+    // The day it is, anew past midnight, for "morgen" to be found from it (#186).
+    val today = rememberToday(day)
     Scaffold(
         topBar = {
             TopAppBar(
@@ -220,9 +239,21 @@ fun InboxScreen(inbox: Inbox, flashcards: Flashcards, day: Day, onSort: (SortInt
         }
         LazyColumn(contentPadding = contentPadding) {
             items(list, key = { it.id }) { entry ->
+                val oneTap = remember(entry.text, today) { TodoInOneTap.of(entry.text, today) }
                 InboxRow(
                     entry = entry,
                     day = day,
+                    oneTap = oneTap?.found,
+                    onSortInOneTap = {
+                        if (oneTap != null) {
+                            scope.launchNow {
+                                val sorted = inbox.sortAsTodo(entry.id, oneTap, todos) ?: return@launchNow
+                                val message = todoMade.format(oneTap.draft.title)
+                                val result = snackbar.showSnackbar(message, actionLabel = undoLabel, duration = SnackbarDuration.Short)
+                                if (result == SnackbarResult.ActionPerformed) inbox.undo(sorted, todos)
+                            }
+                        }
+                    },
                     onChange = { changing = entry.id },
                     asCard = cardLanguages.isNotEmpty(),
                     onSort = { onSort(it, entry) },
@@ -293,8 +324,10 @@ private fun LanguageDialog(languages: List<Language>, onChoose: (Language) -> Un
 private fun InboxRow(
     entry: InboxEntry,
     day: Day,
+    oneTap: FoundDue?,
     asCard: Boolean,
     onChange: () -> Unit,
+    onSortInOneTap: () -> Unit,
     onSort: (SortInto) -> Unit,
     onSortAsCard: () -> Unit,
     onDelete: () -> Unit,
@@ -319,6 +352,8 @@ private fun InboxRow(
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { onSort(SortInto.Todo) }) { Text(stringResource(R.string.inbox_as_todo)) }
+            // A to-do at once, due as found (#186).
+            if (oneTap != null) OutlinedButton(onClick = onSortInOneTap) { Text(stringResource(R.string.inbox_as_todo_due, dueText(oneTap))) }
             OutlinedButton(onClick = { onSort(SortInto.Note) }) { Text(stringResource(R.string.inbox_as_note)) }
             OutlinedButton(onClick = { onSort(SortInto.Routine) }) { Text(stringResource(R.string.inbox_as_routine)) }
             if (asCard) OutlinedButton(onClick = onSortAsCard) { Text(stringResource(R.string.inbox_as_card)) }
@@ -350,6 +385,14 @@ private fun ChangeDialog(entry: InboxEntry, onSave: (String) -> Unit, onDismiss:
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** "Sa., 24. Okt., 15:00", over a weekend to its Sunday, as the editor says what it found (#171). */
+@Composable
+private fun dueText(found: FoundDue): String {
+    val date = checkNotNull(found.due.date)
+    val day = if (found.overWeekend) stringResource(R.string.todo_found_weekend, date.dateLine(), date.plusDays(1).dateLine()) else date.dateLine()
+    return (found.due as? Due.At)?.let { stringResource(R.string.todo_found_time, day, it.time.clockTime()) } ?: day
 }
 
 /** From how many characters short of the limit the line counts them. */

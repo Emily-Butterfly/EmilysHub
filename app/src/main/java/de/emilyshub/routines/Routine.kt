@@ -79,6 +79,8 @@ data class Routine(
     @ColumnInfo(name = "on_rest_days", defaultValue = "0") val onRestDays: Boolean = false,
     /** The entry of Tracking it opens, if any ("Öffnet in Tracking", SPEC.md §2; #169); none: it opens Heute as any other. */
     @ColumnInfo(name = "opens_tracking") val opensTracking: OpensTracking? = null,
+    /** How much each of its occurrences asks of the day ("Energie", SPEC.md §2; #183); none: it counts nothing. */
+    val energy: Energy? = null,
 ) {
     /** The times it is due on [date]; none if its repetition skips that day, or it has ended by then. */
     fun timesOn(date: LocalDate): List<LocalTime> =
@@ -178,6 +180,11 @@ data class Occurrence(
      * it when the run is taken up again; none while none was.
      */
     @ColumnInfo(name = "run_started_at") val runStartedAt: Instant? = null,
+    /**
+     * The energy it was done with (SPEC.md §1, §8; #184): its routine's as it was ticked off, so that a week gone by stays
+     * as it was when the routine's energy changes later; none while it is not done.
+     */
+    val energy: Energy? = null,
 ) {
     /** When it is reminded of: at its due time, or when it was put off to. */
     fun reminderTime(zone: ZoneId): Instant = remindAt ?: dueAt(date, time, zone).toInstant()
@@ -265,6 +272,16 @@ data class DueRoutine(
     val vocabulary: VocabularyLanguage? = null,
     /** The entry of Tracking its routine opens, if any (#169). */
     val opensTracking: OpensTracking? = null,
+    /**
+     * How much it asks of the day (SPEC.md §1, §2; #183, #184), if anything: what its routine asks, or once done, what it
+     * was done with.
+     */
+    val energy: Energy? = null,
+    /**
+     * The day it is the occurrence of, which Heute's "Energie heute" counts it for (SPEC.md §1; #183): one of the day
+     * before still in its time window counts for that day, not again for today.
+     */
+    val date: LocalDate = dueAt.toLocalDate(),
 )
 
 /** The language a routine is done by, its cards' workload done (SPEC.md §15; #106): by its id and [name]. */

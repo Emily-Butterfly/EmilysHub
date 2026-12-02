@@ -71,6 +71,8 @@ data class RoutineDraft(
     val onRestDays: Boolean = false,
     /** "Öffnet in Tracking" (SPEC.md §2; #169): the entry its reminder and menu open; none: "Nichts". */
     val opensTracking: OpensTracking? = null,
+    /** "Energie" (SPEC.md §2; #183): how much each occurrence asks of the day; none: "keine". */
+    val energy: Energy? = null,
 ) : Serializable {
 
     /** What keeps it from being saved, whenever it is; [Routines.problems] adds what depends on the day. */
@@ -118,7 +120,7 @@ data class RoutineDraft(
     fun toRoutine(id: Long = 0, plannedFrom: Instant, status: RoutineStatus = RoutineStatus.Active) =
         Routine(
             id, name, description, times, repetition, plannedFrom, followUps, style, window, priority, status, goalId, target, endsOn,
-            vocabularyLanguageId = vocabularyLanguageId, onRestDays = onRestDays, opensTracking = opensTracking,
+            vocabularyLanguageId = vocabularyLanguageId, onRestDays = onRestDays, opensTracking = opensTracking, energy = energy,
         )
 
     companion object {
@@ -154,5 +156,5 @@ fun Routine.toDraft(
 ) = RoutineDraft(
     name, description, times, repetition, followUps, style, window, priority,
     checklist.map { ChecklistDraftItem(it.id, it.text, it.minutes) }, tagIds, placeIds, goalId, target, endsOn, coupledWith,
-    vocabularyLanguageId, onRestDays, opensTracking,
+    vocabularyLanguageId, onRestDays, opensTracking, energy,
 )

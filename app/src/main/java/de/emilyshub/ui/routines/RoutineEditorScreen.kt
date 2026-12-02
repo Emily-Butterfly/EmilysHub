@@ -67,6 +67,7 @@ import de.emilyshub.todos.RecurrenceEnd
 import de.emilyshub.ui.differsAsSaved
 import de.emilyshub.ui.fields.ChecklistFields
 import de.emilyshub.ui.fields.EndFields
+import de.emilyshub.ui.fields.EnergyField
 import de.emilyshub.ui.fields.GoalField
 import de.emilyshub.ui.fields.LengthHint
 import de.emilyshub.ui.fields.MoreOptions
@@ -74,6 +75,7 @@ import de.emilyshub.ui.fields.PlacesField
 import de.emilyshub.ui.fields.PriorityField
 import de.emilyshub.ui.fields.SaveBar
 import de.emilyshub.ui.fields.TagsField
+import de.emilyshub.ui.fields.energyOption
 import de.emilyshub.ui.fields.goalOption
 import de.emilyshub.ui.fields.placesOption
 import de.emilyshub.ui.fields.priorityOption
@@ -290,6 +292,7 @@ fun RoutineEditorScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 PriorityField(draft.priority, onChange = { draft = draft.copy(priority = it) })
+                EnergyField(draft.energy, onChange = { draft = draft.copy(energy = it) })
                 TagsField(tags, draft.tagIds, onChange = { draft = draft.copy(tagIds = it) })
                 PlacesField(
                     places = places,
@@ -358,6 +361,7 @@ private val UNFOLDED = setOf(
 private fun optionsSet(draft: RoutineDraft, places: Places, wishes: Wishes, languages: List<Language>): List<String> = listOfNotNull(
     stringResource(R.string.option_description).takeIf { InputText.isVisible(draft.description) },
     priorityOption(draft.priority),
+    energyOption(draft.energy),
     tagsOption(draft.tagIds),
     placesOption(places, draft.placeIds),
     goalOption(wishes, draft.goalId),

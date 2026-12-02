@@ -25,6 +25,7 @@ import de.emilyshub.data.Saving
 import de.emilyshub.languages.CardDraft
 import de.emilyshub.todos.Due
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlinx.coroutines.flow.first
@@ -186,6 +187,56 @@ class InboxScreenTest {
         }
         val todo = runBlocking { app.todos.open().first().single().todo }
         assertEquals("Fenster putzen" to LocalDate.parse("2026-10-25"), todo.title to todo.dueUntil)
+    }
+
+    @Test
+    fun `an entry with a date or time found becomes a to-do in one tap, and Rückgängig brings the entry back`() {
+        app.inbox("Zahnarzt Do 15 Uhr\nKarte mitnehmen")
+
+        launchApp().use {
+            openInbox()
+            compose.onNode(hasText("To-do · Do., 29. Okt., 15:00") and hasClickAction()).performClick()
+
+            compose.onNodeWithText("Der Eingang ist leer").assertIsDisplayed()
+            compose.onNodeWithText("To-do „Zahnarzt“ angelegt").assertIsDisplayed()
+            val todo = runBlocking { app.todos.open().first().single().todo }
+            assertEquals(Triple("Zahnarzt", "Karte mitnehmen", Due.At(LocalDate.parse("2026-10-29"), LocalTime.of(15, 0))), Triple(todo.title, todo.description, todo.due))
+
+            compose.onNodeWithText("Rückgängig").performClick()
+            compose.onNodeWithText("Zahnarzt Do 15 Uhr\nKarte mitnehmen").assertIsDisplayed()
+        }
+        assertEquals(listOf("Zahnarzt Do 15 Uhr\nKarte mitnehmen"), texts())
+        assertEquals(emptyList<Long>(), runBlocking { app.todos.open().first() }.map { it.todo.id })
+    }
+
+    @Test
+    fun `the date found follows the day, so morgen is the day after the new one past midnight`() {
+        app.clock.now = Instant.parse("2026-10-23T21:59:00Z") // Friday 23:59 in Berlin
+        app.inbox("Zahnarzt morgen 15 Uhr")
+
+        launchApp().use {
+            openInbox()
+            compose.onNode(hasText("To-do · Sa., 24. Okt., 15:00") and hasClickAction()).assertIsDisplayed()
+
+            app.clock.now = Instant.parse("2026-10-23T22:01:00Z") // 00:01 on Saturday
+            compose.mainClock.advanceTimeBy(3 * 60_000L)
+
+            compose.onNode(hasText("To-do · So., 25. Okt., 15:00") and hasClickAction()).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `only an entry with a date or time found and a title left offers a to-do in one tap`() {
+        app.inbox("Zahnarzt anrufen")
+        app.inbox("Morgen 15 Uhr")
+        app.inbox("Fenster putzen am Wochenende")
+
+        launchApp().use {
+            openInbox()
+            val oneTap = compose.onAllNodes(hasText("To-do · ", substring = true) and hasClickAction())
+                .fetchSemanticsNodes().map { it.config[SemanticsProperties.Text].joinToString() }
+            assertEquals(listOf("To-do · Sa., 24. Okt. bis So., 25. Okt."), oneTap)
+        }
     }
 
     @Test

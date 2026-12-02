@@ -69,6 +69,7 @@ import de.emilyshub.ui.fields.ChecklistFields
 import de.emilyshub.ui.fields.DateDialog
 import de.emilyshub.ui.fields.DateValue
 import de.emilyshub.ui.fields.EndFields
+import de.emilyshub.ui.fields.EnergyField
 import de.emilyshub.ui.fields.GoalField
 import de.emilyshub.ui.fields.LabelledValue
 import de.emilyshub.ui.fields.LengthHint
@@ -79,6 +80,7 @@ import de.emilyshub.ui.fields.SaveBar
 import de.emilyshub.ui.fields.TagsField
 import de.emilyshub.ui.fields.TimeDialog
 import de.emilyshub.ui.fields.checklistOption
+import de.emilyshub.ui.fields.energyOption
 import de.emilyshub.ui.fields.goalOption
 import de.emilyshub.ui.fields.placesOption
 import de.emilyshub.ui.fields.priorityOption
@@ -317,6 +319,7 @@ fun TodoEditorScreen(
                         .takeIf { draft.due !is Due.At && cleaned.wake == null },
                 )
                 PriorityField(draft.priority, onChange = { draft = draft.copy(priority = it) })
+                EnergyField(draft.energy, onChange = { draft = draft.copy(energy = it) })
                 ChecklistFields(draft.checklist, onChange = { draft = draft.copy(checklist = it) })
                 TagsField(tags, draft.tagIds, onChange = { draft = draft.copy(tagIds = it) })
                 GoalField(
@@ -358,6 +361,7 @@ private fun optionsSet(draft: TodoDraft, places: Places, wishes: Wishes): List<S
     placesOption(places, draft.placeIds),
 ) + styleOptions(draft.style) + listOfNotNull(
     priorityOption(draft.priority),
+    energyOption(draft.energy),
     checklistOption(draft.checklist.size),
     tagsOption(draft.tagIds),
     goalOption(wishes, draft.goalId),

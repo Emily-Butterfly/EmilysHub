@@ -1006,3 +1006,29 @@ val MIGRATION_70_71 = object : Migration(70, 71) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_plan_entries_section` ON `plan_entries` (`section`)")
     }
 }
+
+/**
+ * 71 → 72: the energy of a routine and of a to-do (SPEC.md §1, §2, §5; #183): how much it asks of the day, light, medium
+ * or heavy; none until chosen.
+ */
+val MIGRATION_71_72 = object : Migration(71, 72) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `routines` ADD COLUMN `energy` TEXT")
+        db.execSQL("ALTER TABLE `todos` ADD COLUMN `energy` TEXT")
+    }
+}
+
+/**
+ * 72 → 73: the energy an occurrence was done with (SPEC.md §1, §8; #184), so that a week gone by stays as it was when a
+ * routine's energy changes later. Those done already keep their routine's energy as it is now, the closest there is to
+ * the one they were done with; the others have none.
+ */
+val MIGRATION_72_73 = object : Migration(72, 73) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `occurrences` ADD COLUMN `energy` TEXT")
+        db.execSQL(
+            "UPDATE `occurrences` SET `energy` = (SELECT `energy` FROM `routines` WHERE `routines`.`id` = `occurrences`.`routine_id`) " +
+                "WHERE `status` = 'done'",
+        )
+    }
+}

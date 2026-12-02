@@ -118,8 +118,25 @@
     <string name="priority_low_note">Niedrige Priorität</string>
     <string name="priority_high_note">Hohe Priorität</string>
     <string name="more_options">Mehr Optionen</string>
-    <string name="more_options_routine">Beschreibung, Priorität, Tags, Orte, Ziel, Gekoppelt mit, Erneut erinnern, Vollbild-Alarm, Name auf dem Sperrbildschirm, Ton, Zeitfenster</string>
-    <string name="more_options_todo">In Heute zeigen, Wiederholung, Weckzeit, Orte, Vollbild-Alarm, Name auf dem Sperrbildschirm, Ton, Priorität, Checkliste, Tags, Ziel, Notizen</string>
+    <!-- Energie je Routine und To-do (SPEC.md §1, §2, §5; #183) -->
+    <string name="field_energy">Energie</string>
+    <string name="energy_none">Keine</string>
+    <string name="energy_light">Leicht</string>
+    <string name="energy_medium">Mittel</string>
+    <string name="energy_heavy">Schwer</string>
+    <string name="energy_light_note">leicht</string>
+    <string name="energy_medium_note">mittel</string>
+    <string name="energy_heavy_note">schwer</string>
+    <string name="option_energy">Energie: %1$s</string>
+    <string name="entry_line_energy">%1$s · %2$s</string>
+    <string name="today_entry_morning">Morgeneintrag</string>
+    <string name="today_entry_evening">Abendeintrag</string>
+    <string name="today_energy">Energie heute: %1$d</string>
+    <string name="today_energy_budget">Energie heute: %1$d von %2$d</string>
+    <string name="yesterday_energy">Energie gestern: %1$d</string>
+    <string name="yesterday_energy_budget">Energie gestern: %1$d von %2$d</string>
+    <string name="more_options_routine">Beschreibung, Priorität, Energie, Tags, Orte, Ziel, Gekoppelt mit, Erneut erinnern, Vollbild-Alarm, Name auf dem Sperrbildschirm, Ton, Zeitfenster</string>
+    <string name="more_options_todo">In Heute zeigen, Wiederholung, Weckzeit, Orte, Vollbild-Alarm, Name auf dem Sperrbildschirm, Ton, Priorität, Energie, Checkliste, Tags, Ziel, Notizen</string>
     <string name="option_description">Beschreibung</string>
     <plurals name="option_tags">
         <item quantity="one">%1$d Tag</item>
@@ -240,6 +257,7 @@
         <item quantity="one">%d To-do abgehakt</item>
         <item quantity="other">%d To-dos abgehakt</item>
     </plurals>
+    <string name="week_review_energy">Energie erledigt: %1$d</string>
     <plurals name="week_review_goals">
         <item quantity="one">%d Ziel erreicht</item>
         <item quantity="other">%d Ziele erreicht</item>
@@ -1485,6 +1503,8 @@
     <string name="inbox_open">Eingang (%1$d)</string>
     <string name="inbox_empty">Der Eingang ist leer</string>
     <string name="inbox_as_todo">To-do</string>
+    <string name="inbox_as_todo_due">To-do · %1$s</string>
+    <string name="inbox_todo_made">To-do „%1$s“ angelegt</string>
     <string name="inbox_as_note">Notiz</string>
     <string name="inbox_as_routine">Routine</string>
     <string name="inbox_as_card">Karte</string>
@@ -1853,6 +1873,13 @@
 
     <!-- Gesamt-Streak (SPEC.md §8, #109) -->
     <string name="settings_statistics">Statistik</string>
+    <string name="settings_today">Heute</string>
+    <string name="energy_budget_title">Energie-Budget pro Tag</string>
+    <string name="energy_budget_off">Aus: Heute nennt nur, wie viel Energie der Tag verlangt.</string>
+    <string name="energy_budget_on">Heute nennt es neben der Energie des Tages: „7 von 10“.</string>
+    <string name="energy_budget_value">%d</string>
+    <string name="energy_budget_less">Budget kleiner</string>
+    <string name="energy_budget_more">Budget größer</string>
     <string name="streak_rule_title">Ein Tag zählt für den Gesamt-Streak</string>
     <string name="streak_rule_count">ab einer Anzahl Erledigungen</string>
     <string name="streak_rule_share">ab einer Quote</string>
@@ -2193,10 +2220,16 @@
     <string name="tracking_exertion_from_evening">aus dem Abendeintrag</string>
     <string name="tracking_exertion_from_steps">aus den Schritten bestätigt</string>
     <string name="tracking_exertion_from_heart_rate">aus der Herzfrequenz bestätigt</string>
+    <string name="tracking_exertion_from_today">aus Heute</string>
     <string name="tracking_exertion_evening_hint">Anstrengungen aus dem Abendeintrag ändern sich mit seiner Belastung.</string>
     <string name="tracking_exertion_none">Noch keine Anstrengungen.</string>
     <string name="tracking_suggestion_steps">Vorschlag für %1$s: %2$d Schritte, mehr als 150 %% des Mittels (%3$s) der 14 Tage davor.</string>
     <string name="tracking_suggestion_heart_rate">Vorschlag für %1$s: %2$d Minuten über der Pacing-Schwelle, mehr als 150 %% des Mittels (%3$s) der 14 Tage davor.</string>
+    <string name="tracking_suggestion_today">Vorschlag für %1$s – Erledigt, schwer: %2$s</string>
+    <plurals name="tracking_suggestion_today_more">
+        <item quantity="one">%1$s und %2$d weiterer</item>
+        <item quantity="other">%1$s und %2$d weitere</item>
+    </plurals>
     <string name="tracking_suggestion_confirm">Bestätigen</string>
     <string name="tracking_suggestion_dismiss">Verwerfen</string>
     <string name="tracking_suggestion_hint">Vorschläge sind eigene Arbeitswerte; sie lösen nie einen Hinweis aus.</string>

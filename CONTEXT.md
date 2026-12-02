@@ -28,6 +28,10 @@ _Avoid_: Slideshow (nur im Code), Präsentation
 Ein Tag, an dem es schlecht geht (Crash, PEM, krank), mit einem Tippen in Heute gesetzt, für heute oder gestern: Die Routinen ohne „Auch am Schontag“ ruhen, und keine Serie bricht. Erledigtes zählt weiter.
 _Avoid_: Ruhetag, Pausentag, Krankentag, Rest day (nur im Code)
 
+**Energie**:
+Wie viel eine Routine oder ein To-do vom Tag verlangt: leicht, mittel oder schwer (zählt 1, 2, 3), ohne Angabe nichts. Eine erledigte Fälligkeit behält die Energie, mit der sie erledigt wurde. Heute zählt sie als „Energie heute“ zusammen, auf Wunsch neben dem **Energie-Budget** pro Tag, der **Wochenrückblick** das Erledigte als „Energie erledigt“; der Schontag-Dialog nennt die schwersten To-dos zuerst; nur eine Zahl, keine Wertung, keine Warnung. Im Code `Energy`.
+_Avoid_: Aufwand, Anstrengung (heißt die nachträgliche in Tracking), Löffel, Spoons
+
 **Wochenrückblick**:
 Ein ruhiger Blick auf eine Woche (Montag bis Sonntag): was in ihr geschafft wurde und was in der nächsten kommt, nur Zahlen und Titel, ohne Bewertung und ohne Vergleich mit Vorwochen. In Heute als „Deine Woche“ von Sonntag 16:00 bis Montag.
 _Avoid_: Wochenbericht, Wochenauswertung (heißt die in Tracking), Bilanz
@@ -81,6 +85,7 @@ _Avoid_: Anhänge (heißen nur die der Sessions), Speicher, Vault (nur im Code)
 - **Mein Warum** hält beliebig viele **Gründe** und einen **Mein Plan**; die **Diashow** zeigt die Gründe
 - Ein Eintrag in **Mein Plan** ist kein **Grund**
 - An einem **Schontag** **ruhen** die Routinen ohne „Auch am Schontag“; das **Tagespensum** nimmt an ihm keine neuen Karten
+- Die **Energie** des Tages zählt Offenes und Erledigtes, nicht Übersprungenes, nicht mit „Heute nicht“ Weggelassenes und nicht, was am **Schontag** **ruht**; jeder Eintrag nur für seinen eigenen Tag
 - Eine **Sprache** hat an jedem Tag ein **Tagespensum**; eine **Runde** fragt es ab, oder die Karten eines Themas, die zu keinem Tagespensum zählen
 - Ein **Abgleich** bringt eine **Vokabeldatei** in die Karten einer **Sprache**; eine Karte aus ihr kennt den Schlüssel ihrer Vokabel
 - Karten mit einer gemeinsamen **Wurzel** bilden eine **Wortfamilie**

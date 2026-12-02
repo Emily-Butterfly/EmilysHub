@@ -2,10 +2,14 @@ package de.emilyshub.data
 
 import de.emilyshub.reminders.DefaultTones
 import de.emilyshub.reminders.Tone
+import de.emilyshub.routines.OpensTracking
+import de.emilyshub.today.DayEntry
+import de.emilyshub.today.SavedEntries
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.LocalDate
 
 class AppSettingsTest {
 
@@ -91,5 +95,21 @@ class AppSettingsTest {
         assertEquals(defaults.copy(design = Design.Dark, appLockEnabled = false), settings.current)
     }
 
+    @Test
+    fun `which entries of Tracking were saved through the app is kept on the device, none at first`() {
+        assertEquals(SavedEntries(), load().savedEntries)
+
+        runBlocking { AppSettings({ dao }).apply { load() }.setEntrySaved(DayEntry(OpensTracking.Morning, FRIDAY)) }
+        runBlocking { AppSettings({ dao }).apply { load() }.setEntrySaved(DayEntry(OpensTracking.Evening, FRIDAY.minusDays(1))) }
+        assertEquals(SavedEntries(mapOf(OpensTracking.Morning to FRIDAY, OpensTracking.Evening to FRIDAY.minusDays(1))), load().savedEntries)
+
+        dao.values["saved-morning-entry"] = "kaputt"
+        assertNull(load().savedEntries.days[OpensTracking.Morning])
+    }
+
     private fun load() = runBlocking { AppSettings({ dao }).load() }
+
+    private companion object {
+        val FRIDAY: LocalDate = LocalDate.parse("2026-10-23")
+    }
 }

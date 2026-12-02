@@ -82,7 +82,7 @@ class TrackingExertionsTest {
 
         val suggestions = checkNotNull(exertions.suggestions())
         assertEquals(listOf(today to SuggestionSource.Steps), suggestions.map { it.date to it.source })
-        assertEquals(9000L, suggestions.single().check.value)
+        assertEquals(9000L, (suggestions.single() as Suggestion.FromGarmin).check.value)
 
         val id = checkNotNull(exertions.confirm(today, SuggestionSource.Steps, strength = 2))
         val confirmed = checkNotNull(exertions.get(id))
@@ -204,6 +204,83 @@ class TrackingExertionsTest {
         val exertion = checkNotNull(exertions.save(Exertion(date = today, kind = ExertionKind.Cognitive, strength = 2), triggerOf = id))
 
         assertEquals(mapOf(exertion to Certainty.Unclear), checkNotNull(episodes.sheet(id)).triggers)
+    }
+
+    /** What Heute has done heavy, as a test sets it, and the days it was asked for. */
+    private val heavyDone = mutableListOf<HeavyDone>()
+    private val askedFor = mutableListOf<ClosedRange<LocalDate>>()
+    private val fromToday = TrackingExertions(fixture.tracking, fixture.entries, fixture.clock) { from, to ->
+        askedFor += from..to
+        heavyDone.filter { it.date in from..to }
+    }
+
+    @Test
+    fun `entries of Heute done heavy are one suggestion a day, naming them`() = runBlocking {
+        heavyDone += listOf(
+            HeavyDone(today.minusDays(1), "Wäsche"),
+            HeavyDone(today, "Wäsche"),
+            HeavyDone(today, "Einkaufen"),
+            HeavyDone(today, "Wäsche"),
+            HeavyDone(today.minusDays(30), "Umzug"),
+        )
+
+        val suggestions = checkNotNull(fromToday.suggestions())
+
+        assertEquals(listOf(today.minusDays(1), today), suggestions.map { it.date })
+        assertTrue(suggestions.all { it.source == SuggestionSource.Today })
+        assertEquals("each name once", listOf("Wäsche", "Einkaufen"), (suggestions.last() as Suggestion.FromToday).names)
+        assertEquals("only the days an entry can be made for", listOf(fixture.entries.earliestDay()..today), askedFor)
+    }
+
+    @Test
+    fun `none without anything done heavy`() = runBlocking {
+        assertEquals(emptyList<Suggestion>(), fromToday.suggestions())
+    }
+
+    @Test
+    fun `a suggestion from Heute shows three names and counts the rest`() {
+        val five = Suggestion.FromToday(today, listOf("A", "B", "C", "D", "E"))
+        assertEquals(listOf("A", "B", "C"), five.namesShown)
+        assertEquals(2, five.namesLeft)
+        val two = Suggestion.FromToday(today, listOf("A", "B"))
+        assertEquals(listOf("A", "B"), two.namesShown)
+        assertEquals(0, two.namesLeft)
+    }
+
+    @Test
+    fun `confirmed, the suggestion from Heute is an exertion of the kind chosen, from Heute, and does not come again`() = runBlocking {
+        heavyDone += HeavyDone(today, "Wäsche")
+
+        val id = checkNotNull(fromToday.confirm(today, SuggestionSource.Today, strength = 2, kind = ExertionKind.Social))
+
+        val confirmed = checkNotNull(fromToday.get(id))
+        assertEquals(Exertion(id = id, date = today, kind = ExertionKind.Social, strength = 2, origin = ExertionOrigin.Today), confirmed)
+        assertEquals(emptyList<Suggestion>(), fromToday.suggestions())
+        heavyDone += HeavyDone(today, "Einkaufen")
+        assertEquals("at most one a day", emptyList<Suggestion>(), fromToday.suggestions())
+    }
+
+    @Test
+    fun `dismissed, the suggestion from Heute does not come again that day, and nothing of it is kept but the decision`() = runBlocking {
+        heavyDone += HeavyDone(today, "Wäsche")
+
+        fromToday.dismiss(today, SuggestionSource.Today)
+
+        assertEquals(emptyList<Suggestion>(), fromToday.suggestions())
+        assertEquals(emptyList<Exertion>(), all())
+        val decisions = fixture.tracking.withDatabase { it.exertions().decisions(today, today) }
+        assertEquals(listOf(SuggestionDecision(today, SuggestionSource.Today, confirmed = false)), decisions)
+        heavyDone += HeavyDone(today.minusDays(1), "Wäsche")
+        assertEquals("another day's comes", listOf(today.minusDays(1)), checkNotNull(fromToday.suggestions()).map { it.date })
+    }
+
+    @Test
+    fun `locked, Tracking does not read what Heute has done heavy`() = runBlocking {
+        heavyDone += HeavyDone(today, "Wäsche")
+        fixture.tracking.lock()
+
+        assertNull(fromToday.suggestions())
+        assertEquals(emptyList<ClosedRange<LocalDate>>(), askedFor)
     }
 
     private fun steps(day: LocalDate, count: Long) {

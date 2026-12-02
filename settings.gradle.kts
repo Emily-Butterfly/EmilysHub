@@ -8,8 +8,13 @@ pluginManagement {
                 includeGroupByRegex("androidx.*")
             }
         }
-        mavenCentral()
+        // Google's mirror of Maven Central first: Maven Central rate-limits shared hosts (HTTP 429), which kept
+        // dependencies from cloud sessions. Maven Central itself stays behind it for anything the mirror lacks.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/") { name = "MavenCentralMirror" }
+        // The portal before Maven Central: what only it has is then not asked of Maven Central, whose rate limit would
+        // stop the build there instead of letting it look on.
         gradlePluginPortal()
+        mavenCentral()
     }
 }
 
@@ -17,6 +22,9 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        // Google's mirror of Maven Central first: Maven Central rate-limits shared hosts (HTTP 429), which kept
+        // dependencies from cloud sessions. Maven Central itself stays behind it for anything the mirror lacks.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/") { name = "MavenCentralMirror" }
         mavenCentral()
     }
 }

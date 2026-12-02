@@ -1,6 +1,7 @@
 package de.emilyshub.ui
 
 import de.emilyshub.routines.OpensTracking
+import de.emilyshub.today.DayEntry
 import de.emilyshub.ui.tracking.TrackingPage
 import de.emilyshub.ui.tracking.TrackingPages
 import org.junit.Assert.assertEquals
@@ -37,6 +38,17 @@ class TrackingErrandTest {
             TrackingPage.Evening(friday.plusDays(1)),
             TrackingErrand.of(1, OpensTracking.Evening, saturdayMorning, TopLevelDestination.Today).page,
         )
+    }
+
+    @Test
+    fun `from Heute's button it has no occurrence, and each errand names its entry and day for Heute to note once saved`() {
+        val now = ZonedDateTime.of(friday.atTime(20, 0), berlin)
+
+        val button = TrackingErrand.of(null, OpensTracking.Evening, now, TopLevelDestination.Today)
+
+        assertNull(button.occurrenceId)
+        assertEquals(DayEntry(OpensTracking.Evening, friday), button.entry)
+        assertEquals(DayEntry(OpensTracking.Morning, friday), TrackingErrand.of(1, OpensTracking.Morning, now, TopLevelDestination.Today).entry)
     }
 
     @Test

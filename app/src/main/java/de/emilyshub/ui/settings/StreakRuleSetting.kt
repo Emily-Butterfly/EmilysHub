@@ -51,6 +51,8 @@ internal fun StreakRuleSetting(rule: StreakRule, onChange: (StreakRule) -> Unit)
                     value = pluralStringResource(R.plurals.streak_rule_count_value, rule.count, rule.count),
                     onLess = { onChange(StreakRule.Count(rule.count - 1)) }.takeIf { rule.count > counts.first },
                     onMore = { onChange(StreakRule.Count(rule.count + 1)) }.takeIf { rule.count < counts.last },
+                    lessLabel = R.string.streak_rule_less,
+                    moreLabel = R.string.streak_rule_more,
                 )
                 Hint(stringResource(R.string.streak_rule_count_hint))
             }
@@ -61,6 +63,8 @@ internal fun StreakRuleSetting(rule: StreakRule, onChange: (StreakRule) -> Unit)
                     value = stringResource(R.string.streak_rule_share_value, rule.percent),
                     onLess = { onChange(StreakRule.Share(shares[at - 1])) }.takeIf { at > 0 },
                     onMore = { onChange(StreakRule.Share(shares[at + 1])) }.takeIf { at < shares.lastIndex },
+                    lessLabel = R.string.streak_rule_less,
+                    moreLabel = R.string.streak_rule_more,
                 )
                 Hint(stringResource(R.string.streak_rule_share_hint))
             }
@@ -83,16 +87,25 @@ private fun KindRow(@StringRes label: Int, selected: Boolean, onSelect: () -> Un
     }
 }
 
-/** The [value] chosen, with a step down ([onLess]) and up ([onMore]) where there is one. */
+/**
+ * The [value] chosen, with a step down ([onLess]) and up ([onMore]) where there is one, named [lessLabel] and
+ * [moreLabel].
+ */
 @Composable
-private fun Stepper(value: String, onLess: (() -> Unit)?, onMore: (() -> Unit)?) {
+internal fun Stepper(
+    value: String,
+    onLess: (() -> Unit)?,
+    onMore: (() -> Unit)?,
+    @StringRes lessLabel: Int,
+    @StringRes moreLabel: Int,
+) {
     Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        val less = stringResource(R.string.streak_rule_less)
+        val less = stringResource(lessLabel)
         IconButton(onClick = { onLess?.invoke() }, enabled = onLess != null, modifier = Modifier.semantics { contentDescription = less }) {
             Text("−", style = MaterialTheme.typography.titleLarge)
         }
         Text(value, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 8.dp))
-        val more = stringResource(R.string.streak_rule_more)
+        val more = stringResource(moreLabel)
         IconButton(onClick = { onMore?.invoke() }, enabled = onMore != null, modifier = Modifier.semantics { contentDescription = more }) {
             Text("+", style = MaterialTheme.typography.titleLarge)
         }

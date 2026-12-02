@@ -5,8 +5,30 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZonedDateTime
 
-/** A suggested exertion: [date]'s value of [source] above the mean of the days before ([check]). */
-data class Suggestion(val date: LocalDate, val source: SuggestionSource, val check: SuggestionCheck)
+/** A suggested exertion for [date] from [source] (SPEC.md §17, "Anstrengungen, PEM & Crash"), to confirm or dismiss. */
+sealed interface Suggestion {
+    val date: LocalDate
+    val source: SuggestionSource
+
+    /** From Garmin's steps or heart rate ([source]): its value above the mean of the days before ([check]). */
+    data class FromGarmin(override val date: LocalDate, override val source: SuggestionSource, val check: SuggestionCheck) : Suggestion
+
+    /** From Heute (#185): the [names] of the entries done heavy that day, each once, in the order they were done. */
+    data class FromToday(override val date: LocalDate, val names: List<String>) : Suggestion {
+        override val source: SuggestionSource get() = SuggestionSource.Today
+
+        /** The names it shows, the first [NAMES_SHOWN]: "Erledigt, schwer: Wäsche, Einkaufen". */
+        val namesShown: List<String> get() = names.take(NAMES_SHOWN)
+
+        /** How many names it leaves out, to count: "und 2 weitere". */
+        val namesLeft: Int get() = (names.size - NAMES_SHOWN).coerceAtLeast(0)
+
+        private companion object {
+            /** How many names a suggestion from Heute names; the rest it counts. */
+            const val NAMES_SHOWN = 3
+        }
+    }
+}
 
 /**
  * The pacing threshold as its menu page shows it: one's [own] value if set, the [threshold] in force, none without own
@@ -16,10 +38,16 @@ data class ThresholdView(val own: Int?, val threshold: PacingThreshold?, val war
 
 /**
  * The exertions of Tracking (SPEC.md §17, "Anstrengungen, PEM & Crash"): by hand, from the evening's load, which they
- * follow ([syncEvening]), or confirmed from a suggestion out of Garmin's steps or minutes above the pacing threshold.
- * Suggestions never set off a hint. Read and written only while Tracking is open.
+ * follow ([syncEvening]), or confirmed from a suggestion out of Garmin's steps or minutes above the pacing threshold, or
+ * out of the entries of Heute done heavy, read from [heavyDone] (#185). Suggestions never set off a hint. Read and
+ * written only while Tracking is open.
  */
-class TrackingExertions(private val tracking: TrackingStore, private val entries: TrackingEntries, private val clock: Clock) {
+class TrackingExertions(
+    private val tracking: TrackingStore,
+    private val entries: TrackingEntries,
+    private val clock: Clock,
+    private val heavyDone: HeavyDoneSource = HeavyDoneSource.NONE,
+) {
 
     /** All exertions, the latest first; none once locked. */
     suspend fun list(): List<Exertion>? = tracking.withDatabase { it.exertions().all() }
@@ -60,8 +88,9 @@ class TrackingExertions(private val tracking: TrackingStore, private val entries
 
     /**
      * The suggestions not decided yet for the days an entry can be made for: from Garmin's steps, and from the minutes of
-     * heart rate above the pacing threshold, each day above 150 percent of the mean of the 14 before ([ExertionRules]).
-     * None once locked.
+     * heart rate above the pacing threshold, each day above 150 percent of the mean of the 14 before ([ExertionRules]);
+     * and one a day with entries of Heute done heavy (#185), whose names are read only here, while Tracking is open, and
+     * never kept. None once locked.
      */
     suspend fun suggestions(): List<Suggestion>? = tracking.withDatabase { database ->
         val from = entries.earliestDay()
@@ -70,19 +99,24 @@ class TrackingExertions(private val tracking: TrackingStore, private val entries
         val windowStart = from.minusDays(ExertionRules.MEAN_DAYS)
         val steps = stepsByDay(database, windowStart, to)
         val minutes = minutesAboveByDay(database, windowStart, to, thresholdsBetween(database, windowStart, to))
+        val heavy = heavyDone.between(from, to).groupBy({ it.date }, { it.name })
         generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.flatMap { day ->
             listOfNotNull(
-                ExertionRules.exceeds(steps, day)?.let { Suggestion(day, SuggestionSource.Steps, it) },
-                ExertionRules.exceeds(minutes, day)?.let { Suggestion(day, SuggestionSource.HeartRate, it) },
+                ExertionRules.exceeds(steps, day)?.let { Suggestion.FromGarmin(day, SuggestionSource.Steps, it) },
+                ExertionRules.exceeds(minutes, day)?.let { Suggestion.FromGarmin(day, SuggestionSource.HeartRate, it) },
+                heavy[day]?.let { Suggestion.FromToday(day, it.distinct()) },
             )
         }.filter { (it.date to it.source) !in decided }.toList()
     }
 
-    /** Confirms the suggestion of [source] for [date] as a physical exertion of [strength]: its id; none off the scale or locked. */
-    suspend fun confirm(date: LocalDate, source: SuggestionSource, strength: Int): Long? = tracking.changing { database ->
+    /**
+     * Confirms the suggestion of [source] for [date] as an exertion of [kind], physical unless given, and [strength],
+     * without time or duration: its id; none off the scale or locked.
+     */
+    suspend fun confirm(date: LocalDate, source: SuggestionSource, strength: Int, kind: ExertionKind = ExertionKind.Physical): Long? = tracking.changing { database ->
         if (strength !in ExertionRules.STRENGTH) return@changing null
         database.exertions().decide(SuggestionDecision(date, source, confirmed = true))
-        database.exertions().insert(Exertion(date = date, kind = ExertionKind.Physical, strength = strength, origin = source.origin))
+        database.exertions().insert(Exertion(date = date, kind = kind, strength = strength, origin = source.origin))
     }
 
     /** Dismisses the suggestion of [source] for [date]: it does not come again. */

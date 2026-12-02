@@ -50,7 +50,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.emilyshub.R
 import de.emilyshub.ledger.SubscriptionReminder
 import de.emilyshub.routines.DueRoutine
+import de.emilyshub.routines.Energy
 import de.emilyshub.routines.OccurrenceStatus
+import de.emilyshub.routines.OpensTracking
 import de.emilyshub.stats.ReviewWeek
 import de.emilyshub.stats.StreakRule
 import de.emilyshub.today.Heute
@@ -60,6 +62,7 @@ import de.emilyshub.today.RoutineOffer
 import de.emilyshub.today.TodayEntry
 import de.emilyshub.today.catchUpTickable
 import de.emilyshub.today.covered
+import de.emilyshub.today.heaviestFirst
 import de.emilyshub.today.offer
 import de.emilyshub.today.startable
 import de.emilyshub.today.tickable
@@ -77,6 +80,7 @@ import de.emilyshub.ui.clockTime
 import de.emilyshub.ui.dateLine
 import de.emilyshub.ui.fields.PriorityNote
 import de.emilyshub.ui.fields.endText
+import de.emilyshub.ui.fields.note
 import de.emilyshub.ui.fields.priorityNameStyle
 import de.emilyshub.ui.launchNow
 import de.emilyshub.ui.notes.PinnedNotes
@@ -104,7 +108,9 @@ data class HeuteFolds(val overdue: Boolean = false, val past: Boolean = false)
  * which open with a tap ([onOpenSubscription], #80); and under it all, what was done each day of the last six months
  * ([TodayHeatmap]). Nothing until all of it is there, so that Heute does not say there is nothing before it comes.
  * Under the date, the line a thought is captured in and the way to the Eingang ([capture], SPEC.md §16), and the way
- * to yesterday, to catch up on it ([onOpenYesterday], [YesterdayScreen]).
+ * to yesterday, to catch up on it ([onOpenYesterday], [YesterdayScreen]). Right under the date, before all else, the big
+ * button for the morning or evening entry of Tracking while it is due ([entryButton], [onOpenEntry]; #189); after it,
+ * what the day asks of energy, beside the [energyBudget] if one is set (#183).
  */
 @Composable
 fun TodayScreen(
@@ -124,6 +130,9 @@ fun TodayScreen(
     onOpenWeekReview: (ReviewWeek) -> Unit = {},
     onPractise: (languageId: Long) -> Unit = {},
     capture: @Composable () -> Unit = {},
+    energyBudget: Int? = null,
+    entryButton: OpensTracking? = null,
+    onOpenEntry: (OpensTracking) -> Unit = {},
 ) {
     day ?: return
     val scope = rememberCoroutineScope()
@@ -140,8 +149,8 @@ fun TodayScreen(
     val rest: () -> Unit = {
         scope.launchNow {
             heute.rest(today)
-            // Today's own to-dos, not the overdue ones.
-            val todos = day.blocks.upNext.filterIsInstance<TodayEntry.OfTodo>().map { it.todo }
+            // Today's own to-dos, not the overdue ones, the heaviest first (#184).
+            val todos = heaviestFirst(day.blocks.upNext.filterIsInstance<TodayEntry.OfTodo>().map { it.todo })
             if (todos.isEmpty()) snackbar.showSnackbar(restMessage) else restDayTodos = todos
         }
     }
@@ -181,6 +190,8 @@ fun TodayScreen(
                     .padding(contentPadding),
             ) {
                 DateLine(day, onRest = rest, onUnrest = unrest)
+                entryButton?.let { EntryButtonRow(it, onOpenEntry) }
+                EnergyLine(day.blocks.energy, energyBudget, R.string.today_energy, R.string.today_energy_budget)
                 capture()
                 ToYesterday(onOpenYesterday)
                 warnings()
@@ -193,6 +204,10 @@ fun TodayScreen(
         } else {
             LazyColumn(contentPadding = contentPadding) {
                 item(key = "date") { DateLine(day, onRest = rest, onUnrest = unrest) }
+                entryButton?.let { opens -> item(key = "entry-button") { EntryButtonRow(opens, onOpenEntry) } }
+                item(key = "energy") {
+                    Column { EnergyLine(day.blocks.energy, energyBudget, R.string.today_energy, R.string.today_energy_budget) }
+                }
                 item(key = "capture") { Column { capture() } }
                 item(key = "yesterday") { ToYesterday(onOpenYesterday) }
                 item(key = "warnings") { Column { warnings() } }
@@ -306,6 +321,29 @@ private fun DateLine(day: HeuteDay, onRest: () -> Unit, onUnrest: () -> Unit) {
 }
 
 /**
+ * What a day asks of energy (SPEC.md §1; #183), "Energie heute: 7", or with a [budget] "Energie heute: 7 von 10", by
+ * [plain] or [ofBudget]; none without any [energy]. Calm, whatever it is: no color of its own over the budget, no hint.
+ */
+@Composable
+private fun EnergyLine(energy: Int?, budget: Int?, @StringRes plain: Int, @StringRes ofBudget: Int) {
+    energy ?: return
+    Text(
+        text = if (budget == null) stringResource(plain, energy) else stringResource(ofBudget, energy, budget),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+}
+
+/**
+ * An entry's small [line] above its name, with its [energy] if it has one: "13:00 · mittel" (#183); so too a to-do's title in
+ * the Schontag dialog, "Rezept abholen · mittel" (#184).
+ */
+@Composable
+internal fun withEnergy(line: String, energy: Energy?): String =
+    energy?.let { stringResource(R.string.entry_line_energy, line, stringResource(it.note)) } ?: line
+
+/**
  * The line a block of Heute is folded into: its [title] and [summary], a heading that says whether it is [open]; tapped,
  * it opens or folds ([onToggle]).
  */
@@ -358,15 +396,19 @@ private fun Entry(entry: TodayEntry, today: LocalDate, act: Act, onHeute: OnHeut
 /**
  * Yesterday, to catch up on (SPEC.md §1, Gestern nachtragen), as [heute] has it: plainly marked as such at the top,
  * with the way back to Heute ([onToday]); its routines and to-dos only, each to tick off late or untick, its checklist
- * too, but neither skipped nor dropped. Nothing until it is there; anew past midnight.
+ * too, but neither skipped nor dropped; under its header what it asked of energy, beside the [energyBudget] if one is set
+ * (#183). Nothing until it is there; anew past midnight.
  */
 @Composable
-fun YesterdayScreen(heute: Heute, contentPadding: PaddingValues, onToday: () -> Unit) {
+fun YesterdayScreen(heute: Heute, contentPadding: PaddingValues, onToday: () -> Unit, energyBudget: Int? = null) {
     val yesterday = remember(heute) { heute.yesterday() }.collectAsStateWithLifecycle(initialValue = null).value ?: return
     val scope = rememberCoroutineScope()
     val act: Act = remember(heute, scope) { { action -> scope.launchNow { heute.action() } } }
     LazyColumn(contentPadding = contentPadding) {
         item(key = "header") { YesterdayHeader(yesterday.date, onToday) }
+        item(key = "energy") {
+            Column { EnergyLine(yesterday.energy, energyBudget, R.string.yesterday_energy, R.string.yesterday_energy_budget) }
+        }
         item(key = "rest-day") {
             RestDayLine(
                 yesterday.restDay,
@@ -606,16 +648,17 @@ private fun DueTodoRow(
         ) {
             val due = todo.due
             val day = dueText(due, today).orEmpty()
+            val line = when {
+                upcoming -> stringResource(R.string.today_todo_due, upcomingText(due, today).orEmpty())
+                todo.overdue -> stringResource(R.string.today_todo_overdue, day)
+                due is Due.At && due.date == today -> stringResource(R.string.today_todo_at, due.time.clockTime())
+                due is Due.On && due.date == today -> stringResource(R.string.today_todo)
+                // Moved to the weekend, on its Sunday as on its Saturday (its time on that day only).
+                todo.dueOn(today) -> stringResource(R.string.today_todo)
+                else -> stringResource(R.string.today_todo_due, day)
+            }
             Text(
-                text = when {
-                    upcoming -> stringResource(R.string.today_todo_due, upcomingText(due, today).orEmpty())
-                    todo.overdue -> stringResource(R.string.today_todo_overdue, day)
-                    due is Due.At && due.date == today -> stringResource(R.string.today_todo_at, due.time.clockTime())
-                    due is Due.On && due.date == today -> stringResource(R.string.today_todo)
-                    // Moved to the weekend, on its Sunday as on its Saturday (its time on that day only).
-                    todo.dueOn(today) -> stringResource(R.string.today_todo)
-                    else -> stringResource(R.string.today_todo_due, day)
-                },
+                text = withEnergy(line, todo.energy),
                 style = MaterialTheme.typography.labelLarge,
                 color = if (todo.overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
             )
@@ -673,11 +716,12 @@ private fun DueRoutineRow(
                 .weight(1f)
                 .padding(start = 16.dp),
         ) {
+            val line = when {
+                fromDayBefore -> stringResource(R.string.today_yesterday_at, routine.dueAt.clockTime())
+                else -> routine.dueAt.clockTime()
+            }
             Text(
-                text = when {
-                    fromDayBefore -> stringResource(R.string.today_yesterday_at, routine.dueAt.clockTime())
-                    else -> routine.dueAt.clockTime()
-                },
+                text = withEnergy(line, routine.energy),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
             )

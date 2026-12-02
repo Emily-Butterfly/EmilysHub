@@ -48,7 +48,7 @@ class MoreOptionsTest {
             assertInOrder(field("Name"), text("Uhrzeiten"), text("Wiederholung"), text("Checkliste"), moreOptions())
             field("Name").assertIsDisplayed()
             compose.onNodeWithText("Uhrzeiten").assertIsDisplayed()
-            moreOptions().assert(hasText("Beschreibung, Priorität, Tags", substring = true))
+            moreOptions().assert(hasText("Beschreibung, Priorität, Energie, Tags", substring = true))
             field("Beschreibung (optional)").assertDoesNotExist()
             compose.onNodeWithText("Zeitfenster").assertDoesNotExist()
 

@@ -13,6 +13,7 @@ import de.emilyshub.places.Place
 import de.emilyshub.reminders.RemindingStyle
 import de.emilyshub.reminders.Tone
 import de.emilyshub.routines.ChecklistEntry
+import de.emilyshub.routines.Energy
 import de.emilyshub.routines.Priority
 import de.emilyshub.tags.Tag
 import de.emilyshub.wishes.Wish
@@ -87,6 +88,8 @@ data class Todo(
     @ColumnInfo(name = "wake_date") val wakeDate: LocalDate? = null,
     /** The time it wakes at, if it wakes at all besides when it is due (SPEC.md §5); see [wake]. */
     @ColumnInfo(name = "wake_time") val wakeTime: LocalTime? = null,
+    /** How much it asks of the day it is on ("Energie", SPEC.md §5; #183); none: it counts nothing. The next of its series has it too. */
+    val energy: Energy? = null,
 ) {
     /** How it wakes, from [wakeDaysBefore], [wakeDate] and [wakeTime]; none if it does not. */
     val wake: WakeTime?
@@ -250,6 +253,8 @@ data class DueTodo(
     val seriesNumber: Int = 1,
     /** Moved to the weekend, the Sunday it is due until (SPEC.md §1, Menü je Eintrag). */
     val dueUntil: LocalDate? = null,
+    /** How much it asks of the day (SPEC.md §1, §5; #183), if anything. */
+    val energy: Energy? = null,
 ) {
     /** Whether it is due [today] as today's: on its day, or moved to the weekend, on its Saturday or Sunday. */
     fun dueOn(today: LocalDate): Boolean = due.date == today || (dueUntil != null && due.date?.isAfter(today) == false && !dueUntil.isBefore(today))

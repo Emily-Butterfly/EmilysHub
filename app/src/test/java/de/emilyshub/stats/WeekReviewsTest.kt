@@ -19,8 +19,11 @@ import de.emilyshub.ledger.SubscriptionDraft
 import de.emilyshub.ledger.SubscriptionEditing
 import de.emilyshub.ledger.saveNew
 import de.emilyshub.routine
+import de.emilyshub.routines.Energy
 import de.emilyshub.routines.OccurrenceStatus.Done
 import de.emilyshub.routines.OccurrenceStatus.Missed
+import de.emilyshub.routines.OccurrenceStatus.Rested
+import de.emilyshub.routines.OccurrenceStatus.Skipped
 import de.emilyshub.todo
 import de.emilyshub.todos.Due
 import de.emilyshub.wish
@@ -128,6 +131,55 @@ class WeekReviewsTest {
         assertEquals(Titled(2, listOf("Reifen", "Fenster")), coming.todos)
         assertEquals(listOf(Dated("Zeitung", LocalDate.parse("2026-10-28"))), coming.subscriptions)
         assertEquals(listOf(Dated("A2 · Arabisch", LocalDate.parse("2026-10-29"))), coming.exams)
+    }
+
+    @Test
+    fun `Energie erledigt adds up the routines done and the to-dos ticked off in the week, not what was skipped or rested`() =
+        runBlocking {
+            val yoga = app.routine("Yoga", "07:30", energy = Energy.Medium)
+            val walk = app.routine("Spaziergang", "17:00", energy = Energy.Heavy)
+            val without = app.routine("Ohne", "12:00")
+            app.history(yoga, "2026-10-18" to Done, "2026-10-19" to Done, "2026-10-20" to Done, "2026-10-21" to Missed)
+            app.history(walk, "2026-10-19" to Skipped, "2026-10-20" to Rested, "2026-10-22" to Done)
+            app.history(without, "2026-10-19" to Done)
+
+            val now = app.clock.now
+            app.clock.now = Instant.parse("2026-10-16T10:00:00Z")
+            app.todos.markDone(app.todo("Letzte Woche", energy = Energy.Heavy))
+            app.clock.now = now
+            app.todos.markDone(app.todo("Rezept abholen", energy = Energy.Light))
+            app.todos.markDone(app.todo("Müll"))
+            app.todo("Offen", energy = Energy.Heavy)
+
+            // Yoga 2 + 2, Spaziergang 3, Rezept abholen 1.
+            assertEquals(8, app.weekReviews.of(week).done.energy)
+        }
+
+    @Test
+    fun `a routine done keeps the energy it was done with, so the week stays as it was when its energy changes`() = runBlocking {
+        val walk = app.routine("Spaziergang", "17:00", energy = Energy.Heavy)
+        val today = LocalDate.parse("2026-10-23")
+        app.routines.markDone(app.routines.dueOn(today).first().single().occurrenceId)
+
+        val editing = checkNotNull(app.routines.editing(walk))
+        app.routines.update(walk, checkNotNull(editing.original).copy(energy = Energy.Light))
+
+        assertEquals("heavy as it was done", 3, app.weekReviews.of(week).done.energy)
+        assertEquals("Heute too names it as done", Energy.Heavy, app.routines.dueOn(today).first().single().energy)
+        app.routines.reopen(app.routines.dueOn(today).first().single().occurrenceId)
+        assertEquals("open again, it asks what its routine asks now", Energy.Light, app.routines.dueOn(today).first().single().energy)
+        assertNull(app.weekReviews.of(week).done.energy)
+    }
+
+    @Test
+    fun `a week without energy done has no Energie erledigt`() = runBlocking {
+        val walk = app.routine("Spaziergang", "17:00", energy = Energy.Heavy)
+        val without = app.routine("Ohne", "12:00")
+        app.history(walk, "2026-10-19" to Skipped, "2026-10-20" to Rested, "2026-10-21" to Missed)
+        app.history(without, "2026-10-19" to Done)
+        app.todos.markDone(app.todo("Müll"))
+
+        assertNull(app.weekReviews.of(week).done.energy)
     }
 
     @Test

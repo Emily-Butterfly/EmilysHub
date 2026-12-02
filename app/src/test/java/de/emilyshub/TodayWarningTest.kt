@@ -70,6 +70,7 @@ class TodayWarningTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h915dp") // the Galaxy A52, with the big button for the morning entry above (#189)
     fun `with an Abo to cancel, Heute warns of notifications lacking too, but not once it is cancelled`() {
         val streaming = runBlocking {
             app.subscriptions.save(SubscriptionEditing.New, SubscriptionDraft("Streaming", cancelBy = LocalDate.parse("2026-12-31")))
@@ -93,6 +94,7 @@ class TodayWarningTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h915dp") // the Galaxy A52, with the big button for the morning entry above (#189)
     fun `with a routine bound to a place, Heute warns of the location always lacking, and with nothing due today too`() {
         val home = app.place("Zuhause", "FritzBox")
         app.routine("Müll", "19:00", repetition = Repetition.Weekdays(setOf(DayOfWeek.MONDAY)), places = setOf(home))

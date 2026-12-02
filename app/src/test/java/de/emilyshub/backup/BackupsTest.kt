@@ -38,11 +38,13 @@ import de.emilyshub.places.Coordinates
 import de.emilyshub.reminders.ReminderReceiver
 import de.emilyshub.reminders.Tone
 import de.emilyshub.routine
+import de.emilyshub.routines.Energy
 import de.emilyshub.routines.OccurrenceStatus.Done
 import de.emilyshub.routines.OccurrenceStatus.Dropped
 import de.emilyshub.routines.OccurrenceStatus.Missed
 import de.emilyshub.routines.RoutineTarget
 import de.emilyshub.routines.RunRow
+import de.emilyshub.stats.ReviewWeek
 import de.emilyshub.tag
 import de.emilyshub.todo
 import de.emilyshub.todos.Due
@@ -589,6 +591,38 @@ class BackupsTest {
 
         restore(older)
         assertEquals(listOf(null), runBlocking { app.todos.open().first() }.map { it.todo.wake })
+    }
+
+    @Test
+    fun `a backup keeps the energy of routines and to-dos, and one from before it loads without any`() {
+        app.routine("Wäsche", "10:00", energy = Energy.Heavy)
+        app.todo("Einkaufen", energy = Energy.Medium)
+        val now = exported()
+        val older = sealed(asOf(71, contentOf(now)))
+
+        restore(now)
+        assertEquals(listOf(Energy.Heavy), runBlocking { app.routines.inUse().first() }.map { it.energy })
+        assertEquals(listOf(Energy.Medium), runBlocking { app.todos.open().first() }.map { it.todo.energy })
+
+        restore(older)
+        assertEquals(listOf(null), runBlocking { app.routines.inUse().first() }.map { it.energy })
+        assertEquals(listOf(null), runBlocking { app.todos.open().first() }.map { it.todo.energy })
+    }
+
+    @Test
+    fun `a backup keeps the energy an occurrence was done with, and one from before it has its routine's for those done`() {
+        val laundry = app.routine("Wäsche", "10:00", energy = Energy.Heavy)
+        app.history(laundry, "2026-10-20" to Done, "2026-10-21" to Missed)
+        runBlocking { app.testDatabase.routines().update(checkNotNull(app.routines.get(laundry)).copy(energy = Energy.Light)) }
+        val now = exported()
+        val older = sealed(asOf(72, contentOf(now)))
+        val week = ReviewWeek(LocalDate.parse("2026-10-19"))
+
+        restore(now)
+        assertEquals("as it was done", 3, runBlocking { app.weekReviews.of(week) }.done.energy)
+
+        restore(older)
+        assertEquals("as its routine asks now", 1, runBlocking { app.weekReviews.of(week) }.done.energy)
     }
 
     @Test

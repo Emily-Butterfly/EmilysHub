@@ -5,10 +5,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import de.emilyshub.reminders.DefaultTones
 import de.emilyshub.reminders.Tone
+import de.emilyshub.routines.Energy
+import de.emilyshub.routines.OpensTracking
 import de.emilyshub.stats.StreakRule
+import de.emilyshub.today.DayEntry
+import de.emilyshub.today.SavedEntries
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
 import kotlin.coroutines.CoroutineContext
 
 /** The in-app design choice (SPEC.md §1): follow the system, or always light (Flieder) or dark (Lila). */
@@ -29,6 +35,16 @@ data class Settings(
     val captureInNotifications: Boolean = false,
     /** From when a day counts for the overall streak (SPEC.md §8; #109), on this device only. */
     val streakRule: StreakRule = StreakRule.DEFAULT,
+    /**
+     * "Energie-Budget pro Tag" (SPEC.md §1; #183): what a day may ask of energy, 1 to 30 ([Energy.BUDGETS]), for Heute to
+     * name beside what it asks; none: off. On this device only.
+     */
+    val energyBudget: Int? = null,
+    /**
+     * Which morning and evening entries of Tracking were saved through the app (SPEC.md §1; #189), for Heute's big button
+     * to go; on this device only.
+     */
+    val savedEntries: SavedEntries = SavedEntries(),
 )
 
 /**
@@ -53,10 +69,12 @@ class AppSettings(
 
     suspend fun load(): Settings {
         val stored = withContext(io) {
-            listOf(DESIGN, APP_LOCK, REMINDERS_ASKED, LOOK_AROUND, CAPTURE, STREAK_RULE).map { dao().get(it) }
+            listOf(DESIGN, APP_LOCK, REMINDERS_ASKED, LOOK_AROUND, CAPTURE, STREAK_RULE, ENERGY_BUDGET).map { dao().get(it) }
         }
+        val saved = withContext(io) { OpensTracking.entries.mapNotNull { opens -> dayOf(dao().get(savedName(opens)))?.let { opens to it } }.toMap() }
         val (design, appLock, remindersAsked, lookAround, capture) = stored
         val streakRule = stored[STORED_STREAK_RULE]
+        val energyBudget = stored[STORED_ENERGY_BUDGET]
         return Settings(
             design = Design.entries.firstOrNull { it.stored == design } ?: Design.System,
             appLockEnabled = isOn(appLock),
@@ -65,6 +83,8 @@ class AppSettings(
             tones = defaultTones(),
             captureInNotifications = capture == ON,
             streakRule = StreakRule.of(streakRule),
+            energyBudget = energyBudget?.toIntOrNull()?.takeIf { it in Energy.BUDGETS },
+            savedEntries = SavedEntries(saved),
         ).also { current = it }
     }
 
@@ -82,6 +102,25 @@ class AppSettings(
 
     /** From when a day counts for the overall streak (SPEC.md §8; #109), on this device only: not in the backups. */
     suspend fun setStreakRule(rule: StreakRule) = save(STREAK_RULE, rule.stored) { it.copy(streakRule = rule) }
+
+    /**
+     * What a day may ask of energy (SPEC.md §1; #183), one of [Energy.BUDGETS], or none to turn it off; on this device
+     * only: not in the backups.
+     */
+    suspend fun setEnergyBudget(budget: Int?) {
+        require(budget == null || budget in Energy.BUDGETS) { "An energy budget is 1 to 30, or none" }
+        save(ENERGY_BUDGET, budget?.toString() ?: OFF) { it.copy(energyBudget = budget) }
+    }
+
+    /**
+     * That the [entry] of Tracking was saved through the app (SPEC.md §1; #189), for Heute's big button to go; nothing of
+     * the entry itself. On this device only: not in the backups.
+     */
+    suspend fun setEntrySaved(entry: DayEntry) =
+        save(savedName(entry.opens), entry.day.toString()) { it.copy(savedEntries = it.savedEntries.saved(entry)) }
+
+    /** Where the day the entry [opens] was last saved through the app is kept: "saved-morning-entry", "saved-evening-entry". */
+    private fun savedName(opens: OpensTracking) = "saved-${opens.stored}-entry"
 
     /** "Gedanke festhalten" in the notifications (SPEC.md §16), on this device only. */
     suspend fun setCaptureInNotifications(enabled: Boolean) =
@@ -105,6 +144,14 @@ class AppSettings(
 
     /** Whether the app may look around, read anew from the database: the reminders ask while the app may be closed. */
     suspend fun mayLookAround(): Boolean = isOn(withContext(io) { dao().get(LOOK_AROUND) })
+
+    /** The day [stored], none if it is none or unknown. */
+    private fun dayOf(stored: String?): LocalDate? =
+        try {
+            stored?.let(LocalDate::parse)
+        } catch (_: DateTimeParseException) {
+            null
+        }
 
     /** On unless stored as off, as for the app lock and looking around. */
     private fun isOn(stored: String?) = stored != OFF
@@ -133,8 +180,12 @@ class AppSettings(
         const val NOTIFICATION_TONE = "notification-tone"
         const val CAPTURE = "capture-notification"
         const val STREAK_RULE = "streak-rule"
+        const val ENERGY_BUDGET = "energy-budget"
 
         /** Where the rule of the overall streak is among what [load] reads, past the five it takes apart. */
         const val STORED_STREAK_RULE = 5
+
+        /** Where the energy budget is among what [load] reads, after the rule of the overall streak. */
+        const val STORED_ENERGY_BUDGET = 6
     }
 }

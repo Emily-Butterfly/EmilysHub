@@ -47,6 +47,7 @@ import de.emilyshub.places.PlaceWithWifis
 import de.emilyshub.reminders.Tone
 import de.emilyshub.routines.ChecklistItem
 import de.emilyshub.routines.ChecklistTick
+import de.emilyshub.routines.Energy
 import de.emilyshub.routines.FollowUps
 import de.emilyshub.routines.Occurrence
 import de.emilyshub.routines.OccurrenceStatus
@@ -1493,6 +1494,57 @@ class HubDatabaseMigrationTest {
             assertEquals("Meine Leute", parts.getValue(PlanSection.Helpers).title)
             assertTrue(parts.getValue(PlanSection.Safety).hidden)
             assertEquals("the reasons stay", listOf("Lina"), database.reasons().all().map { it.text })
+        }
+    }
+
+    @Test
+    fun `version 71 moves to version 72 with routines and to-dos without energy and then their energy is kept`() {
+        createAtVersion(71) {
+            it.execSQL(
+                "INSERT INTO routines (id, name, description, times, repetition, planned_from) " +
+                    "VALUES (1, 'Wäsche', '', '10:00', 'daily', '2026-10-01T06:00:00Z')",
+            )
+            it.execSQL("INSERT INTO todos (id, title, description, due_date, priority) VALUES (1, 'Einkaufen', '', '2026-12-01', 'normal')")
+        }
+
+        withMigratedDatabase { database ->
+            val laundry = checkNotNull(database.routines().get(1))
+            val shopping = checkNotNull(database.todos().get(1))
+            assertEquals(null to null, laundry.energy to shopping.energy)
+            database.routines().update(laundry.copy(energy = Energy.Heavy))
+            database.todos().update(shopping.copy(energy = Energy.Medium))
+            assertEquals(Energy.Heavy, database.routines().get(1)?.energy)
+            assertEquals(Energy.Medium, database.todos().get(1)?.energy)
+            assertEquals("the rest of the to-do stays", "Einkaufen", database.todos().get(1)?.title)
+        }
+    }
+
+    @Test
+    fun `version 72 moves to version 73 with the occurrences done keeping the energy of their routine and the others none`() {
+        createAtVersion(72) {
+            it.execSQL(
+                "INSERT INTO routines (id, name, description, times, repetition, planned_from, energy) " +
+                    "VALUES (1, 'Wäsche', '', '10:00', 'daily', '2026-10-01T06:00:00Z', 'heavy')",
+            )
+            it.execSQL(
+                "INSERT INTO routines (id, name, description, times, repetition, planned_from) " +
+                    "VALUES (2, 'Lesen', '', '20:00', 'daily', '2026-10-01T06:00:00Z')",
+            )
+            it.execSQL("INSERT INTO occurrences (id, routine_id, date, time, status) VALUES (1, 1, '2026-11-30', '10:00', 'done')")
+            it.execSQL("INSERT INTO occurrences (id, routine_id, date, time, status) VALUES (2, 1, '2026-12-01', '10:00', 'missed')")
+            it.execSQL("INSERT INTO occurrences (id, routine_id, date, time, status) VALUES (3, 2, '2026-11-30', '20:00', 'done')")
+        }
+
+        withMigratedDatabase { database ->
+            val energies = database.routines().occurrencesWithRoutines(listOf(1L, 2L, 3L)).associate { it.occurrence.id to it.occurrence.energy }
+            assertEquals(mapOf(1L to Energy.Heavy, 2L to null, 3L to null), energies)
+            val laundry = checkNotNull(database.routines().get(1))
+            database.routines().update(laundry.copy(energy = Energy.Light))
+            assertEquals(
+                "done with it, it keeps what it was done with",
+                Energy.Heavy,
+                database.routines().occurrencesWithRoutines(listOf(1L)).single().occurrence.energy,
+            )
         }
     }
 

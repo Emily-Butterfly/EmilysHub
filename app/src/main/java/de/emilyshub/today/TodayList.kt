@@ -2,6 +2,7 @@ package de.emilyshub.today
 
 import de.emilyshub.data.InputText
 import de.emilyshub.routines.DueRoutine
+import de.emilyshub.routines.Energy
 import de.emilyshub.routines.OccurrenceStatus
 import de.emilyshub.todos.Due
 import de.emilyshub.todos.DueTodo
@@ -13,14 +14,36 @@ sealed interface TodayEntry {
     /** The routine's name, or the to-do's title. */
     val name: String
 
+    /** How much it asks of the day (SPEC.md §1; #183), if anything. */
+    val energy: Energy?
+
     data class OfRoutine(val routine: DueRoutine) : TodayEntry {
         override val name: String get() = routine.name
+        override val energy: Energy? get() = routine.energy
     }
 
     data class OfTodo(val todo: DueTodo) : TodayEntry {
         override val name: String get() = todo.title
+        override val energy: Energy? get() = todo.energy
     }
 }
+
+/**
+ * "Energie heute" (SPEC.md §1; #183): what [entries] ask of [date], added up by [Energy.points] ([Energy.total]): what is
+ * open and what is done, and what was missed, but not what was skipped, by hand or by another of its group, nor what
+ * rests on a Schontag, nor what was dropped with "Heute nicht" (decided 02.12.2026). Each entry counts for its own day
+ * only: a routine for the day of its occurrence, a to-do for the day it is due, so that one overdue or one of the day
+ * before still in its time window is not counted again. None while none of those counted has an energy, so that the
+ * line is left out.
+ */
+fun dayEnergy(entries: List<TodayEntry>, date: LocalDate): Int? =
+    Energy.total(entries.filter { it.of(date) && !it.skipped && !it.dropped }.mapNotNull { it.energy })
+
+/**
+ * The to-dos of the Schontag dialog (SPEC.md §1; #168, #184) in their order: those with an energy first, the heaviest at
+ * the top, so that what asks most of the day is seen first; then those without; alike, in the order given.
+ */
+fun heaviestFirst(todos: List<DueTodo>): List<DueTodo> = todos.sortedByDescending { it.energy?.points ?: 0 }
 
 /**
  * Heute in its order (SPEC.md §1, §5): the overdue to-dos at the very top, the longest overdue first; then the to-dos
@@ -48,6 +71,8 @@ data class TodayBlocks(
     val upNext: List<TodayEntry>,
     val past: List<TodayEntry>,
     val stand: DayStand,
+    /** What the day asks of energy, as [dayEnergy] counts it for the day; none without any energy. */
+    val energy: Int? = null,
 ) {
     /** Whether there is nothing on Heute at all. */
     val isEmpty: Boolean get() = overdue.isEmpty() && upNext.isEmpty() && past.isEmpty()
@@ -93,18 +118,22 @@ fun todayBlocks(routines: List<DueRoutine>, todos: List<DueTodo>, today: LocalDa
                 .thenBy(InputText.byName) { it.name },
         ),
         stand = DayStand(done = counted.count { it.done }, total = counted.size),
+        energy = dayEnergy(list, today),
     )
 }
 
 /** Whether it counts for [today]: a routine's occurrence on Heute always, a to-do when due that day. */
-private fun TodayEntry.dueToday(today: LocalDate): Boolean = when (this) {
-    is TodayEntry.OfRoutine -> true
-    is TodayEntry.OfTodo -> when (val due = todo.due) {
-        is Due.On -> due.date == today
-        is Due.At -> due.date == today
-        Due.None -> false
-    }
+private fun TodayEntry.dueToday(today: LocalDate): Boolean = this is TodayEntry.OfRoutine || of(today)
+
+/** Whether it is an entry of [date]: a routine's occurrence of that day, a to-do due that day. */
+private fun TodayEntry.of(date: LocalDate): Boolean = when (this) {
+    is TodayEntry.OfRoutine -> routine.date == date
+    is TodayEntry.OfTodo -> todo.due.date == date
 }
+
+/** Dropped for the day with "Heute nicht". */
+private val TodayEntry.dropped: Boolean
+    get() = this is TodayEntry.OfRoutine && routine.status == OccurrenceStatus.Dropped
 
 /** Still to do: a to-do not ticked off, an occurrence open, and not done by another of its group. */
 private val TodayEntry.open: Boolean

@@ -18,6 +18,9 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 
+/** An occurrence done on [date] at [time], of the routine called [name], as Tracking's suggestion from Heute names it (SPEC.md §17; #185). */
+data class DoneOccurrence(val date: LocalDate, val time: LocalTime, val name: String)
+
 /**
  * An occurrence with its routine, which says how it is reminded of, where, and how long it stays open, and the ids of
  * its routine's checklist items, which tell whether it can be run through (SPEC.md §2, Ablauf-Modus).
@@ -120,6 +123,17 @@ interface RoutineDao {
     @Query("SELECT routine_id, date, status FROM occurrences WHERE date >= :from")
     suspend fun outcomesFrom(from: LocalDate): List<OccurrenceOutcome>
 
+    /**
+     * The occurrences done from [from] to [to] with [energy], as they were done (#184), each with its routine's name: for
+     * Tracking's suggestion from Heute (SPEC.md §17; #185).
+     */
+    @Query(
+        "SELECT occurrences.date AS date, occurrences.time AS time, routines.name AS name FROM occurrences " +
+            "JOIN routines ON routines.id = occurrences.routine_id " +
+            "WHERE occurrences.status = :done AND occurrences.energy = :energy AND occurrences.date BETWEEN :from AND :to",
+    )
+    suspend fun doneOfEnergy(energy: Energy, from: LocalDate, to: LocalDate, done: OccurrenceStatus = OccurrenceStatus.Done): List<DoneOccurrence>
+
     /** The day of the first occurrence, if there is one. */
     @Query("SELECT MIN(date) FROM occurrences")
     suspend fun firstDate(): LocalDate?
@@ -189,14 +203,21 @@ interface RoutineDao {
 
     /**
      * Sets the status of the occurrences [ids] not [missed]: once missed, one stays so. One set so is no longer skipped
-     * by another of its group ([cover]). Only [OccurrenceLifecycle] calls this, which keeps what hangs on a status.
+     * by another of its group ([cover]). One set [done] keeps the energy its routine asks now, one done already the one
+     * it was done with, and one not done none (SPEC.md §1, §8; #184). Only [OccurrenceLifecycle] calls this, which keeps
+     * what hangs on a status.
      */
-    @Query("UPDATE occurrences SET status = :status, covered_by = NULL WHERE id IN (:ids) AND status != :missed")
-    suspend fun setStatuses(ids: Collection<Long>, status: OccurrenceStatus, missed: OccurrenceStatus = OccurrenceStatus.Missed)
+    @Query("UPDATE occurrences SET status = :status, covered_by = NULL, $ENERGY_DONE WHERE id IN (:ids) AND status != :missed")
+    suspend fun setStatuses(
+        ids: Collection<Long>,
+        status: OccurrenceStatus,
+        missed: OccurrenceStatus = OccurrenceStatus.Missed,
+        done: OccurrenceStatus = OccurrenceStatus.Done,
+    )
 
     /** Sets the status of [ids] as [setStatuses] does, of those missed too: for one caught up late (SPEC.md §1). */
-    @Query("UPDATE occurrences SET status = :status, covered_by = NULL WHERE id IN (:ids)")
-    suspend fun setStatusesEvenIfMissed(ids: Collection<Long>, status: OccurrenceStatus)
+    @Query("UPDATE occurrences SET status = :status, covered_by = NULL, $ENERGY_DONE WHERE id IN (:ids)")
+    suspend fun setStatusesEvenIfMissed(ids: Collection<Long>, status: OccurrenceStatus, done: OccurrenceStatus = OccurrenceStatus.Done)
 
     /** Makes [day] a Schontag (#168); nothing if it is one already. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -364,3 +385,11 @@ interface RoutineDao {
 
 private const val ANY_ACTIVE_BOUND =
     "SELECT EXISTS (SELECT 1 FROM routine_places JOIN routines ON routines.id = routine_id WHERE routines.status = :active)"
+
+/**
+ * The energy an occurrence keeps as its status is set to `:status` (#184): the one it was done with while it stays done,
+ * its routine's now as it is done, none otherwise.
+ */
+private const val ENERGY_DONE =
+    "energy = CASE WHEN :status != :done THEN NULL WHEN status = :done THEN energy " +
+        "ELSE (SELECT routines.energy FROM routines WHERE routines.id = occurrences.routine_id) END"
