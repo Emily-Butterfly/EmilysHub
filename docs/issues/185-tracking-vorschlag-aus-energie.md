@@ -16,7 +16,7 @@ Wer an einem Tag Schweres erledigt hat, soll das in Tracking nicht noch einmal e
 - [x] Wurden an einem Tag Routinen oder To-dos mit Energie „schwer“ erledigt, steht im Abendeintrag dieses Tages und auf der Startseite von Tracking ein Vorschlag „Erledigt, schwer: Wäsche, Einkaufen“ (bis drei Namen, sonst „und 2 weitere“)
 - [x] Wie die anderen Vorschläge: bestätigt wird er eine Anstrengung, verworfen kommt er für den Tag nicht wieder; höchstens ein solcher Vorschlag je Tag
 - [x] Beim Bestätigen wählt sie die Art (körperlich, kognitiv, emotional, sozial, Stehen/Wärme); die Stärke ist mit 2 vorbelegt und änderbar, die Dauer leer; die Herkunft heißt „aus Heute“
-- [x] Ein Eintrag, der in „Gestern nachtragen“ abgehakt wird, zählt für seinen Tag
+- [x] Ein Eintrag, der in „Gestern nachtragen“ abgehakt wird, zählt für seinen Tag; ein To-do, das nach Mitternacht vor 4:00 abgehakt wird, für den Vortag, wie der Tag in Tracking (§17; aus der Durchsicht vom 02.12.2026)
 - [x] Gelesen wird nur bei entsperrtem Tracking; die Namen der Einträge kommen nicht in die Tracking-Datenbank, nur die bestätigte Anstrengung und die Entscheidung
 - [x] Heute zeigt nichts aus Tracking
 - [x] Ändert sich das Schema der Tracking-Datenbank: Version eins hoch, Migration mit Test (`docs/agents/schema-change.md`) – nicht nötig: Herkunft und Quelle sind Text, „today“ kommt als neuer Wert ohne Schemaänderung hinzu

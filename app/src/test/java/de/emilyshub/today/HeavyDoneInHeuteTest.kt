@@ -16,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.Instant
 import java.time.LocalDate
 
 /**
@@ -51,6 +52,16 @@ class HeavyDoneInHeuteTest {
 
         assertEquals(listOf(HeavyDone(yesterday, "Wäsche"), HeavyDone(yesterday, "Einkaufen")), between(today.minusDays(7), today))
         assertEquals("nothing for today", emptyList<HeavyDone>(), between(today, today))
+    }
+
+    @Test
+    fun `a to-do ticked off after midnight, before 4 in the morning, counts for the day before, as Tracking's day runs until then`() = runBlocking {
+        app.clock.now = Instant.parse("2026-10-23T22:30:00Z") // Saturday 00:30 in Berlin
+        app.todos.markDone(app.todo("Einkaufen", energy = Energy.Heavy))
+        app.clock.now = Instant.parse("2026-10-24T02:30:00Z") // Saturday 04:30
+        app.todos.markDone(app.todo("Wäsche", energy = Energy.Heavy))
+
+        assertEquals(listOf(HeavyDone(today, "Einkaufen"), HeavyDone(today.plusDays(1), "Wäsche")), between(today, today.plusDays(1)))
     }
 
     @Test
