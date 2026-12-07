@@ -111,6 +111,13 @@ manifestPolicy {
     launcherActivity = "de.emilyshub.MainActivity"
 }
 
+// Fast local verification during iteration: unit tests and manifest policy without the ~5-minute full lint pass.
+tasks.register("fastCheck") {
+    group = "verification"
+    description = "Runs unit tests and debug manifest policy without full Android lint."
+    dependsOn("testDebugUnitTest", "verifyDebugManifestPolicy")
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
