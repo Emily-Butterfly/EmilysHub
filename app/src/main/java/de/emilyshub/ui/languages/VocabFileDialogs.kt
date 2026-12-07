@@ -70,7 +70,7 @@ fun VocabFilePreviewDialog(flashcards: Flashcards, languageId: Long, read: Vocab
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (shown == null) return@Column
-                if (shown.upToDate) {
+                if (shown.upToDate && shown.refused.isEmpty()) {
                     Text(stringResource(R.string.vocab_file_up_to_date), style = MaterialTheme.typography.titleMedium)
                 } else {
                     Text(

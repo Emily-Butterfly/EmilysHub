@@ -150,7 +150,7 @@ data class Reconciliation(
          * file has given another vocable already, refuses it.
          */
         fun of(cards: List<Card>, topics: List<Topic>, vocabs: List<Vocab>): Reconciliation {
-            val match = VocabCardMatch(cards)
+            val match = VocabCardMatch(cards, vocabs)
             // The fronts taken, each by whom: a card by its id, a vocable added by its entry as a negative number.
             val fronts = cards.associate { InputText.comparable(it.front) to it.id }.toMutableMap()
             val topicNames = topics.associateBy({ InputText.comparable(it.name) }, { it.name })
@@ -203,13 +203,24 @@ data class Reconciliation(
 /**
  * Which of [cards] is a vocable's (SPEC.md §15; #165, #173), the one way the Abgleich ([Reconciliation]) and the
  * Lernstand written to the Vokabeldatei ([VocabProgressFiles]) find it: by its key; with an `id` no card knows yet, also
- * by its unvocalised writing, as it was keyed before it had one; and else a card made by hand, keyed by nothing, whose
- * front reads without its vowel marks as the vocable's writing either way does. Each card is a vocable's
- * once at most: one [claim]ed is found no more.
+ * by its unvocalised writing, as it was keyed before it had one; else a card made by hand, keyed by nothing, whose
+ * front reads without its vowel marks as the vocable's writing either way does; and for a vocable without an `id`, also
+ * a keyed card whose key no vocable of [vocabs] names, as when a file no longer carries `id`s or rewrote its
+ * unvocalised key. Each card is a vocable's once at most: one [claim]ed is found no more.
  */
-class VocabCardMatch(cards: List<Card>) {
+class VocabCardMatch(cards: List<Card>, vocabs: List<Vocab> = emptyList()) {
     private val byKey = cards.filter { it.vocabKey != null }.associateBy { InputText.comparable(it.vocabKey!!) }
     private val handMade = cards.filter { it.vocabKey == null }
+    private val reservedKeys = buildSet {
+        vocabs.forEach { vocab ->
+            val key = InputText.comparable(vocab.key)
+            add(key)
+            if (vocab.hasId && key !in byKey) add(InputText.comparable(vocab.plain))
+        }
+    }
+    private val unreferencedKeyed = cards.filter { card ->
+        card.vocabKey != null && InputText.comparable(card.vocabKey) !in reservedKeys
+    }
     private val claimedIds = mutableSetOf<Long>()
 
     /** The ids of the cards [claim]ed so far. */
@@ -219,14 +230,16 @@ class VocabCardMatch(cards: List<Card>) {
     fun cardOf(vocab: Vocab): Card? = listOfNotNull(
         byKey[InputText.comparable(vocab.key)],
         byKey[InputText.comparable(vocab.plain)]?.takeIf { vocab.hasId && byKey[InputText.comparable(vocab.key)] == null },
-    ).firstOrNull { it.id !in claimedIds } ?: handMade.firstOrNull { it.id !in claimedIds && it.isMadeFor(vocab) }
+    ).firstOrNull { it.id !in claimedIds }
+        ?: handMade.firstOrNull { it.id !in claimedIds && it.isMadeFor(vocab) }
+        ?: unreferencedKeyed.takeIf { !vocab.hasId }?.firstOrNull { it.id !in claimedIds && it.isMadeFor(vocab) }
 
     /** Takes [card] as a vocable's, so that no other finds it. */
     fun claim(card: Card) {
         claimedIds += card.id
     }
 
-    /** Whether this card, made by hand, is the one of [vocab]: its front without its vowel marks reads as its writing either way does. */
+    /** Whether this card's front without its vowel marks reads as the writing of [vocab] either way does. */
     private fun Card.isMadeFor(vocab: Vocab): Boolean {
         val front = InputText.searchable(front)
         return front == InputText.searchable(vocab.plain) || front == InputText.searchable(vocab.front)

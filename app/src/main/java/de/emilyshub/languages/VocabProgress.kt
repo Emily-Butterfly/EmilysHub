@@ -65,7 +65,8 @@ object VocabProgressFiles {
     /**
      * The new Fassung of the Vokabeldatei of [bytes] with the Lernstand of [cards], [reviews] their Protokoll. A
      * vocable finds its card as in the Abgleich ([VocabCardMatch]): by its key or, with an `id` no card knows yet, its
-     * unvocalised writing, else a card made by hand whose front reads as its writing. Each card is a vocable's once at most.
+     * unvocalised writing, else by its writing without vowel marks (a card made by hand, or for a vocable without an
+     * `id` a card whose key no vocable of the file names). Each card is a vocable's once at most.
      */
     fun write(bytes: ByteArray, cards: List<Card>, reviews: List<CardReview>): ProgressFile {
         val read = VocabFiles.read(bytes)
@@ -77,7 +78,7 @@ object VocabProgressFiles {
         // What org.json reads leniently and this scan does not would number the entries otherwise.
         if (read.vocabs.any { entries.items.getOrNull(it.entry - 1) !is JsonScan.Obj }) return ProgressFile.Refused(VocabFile.NotVocabFile)
 
-        val match = VocabCardMatch(cards)
+        val match = VocabCardMatch(cards, read.vocabs)
         val reviewsOf = reviews.groupBy { it.cardId }
         val edits = mutableListOf<Edit>()
         val statuses = mutableMapOf<Int, String>()
