@@ -35,6 +35,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -154,12 +155,16 @@ fun PracticeScreen(
     val name by remember(flashcards, languageId) { flashcards.languageName(languageId) }.collectAsState(initial = "")
     val voice by remember(flashcards, languageId) { flashcards.voice(languageId) }.collectAsState(initial = null)
     val readAloud = rememberReadAloud(speech, voice)
+    DisposableEffect(flashcards) { onDispose { flashcards.stopAudio() } }
     // Read before the first card shows, so that it does not show "Aufdecken" first where the answer is to be typed.
     val asked by remember(flashcards, languageId) { flashcards.answering(languageId) }.collectAsState(initial = null)
+    val hasAnyAudio by remember(flashcards, languageId) { flashcards.observeHasAnyAudio(languageId) }.collectAsState(initial = null)
     // The phone's voices, asked only while listening is chosen (#175).
-    val voices = if (asked?.listening == true) rememberOfflineVoices(speech) else null
-    // Listening chosen, the first card waits for the voices, so as not to show what is to be heard (#175).
-    val asking = asked?.let { Listening.asking(it.listening, it.voice, voices) }
+    val voices = if (asked?.listening == true && (asked?.voice != null || hasAnyAudio == false)) rememberOfflineVoices(speech) else null
+    // Listening chosen, the first card waits for the voices (and audio check), so as not to show what is to be heard (#175).
+    val asking = asked?.let {
+        if (it.listening && hasAnyAudio == null) null else Listening.asking(it.listening, it.voice, voices, hasAudio = hasAnyAudio == true)
+    }
     val listen = rememberListen(speech, asked?.voice, asked?.slowerPercent ?: Listening.SLOWER_DEFAULT)
     // Its voice gone, the practice reads again, as chosen from then on, and says so once: above the card it was found
     // at, the step of the round kept for that.
@@ -293,25 +298,59 @@ fun PracticeScreen(
             // Also by the card: back from its editor (#146) with another one shown, that one starts covered, as the state
             // kept then is that of the card left, which would be restored whatever the card.
             key(practice.step, card.key) {
+                DisposableEffect(card.key) { onDispose { flashcards.stopAudio() } }
                 val family by remember(flashcards, languageId, card.card.root, card.id) { flashcards.family(languageId, card.card.root, except = card.id) }
                     .collectAsState(initial = emptyList())
                 val rootsShown by remember(flashcards, languageId) { flashcards.rootsShown(languageId) }.collectAsState(initial = false)
-                CardFace(
-                    prompt = card,
-                    root = card.card.root.takeIf { rootsShown }.orEmpty(),
-                    family = family.map { it.front },
-                    intervals = flashcards.intervals(card),
-                    hint = workload.firstTime,
-                    enabled = idle,
-                    readAloud = readAloud,
-                    listen = listen.takeIf { asking.listens },
-                    answering = howAsked,
-                    onAnswer = { rating ->
-                        practice = practice.answering(card)
-                        scope.launchNow { practice = practice.answered(flashcards, card, rating) }
-                    },
-                    modifier = Modifier.weight(1f),
-                )
+                val hasCardAudio by remember(flashcards, card.id) { flashcards.observeHasAudio(card.id) }.collectAsState(initial = null)
+                if (hasCardAudio != null) {
+                    val slowerRate = Listening.rate(howAsked.slowerPercent)
+                    val playCardAudio: (slower: Boolean) -> Unit = remember(flashcards, speech, card.id, slowerRate, scope) {
+                        { slower ->
+                            speech.stop()
+                            scope.launchNow { flashcards.playAudio(card.id, if (slower) slowerRate else 1f) }
+                        }
+                    }
+                    val cardReadAloud: ((String) -> Unit)? = when {
+                        hasCardAudio == true -> { _ -> playCardAudio(false) }
+                        readAloud != null -> { text ->
+                            flashcards.stopAudio()
+                            readAloud(text)
+                        }
+                        else -> null
+                    }
+                    val cardListen: ((String, Boolean) -> Unit)? = when {
+                        !asking.listens -> null
+                        hasCardAudio == true -> { _, slower -> playCardAudio(slower) }
+                        readAloud != null -> { text, slower ->
+                            flashcards.stopAudio()
+                            listen(text, slower)
+                        }
+                        else -> null
+                    }
+                    val autoPlayAudio: (() -> Unit)? = if (hasCardAudio == true && cardListen == null) {
+                        { playCardAudio(false) }
+                    } else {
+                        null
+                    }
+                    CardFace(
+                        prompt = card,
+                        root = card.card.root.takeIf { rootsShown }.orEmpty(),
+                        family = family.map { it.front },
+                        intervals = flashcards.intervals(card),
+                        hint = workload.firstTime,
+                        enabled = idle,
+                        readAloud = cardReadAloud,
+                        listen = cardListen,
+                        autoPlayAudio = autoPlayAudio,
+                        answering = howAsked,
+                        onAnswer = { rating ->
+                            practice = practice.answering(card)
+                            scope.launchNow { practice = practice.answered(flashcards, card, rating) }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
     }
@@ -341,7 +380,8 @@ private val UndoIcon: ImageVector
  * the thumb, "Aufdecken", which a tap on the card does too, then the four answers, each with its interval of
  * [intervals] under it, as TalkBack also says it, and the [hint] under them on the first practice. With [readAloud], a
  * loudspeaker reads its front, the side in the language, when pressed: asked from it, under it; reversed, only once
- * uncovered, so as not to give the answer away (#157). Its Beispielsatz (#155), once uncovered, stands under the other
+ * uncovered, so as not to give the answer away (#157). With [autoPlayAudio], an imported audio file of the card plays
+ * automatically once when the front is shown (and once when uncovered in reverse). Its Beispielsatz (#155), once uncovered, stands under the other
  * side with its front marked there; asked from its back, it stands under the question already, with a gap where its
  * front is ([ExampleSentence]), until the card is uncovered. One that does not have its front so shows only uncovered.
  * [answering] typed (#153), a field under the question takes the answer, with the keyboard open, asked for the language
@@ -368,6 +408,7 @@ internal fun CardFace(
     modifier: Modifier = Modifier,
     readAloud: ((String) -> Unit)? = null,
     listen: ((text: String, slower: Boolean) -> Unit)? = null,
+    autoPlayAudio: (() -> Unit)? = null,
     answering: Answering = Answering(),
     root: String = "",
     family: List<String> = emptyList(),
@@ -375,13 +416,21 @@ internal fun CardFace(
     val card = prompt.card
     // Each card starts covered, each way.
     var revealed by rememberSaveable(card.id, prompt.reverse, prompt.lastReview) { mutableStateOf(false) }
-    // Listened to (#175): its front heard, as it appeared, or reversed, once uncovered; only once, not again on a turn.
+    // Heard: its front played as it appeared, or reversed once uncovered; only once, not again on a turn.
     var heard by rememberSaveable(card.id, prompt.reverse, prompt.lastReview) { mutableStateOf(false) }
     val hearing = listen != null && !prompt.reverse && !revealed
-    LaunchedEffect(listen != null, revealed) {
-        if (listen != null && !heard && (!prompt.reverse || revealed)) {
-            heard = true
-            listen(card.front, false)
+    LaunchedEffect(listen != null, autoPlayAudio != null, revealed) {
+        if (!heard && (!prompt.reverse || revealed)) {
+            when {
+                listen != null -> {
+                    heard = true
+                    listen(card.front, false)
+                }
+                autoPlayAudio != null -> {
+                    heard = true
+                    autoPlayAudio()
+                }
+            }
         }
     }
     // Typed, what was typed and how it compared once checked; none while not, or "Weiß nicht" pressed.

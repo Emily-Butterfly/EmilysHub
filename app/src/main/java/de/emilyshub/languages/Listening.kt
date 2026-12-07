@@ -25,18 +25,21 @@ object Listening {
     /** The rate "Langsamer" reads at until chosen otherwise, in percent. */
     const val SLOWER_DEFAULT = 70
 
-    /** Whether listening is offered for a language with the voice [voice] chosen: only while it is among [voices], those on the phone. */
-    fun offered(voice: String?, voices: List<OfflineVoice>): Boolean = voice != null && voices.any { it.name == voice }
+    /** Whether listening is offered for a language with [voice] chosen or imported card audio ([hasAudio]). */
+    fun offered(voice: String?, voices: List<OfflineVoice>, hasAudio: Boolean = false): Boolean =
+        hasAudio || (voice != null && voices.any { it.name == voice })
 
     /**
-     * How the practice asks, [listening] chosen for a language with the voice [voice], of [voices] on the phone; none
-     * while listening is chosen and the voices are not known yet, so that no card is shown before it is known.
+     * How the practice asks, [listening] chosen for a language with the voice [voice] and/or imported card audio
+     * ([hasAudio]), of [voices] on the phone; none while listening is chosen and the voices are not known yet (when a
+     * voice is chosen or no card audio is present), so that no card is shown before it is known.
      * No voices at all is no proof the chosen one is gone, as the speech output gives none also when it has not answered
      * or failed: the practice then reads, this once, and listening stays chosen; only with voices that lack the chosen
      * one is it [Asking.VoiceGone].
      */
-    fun asking(listening: Boolean, voice: String?, voices: List<OfflineVoice>?): Asking? = when {
+    fun asking(listening: Boolean, voice: String?, voices: List<OfflineVoice>?, hasAudio: Boolean = false): Asking? = when {
         !listening -> Asking.Reading
+        hasAudio -> if (voice == null || voices != null) Asking.Listening else null
         voices == null -> null
         voices.isEmpty() -> Asking.Reading
         offered(voice, voices) -> Asking.Listening

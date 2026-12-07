@@ -71,6 +71,7 @@ private fun refusal(progress: ProgressFile): String = when (progress) {
         VocabFile.TooLarge -> stringResource(R.string.vocab_file_too_large)
         VocabFile.TooMany -> stringResource(R.string.vocab_file_too_many)
         VocabFile.NotVocabFile -> stringResource(R.string.vocab_file_not_vocab_file)
+        VocabFile.MissingInFolder -> stringResource(R.string.vocab_file_missing_in_folder)
         // A file read is never refused, but [ProgressFile.Empty].
         is VocabFile.Read -> stringResource(R.string.vocab_file_none)
     }

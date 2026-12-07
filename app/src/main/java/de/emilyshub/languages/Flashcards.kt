@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -244,6 +245,8 @@ class Flashcards(
     private val io: CoroutineContext = Dispatchers.IO,
     /** The Tagespensum of each language, which an answer or a change may make geschafft. */
     val workloads: Workloads = Workloads(database, clock, io),
+    private val cardAudio: CardAudio? = null,
+    private val vocabFolderAt: (String) -> VocabFolder = { VocabFolder.Empty },
 ) {
     private val dao get() = database().cards()
     private val languages get() = database().languages()
@@ -260,6 +263,34 @@ class Flashcards(
     fun voice(languageId: Long): Flow<String?> = flow {
         emitAll(languages.observeLanguages().map { all -> all.find { it.id == languageId }?.voice })
     }.flowOn(io)
+
+    /** Whether card [cardId] has an imported local audio file, updating as audio changes. */
+    fun observeHasAudio(cardId: Long): Flow<Boolean> = cardAudio?.observeHas(cardId) ?: flowOf(false)
+
+    /** Whether any card of the language [languageId] has an imported local audio file. */
+    fun observeHasAnyAudio(languageId: Long): Flow<Boolean> {
+        val audio = cardAudio ?: return flowOf(false)
+        return flow { emitAll(audio.observeHasAny(dao.observeOf(languageId).map { cards -> cards.map { it.id } })) }.flowOn(io)
+    }
+
+    /** Plays the imported local audio of card [cardId] at [rate] times usual speed; whether the card had audio. */
+    suspend fun playAudio(cardId: Long, rate: Float = 1f): Boolean = cardAudio?.play(cardId, rate) == true
+
+    /** Stops any playing card audio. */
+    fun stopAudio() {
+        cardAudio?.stop()
+    }
+
+    /** Deletes all local card audio files, as after restoring a backup whose card ids may differ. */
+    suspend fun clearCardAudio() {
+        cardAudio?.clearAll()
+    }
+
+    /** Deletes any orphaned local card audio files whose cards no longer exist. */
+    suspend fun clearUpCardAudio() = withContext(io + NonCancellable) {
+        val audio = cardAudio ?: return@withContext
+        audio.clearUp(dao.all().mapTo(mutableSetOf()) { it.id })
+    }
 
     /**
      * The languages not archived that an inbox entry can become a card of (SPEC.md §16; #152), as they change: the one
@@ -558,21 +589,57 @@ class Flashcards(
         VocabFiles.read(picked.bytes)
     }
 
-    /** What [vocabs] would do to the cards of the language [languageId] as they are now (#165). */
-    suspend fun reconciliation(languageId: Long, vocabs: List<Vocab>): Reconciliation = withContext(io) {
-        Reconciliation.of(dao.of(languageId), languages.topicsOf(languageId), vocabs)
+    /**
+     * Reads `vokabeln.json` from the workspace folder at [folderAddress], picked in Android's folder dialog: the
+     * VocabFile read, or [VocabFile.MissingInFolder] if no `vokabeln.json` lies in the folder.
+     */
+    suspend fun readVocabFolder(folderAddress: String): VocabFile = withContext(io) {
+        val bytes = vocabFolderAt(folderAddress).read(VocabFiles.FILE_NAME, VocabFiles.MAX_BYTES + 1)
+            ?: return@withContext VocabFile.MissingInFolder
+        VocabFiles.read(bytes)
+    }
+
+    /**
+     * What [vocabs] would do to the cards of the language [languageId] as they are now (#165). With a [folderAddress],
+     * also checks the audio files named in `vokabeln.json` against the folder and each card's stored local audio.
+     */
+    suspend fun reconciliation(languageId: Long, vocabs: List<Vocab>, folderAddress: String? = null): Reconciliation = withContext(io) {
+        val cards = dao.of(languageId)
+        val topics = languages.topicsOf(languageId)
+        val audio = if (folderAddress != null && cardAudio != null) {
+            evaluateAudio(cards, vocabs, vocabFolderAt(folderAddress), cardAudio)
+        } else {
+            emptyMap()
+        }
+        Reconciliation.of(cards, topics, vocabs, audio)
     }
 
     /**
      * Takes [vocabs] over into the cards of the language [languageId] (SPEC.md §15, Abgleich; #165), as
      * [Reconciliation] tells it on the cards as they are then: the topics they name that it lacks are made, the
      * vocables added become new cards, asked [bothWays] or not, but those of the entries [leftOut], and the cards
-     * changed take their vocable's front, back, note, topic, Wurzel and key, all else on them staying. No card goes. All
-     * at once. A file with roots has the language show them, unless "Wurzeln" was chosen for it by hand (#172).
+     * changed take their vocable's front, back, note, topic, Wurzel and key, all else on them staying. With a
+     * [folderAddress], playable audio files named in `vokabeln.json` are imported locally (encrypted) onto their cards,
+     * updated where changed, and removed where `audio` is null; a single-file Abgleich leaves stored audio untouched.
+     * No card goes. All at once. A file with roots has the language show them, unless "Wurzeln" was chosen for it by hand (#172).
      */
-    suspend fun takeOver(languageId: Long, vocabs: List<Vocab>, leftOut: Set<Int>, bothWays: Boolean): VocabsTaken = write {
+    suspend fun takeOver(
+        languageId: Long,
+        vocabs: List<Vocab>,
+        leftOut: Set<Int>,
+        bothWays: Boolean,
+        folderAddress: String? = null,
+    ): VocabsTaken = write {
+        val folder = folderAddress?.takeIf { cardAudio != null }?.let(vocabFolderAt)
+        val audio = if (folder != null && cardAudio != null) {
+            evaluateAudio(dao.of(languageId), vocabs, folder, cardAudio)
+        } else {
+            emptyMap()
+        }
+        val addedPairs = mutableListOf<Pair<Long, Vocab>>()
+        val changedPairs = mutableListOf<Pair<Long, VocabChange>>()
         database().withTransaction {
-            val plan = Reconciliation.of(dao.of(languageId), languages.topicsOf(languageId), vocabs)
+            val plan = Reconciliation.of(dao.of(languageId), languages.topicsOf(languageId), vocabs, audio)
             // A topic named is made once a card takes it, so that one left out makes none.
             val topicIds = languages.topicsOf(languageId).associate { InputText.comparable(it.name) to it.id }.toMutableMap()
             suspend fun topicOf(name: String?): Long? = name?.let {
@@ -581,7 +648,8 @@ class Flashcards(
             val added = plan.added.filter { it.entry !in leftOut }
             added.forEach { vocab ->
                 val draft = CardDraft(vocab.front, vocab.back, note = vocab.note, topicId = topicOf(vocab.topic), bothWays = bothWays, root = vocab.root)
-                dao.insert(draft.applyTo(Card(languageId = languageId, front = "", back = "")).copy(vocabKey = vocab.key))
+                val id = dao.insert(draft.applyTo(Card(languageId = languageId, front = "", back = "")).copy(vocabKey = vocab.key))
+                addedPairs += id to vocab
             }
             plan.changed.forEach { change ->
                 val vocab = change.vocab
@@ -597,19 +665,92 @@ class Flashcards(
                         root = changed(VocabField.Root, card.root),
                     ),
                 )
+                changedPairs += card.id to change
             }
             // A file with roots has them shown (#172), also once "Wurzeln" was turned off by hand.
             if (vocabs.any { it.root.isNotEmpty() }) languages.setShowRoots(languageId, true)
-            VocabsTaken(created = added.size, changed = plan.changed.size)
         }
+        var audioImported = 0
+        if (folder != null && cardAudio != null) {
+            for ((cardId, vocab) in addedPairs) {
+                val sync = audio[vocab.entry]
+                if (sync is AudioSync.Add) {
+                    val bytes = folder.read(sync.path, CardAudio.MAX_BYTES + 1)
+                    if (bytes != null && cardAudio.isPlayable(bytes)) {
+                        cardAudio.save(cardId, bytes)
+                        audioImported++
+                    }
+                }
+            }
+            for ((cardId, change) in changedPairs) {
+                when (val sync = audio[change.vocab.entry]) {
+                    is AudioSync.Add, is AudioSync.Replace -> {
+                        val path = if (sync is AudioSync.Add) sync.path else (sync as AudioSync.Replace).path
+                        val bytes = folder.read(path, CardAudio.MAX_BYTES + 1)
+                        if (bytes != null && cardAudio.isPlayable(bytes)) {
+                            cardAudio.save(cardId, bytes)
+                            audioImported++
+                        }
+                    }
+                    AudioSync.Remove -> cardAudio.delete(cardId)
+                    else -> Unit
+                }
+            }
+        }
+        VocabsTaken(created = addedPairs.size, changed = changedPairs.size, audioImported = audioImported)
+    }
+
+    /** Evaluates each non-refused vocable's audio path against [folder] and [audio], reading one file at a time. */
+    private suspend fun evaluateAudio(
+        cards: List<Card>,
+        vocabs: List<Vocab>,
+        folder: VocabFolder,
+        audio: CardAudio,
+    ): Map<Int, AudioSync> {
+        val match = VocabCardMatch(cards, vocabs)
+        val fronts = cards.associate { InputText.comparable(it.front) to it.id }.toMutableMap()
+        val result = mutableMapOf<Int, AudioSync>()
+        for (vocab in vocabs) {
+            val card = match.cardOf(vocab)
+            val owner = card?.id ?: -vocab.entry.toLong()
+            val front = InputText.comparable(vocab.front)
+            if (fronts[front]?.let { it != owner } == true) continue
+            fronts[front] = owner
+            if (card != null) match.claim(card)
+            val path = vocab.audio
+            if (path == null) {
+                result[vocab.entry] = if (card != null && audio.has(card.id)) AudioSync.Remove else AudioSync.Unchanged
+                continue
+            }
+            val bytes = folder.read(path, CardAudio.MAX_BYTES + 1)
+            if (bytes == null) {
+                result[vocab.entry] = AudioSync.Missing
+                continue
+            }
+            if (bytes.size > CardAudio.MAX_BYTES) {
+                result[vocab.entry] = AudioSync.Unplayable
+                continue
+            }
+            val existing = card?.let { audio.read(it.id) }
+            if (existing != null && existing.contentEquals(bytes)) {
+                result[vocab.entry] = AudioSync.Unchanged
+                continue
+            }
+            if (!audio.isPlayable(bytes)) {
+                result[vocab.entry] = AudioSync.Unplayable
+                continue
+            }
+            result[vocab.entry] = if (existing != null) AudioSync.Replace(path) else AudioSync.Add(path)
+        }
+        return result
     }
 
     /** The card [id] as it is saved; none once it is gone. */
     suspend fun card(id: Long): Card? = withContext(io) { dao.card(id) }
 
     /**
-     * Deletes the card [id], and the answers to it. The screen asks first. A workload done by it tells so, of any
-     * language, as its backlog shares the overall limit out (#156).
+     * Deletes the card [id], and the answers to it, as well as any local audio file imported for it. The screen asks
+     * first. A workload done by it tells so, of any language, as its backlog shares the overall limit out (#156).
      */
     suspend fun delete(id: Long) = changingWorkloads {
         database().withTransaction {
@@ -619,6 +760,7 @@ class Flashcards(
                 dao.delete(id)
             }
         }
+        cardAudio?.delete(id)
     }
 
     /**

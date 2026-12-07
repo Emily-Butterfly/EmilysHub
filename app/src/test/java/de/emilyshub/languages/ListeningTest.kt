@@ -68,4 +68,12 @@ class ListeningTest {
         assertEquals(0.6f, Listening.rate(60), 0.0001f)
         assertEquals(0.9f, Listening.rate(200), 0.0001f)
     }
+
+    @Test
+    fun `imported card audio enables listening even without a TTS voice`() {
+        assertTrue(Listening.offered(voice = null, voices = emptyList(), hasAudio = true))
+        assertEquals(Asking.Listening, Listening.asking(listening = true, voice = null, voices = null, hasAudio = true))
+        assertEquals(Asking.Listening, Listening.asking(listening = true, voice = "ar-gone", voices = listOf(arabic), hasAudio = true))
+        assertNull("waits for voices when a TTS voice is also chosen", Listening.asking(listening = true, voice = "ar-local", voices = null, hasAudio = true))
+    }
 }

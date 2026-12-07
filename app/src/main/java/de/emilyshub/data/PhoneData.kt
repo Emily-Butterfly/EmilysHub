@@ -31,11 +31,11 @@ fun openOnPhone(context: Context, keyFile: File, name: String = HubDatabase.NAME
     return database
 }
 
-/** The files the app's data lie in on the phone besides the Doku and Tracking (#100): the database, its key, and the lessons' attachments with theirs. */
-fun phoneDataFiles(context: Context, keyFile: File, attachmentKeyFile: File, attachments: File): List<File> {
+/** The files the app's data lie in on the phone besides the Doku and Tracking (#100): the database, its key, the lessons' attachments with theirs, and local card audio. */
+fun phoneDataFiles(context: Context, keyFile: File, attachmentKeyFile: File, attachments: File, cardAudio: File? = null): List<File> {
     val database = HubDatabase.file(context)
     val companions = listOf("-wal", "-shm", "-journal").map { File(database.path + it) }
-    return listOf(database) + companions + listOf(keyFile, attachmentKeyFile, attachments, File(attachments.path + "-aside"))
+    return listOf(database) + companions + listOfNotNull(keyFile, attachmentKeyFile, attachments, File(attachments.path + "-aside"), cardAudio)
 }
 
 /** The alias of the Keystore key that seals the keys of the database and of the attachments. */

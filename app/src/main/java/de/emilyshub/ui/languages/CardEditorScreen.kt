@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -72,6 +73,7 @@ import de.emilyshub.ui.launchNow
 import de.emilyshub.ui.rememberClosing
 import de.emilyshub.ui.rememberLeaving
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.Serializable
@@ -159,6 +161,21 @@ fun CardEditorScreen(
     }
     val voice by remember(flashcards, language) { flashcards.voice(language) }.collectAsState(initial = null)
     val readAloud = rememberReadAloud(speech, voice)
+    DisposableEffect(flashcards) { onDispose { flashcards.stopAudio() } }
+    val hasCardAudio by remember(flashcards, cardId) {
+        if (cardId != null) flashcards.observeHasAudio(cardId) else flowOf(false)
+    }.collectAsState(initial = false)
+    val cardReadAloud: ((String) -> Unit)? = when {
+        cardId != null && hasCardAudio -> { _ ->
+            speech.stop()
+            scope.launchNow { flashcards.playAudio(cardId) }
+        }
+        readAloud != null -> { text ->
+            flashcards.stopAudio()
+            readAloud(text)
+        }
+        else -> null
+    }
     val topics by remember(flashcards, language) { flashcards.tab(language).map { it?.topics.orEmpty() } }.collectAsState(initial = emptyList())
     val rootsShown by remember(flashcards, language) { flashcards.rootsShown(language) }.collectAsState(initial = false)
     val typedRoot = InputText.singleLine(draft.root)
@@ -296,7 +313,7 @@ fun CardEditorScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(firstField.requester),
-                    trailingIcon = readAloud?.takeIf { clean.front.isNotEmpty() }?.let { read -> { ReadAloudButton(read, clean.front) } },
+                    trailingIcon = cardReadAloud?.takeIf { clean.front.isNotEmpty() }?.let { read -> { ReadAloudButton(read, clean.front) } },
                 )
             }
             val backMissing = showProblems && CardProblem.BackMissing in problems
