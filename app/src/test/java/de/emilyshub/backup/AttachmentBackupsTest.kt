@@ -140,6 +140,21 @@ class AttachmentBackupsTest {
     }
 
     @Test
+    fun `an attachment whose ciphertext on disk is damaged is left out on export, and the backup is made all the same`() {
+        val (lesson, first, second) = lessonWithTwo()
+        val stored = File(File(app.filesDir, "attachments"), first.file)
+        val damaged = stored.readBytes().also { it[it.lastIndex] = (it[it.lastIndex].toInt() xor 1).toByte() }
+        stored.writeBytes(damaged)
+
+        runBlocking { if (!backups.hasPassword()) backups.setPassword(PASSWORD) }
+        var written = ByteArrayOutputStream()
+        runBlocking { backups.export { ByteArrayOutputStream().also { written = it } } }
+        restore(written.toByteArray())
+
+        assertEquals(listOf(second), runBlocking { app.languages.editing(lesson)?.original?.attachments })
+    }
+
+    @Test
     fun `a backup opened before another is refused on restoring, and nothing changes`() {
         val (lesson, first, second) = lessonWithTwo()
         val file = exported()

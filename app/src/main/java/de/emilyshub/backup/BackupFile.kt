@@ -1,5 +1,6 @@
 package de.emilyshub.backup
 
+import java.io.BufferedOutputStream
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -59,6 +60,7 @@ object BackupFile {
     private const val TAG_BYTES = 16
     private const val KEY_HEADER_BYTES = 4 + 1 + 4 + BackupKey.SALT_BYTES + BackupKey.CHECK_BYTES
     private const val HEADER_1_BYTES = KEY_HEADER_BYTES + NONCE_BYTES
+    private const val WRITE_BUFFER_BYTES = 64 * 1024
     private val random = SecureRandom()
 
     /** Writes a backup of format 3 to [output]: its [content] first, then each attachment in order, then the end. */
@@ -155,7 +157,7 @@ object BackupFile {
 
     private fun writer(output: OutputStream, key: BackupKey, content: ByteArray, format: Int): Writer {
         if (content.size > MAX_BYTES) throw BackupException(BackupProblem.TooLarge)
-        return Writer(DataOutputStream(output), key, format).apply { record(content, last = false) }
+        return Writer(DataOutputStream(BufferedOutputStream(output, WRITE_BUFFER_BYTES)), key, format).apply { record(content, last = false) }
     }
 
     /** The backup in [input], opened with [password]: the key derived and checked, ready to be read. */

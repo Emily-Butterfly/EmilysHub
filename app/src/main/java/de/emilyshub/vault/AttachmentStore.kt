@@ -67,6 +67,15 @@ class AttachmentStore(private val folder: () -> File, private val key: () -> Sec
         }
     }
 
+    /** How many plain bytes are kept under [name], without reading or decrypting it; none if it is missing or too short. */
+    fun plaintextSize(name: String): Long? {
+        if (!isName(name)) return null
+        val file = File(folder(), name)
+        if (!file.isFile) return null
+        val size = file.length() - IV_BYTES - TAG_BITS / 8
+        return size.takeIf { it >= 0 }
+    }
+
     /** Whether something is kept under [name]. */
     fun has(name: String) = isName(name) && File(folder(), name).isFile
 

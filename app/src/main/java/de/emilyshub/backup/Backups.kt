@@ -142,20 +142,41 @@ class Backups(
         trackingSnapshot: IslandSnapshot?,
     ) {
         val read = database.runInTransaction(Callable { DataTables(database.openHelper.writableDatabase).read() })
-        // Each read once here for its size, and once more as it is written, so that they need not all fit in memory.
-        val carried = attachments.filesIn(read).mapNotNull { file ->
-            attachments.read(file)?.let { BackupAttachment(file, it.size.toLong()) }
+        val allFiles = attachments.filesIn(read)
+        val unreadable = mutableSetOf<String>()
+        while (true) {
+            // Sized from the file length without reading or decrypting; each file is decrypted once as it is written.
+            val carried = allFiles.mapNotNull { file ->
+                if (file in unreadable) return@mapNotNull null
+                attachments.plaintextSize(file)?.let { BackupAttachment(file, it) }
+            }
+            // One that cannot be read is left out with its row, rather than keeping every backup from being made.
+            val tables = attachments.readableOnly(read, carried.map { it.file }.toSet())
+            val content = BackupContent(HubDatabase.VERSION, now, tables, snapshot, trackingSnapshot, carried)
+            val json = content.toJson()
+            val failed = writeStream(output, key, json, content, carried) ?: return
+            unreadable += failed
         }
-        // One that cannot be read is left out with its row, rather than keeping every backup from being made.
-        val tables = attachments.readableOnly(read, carried.map { it.file }.toSet())
-        val content = BackupContent(HubDatabase.VERSION, now, tables, snapshot, trackingSnapshot, carried)
-        val json = content.toJson()
+    }
+
+    /** Writes [json], [content]'s records and [carried] to [output]; the file that failed decryption, or none if all went through. */
+    private fun writeStream(
+        output: () -> OutputStream,
+        key: BackupKey,
+        json: ByteArray,
+        content: BackupContent,
+        carried: List<BackupAttachment>,
+    ): String? {
         output().use { out ->
             val writer = BackupFile.writer(out, key, json)
             content.records().forEach(writer::attachment)
-            carried.forEach { writer.attachment(checkNotNull(attachments.read(it.file)) { "An attachment went missing" }) }
+            for (attachment in carried) {
+                val plain = attachments.read(attachment.file) ?: return attachment.file
+                writer.attachment(plain)
+            }
             writer.finish()
         }
+        return null
     }
 
     /** When the last backup was made here, by hand or by night. */

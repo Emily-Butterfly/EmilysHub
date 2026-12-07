@@ -137,6 +137,35 @@ class BackupFileTest {
         assertFalse(BackupKey.derive(PASSWORD, iterations = FEW_ITERATIONS).salt.contentEquals(key.salt))
     }
 
+    @Test
+    fun `writing a backup buffers the output stream instead of writing every field on its own`() {
+        val raw = java.io.ByteArrayOutputStream()
+        var writes = 0
+        val counted = object : java.io.OutputStream() {
+            override fun write(b: Int) {
+                writes++
+                raw.write(b)
+            }
+
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                writes++
+                raw.write(b, off, len)
+            }
+        }
+        val attachments = List(20) { index -> ByteArray(100) { index.toByte() } }
+
+        BackupFile.writer(counted, key, content).apply {
+            attachments.forEach(::attachment)
+            finish()
+        }
+
+        // Without buffering, 22 records + header would issue > 150 separate writes; buffered fits in a single flush.
+        assertEquals(1, writes)
+        val opened = BackupFile.open(raw.toByteArray(), PASSWORD)
+        assertArrayEquals(content, opened.plaintext)
+        assertEquals(20, opened.attachments.size)
+    }
+
     private fun assertProblem(problem: BackupProblem, block: () -> Unit) {
         assertEquals(problem, assertThrows(BackupException::class.java, block).problem)
     }

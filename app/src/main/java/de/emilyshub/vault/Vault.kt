@@ -70,6 +70,9 @@ class Vault(
     /** What is kept under [file], decrypted; none if it is gone or damaged. Blocking. */
     fun read(file: String): ByteArray? = store.read(file)
 
+    /** How many plain bytes are kept under [file], without reading or decrypting it; none if it is gone or cut short. */
+    fun plaintextSize(file: String): Long? = store.plaintextSize(file)
+
     /** Whether [file] was imported and no owner has it yet. */
     fun isStaged(file: String): Boolean = synchronized(staged) { file in staged }
 
