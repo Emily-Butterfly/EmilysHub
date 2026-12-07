@@ -102,8 +102,18 @@ class BackupFileTest {
     }
 
     @Test
+    fun `a backup of format 3, as versions before the review logs' own record made them, still opens`() {
+        val file = BackupFile.seal3(content, key, listOf(byteArrayOf(4, 5, 6)))
+
+        val opened = BackupFile.open(file, PASSWORD)
+        assertArrayEquals(content, opened.plaintext)
+        assertEquals(listOf(listOf<Byte>(4, 5, 6)), opened.attachments.map { it.toList() })
+        assertProblem(BackupProblem.Damaged) { BackupFile.open(file.copyOf().also { it[VERSION_AT] = 4 }, PASSWORD) }
+    }
+
+    @Test
     fun `a backup of a newer format is refused as such`() {
-        val file = BackupFile.seal(content, key).also { it[VERSION_AT] = 4 }
+        val file = BackupFile.seal(content, key).also { it[VERSION_AT] = 5 }
 
         assertProblem(BackupProblem.NewerVersion) { BackupFile.open(file, PASSWORD) }
     }

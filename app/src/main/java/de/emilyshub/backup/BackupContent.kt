@@ -27,11 +27,12 @@ data class BackupAttachment(val file: String, val bytes: Long)
  * has any, the Doku only if there is one, and "tracking" as "doku"; and, if there are any, the [attachments] that follow
  * the content in the file, in their order: "attachments": [["<file>", 1234], ...].
  *
- * The islands' database and log are not in the content but follow it as records of their own ([records]), each cut
- * into pieces of at most [PIECE_BYTES], their sizes in the content, then each of their own files, the photos of
- * Tracking's events (#133), in a record of its own: so that they do not share the content's [BackupFile.MAX_BYTES] with
- * all else, and are read one by one. Before format 3 of [BackupFile] the database and log were in the content, in
- * Base64; such backups still open.
+ * The review logs ([REVIEW_LOG_TABLES]) and the islands' database and log are not in the content but follow it as
+ * records of their own ([records]), each cut into pieces of at most [PIECE_BYTES], their sizes in the content, then
+ * each of the islands' own files, the photos of Tracking's events (#133), in a record of its own: so that they do not
+ * share the content's [BackupFile.MAX_BYTES] with all else, and are read one by one. Before format 4 of [BackupFile]
+ * the review logs were in the content's tables, and before format 3 the islands' database and log were in the content,
+ * in Base64; such backups still open.
  */
 class BackupContent(
     val schema: Int,
@@ -42,20 +43,43 @@ class BackupContent(
     val attachments: List<BackupAttachment> = emptyList(),
 ) {
 
+    /**
+     * Serialized review-log tables that have at least one row, carried in their own record(s) so they do not eat into
+     * the main content's [BackupFile.MAX_BYTES] (ADR 0006). Serialized once and shared between [toJson] and [records].
+     */
+    private val reviewLogsBytes: ByteArray? by lazy {
+        val logs = tables.filter { (name, table) -> name in REVIEW_LOG_TABLES && table.rows.isNotEmpty() }
+        if (logs.isEmpty()) return@lazy null
+        val bytes = tablesJson(logs).toString().toByteArray()
+        if (bytes.size > MAX_REVIEW_LOGS_BYTES) throw BackupException(BackupProblem.TooLarge)
+        bytes
+    }
+
     fun toJson(): ByteArray {
-        val json = JSONObject()
-        tables.forEach { (name, table) ->
-            val rows = JSONArray()
-            table.rows.forEach { row -> rows.put(JSONArray(row.map { it ?: JSONObject.NULL })) }
-            json.put(name, JSONObject().put(COLUMNS, JSONArray(table.columns)).put(ROWS, rows))
+        val reviewLogs = reviewLogsBytes
+        val mainTables = if (reviewLogs == null) {
+            tables
+        } else {
+            tables.filter { (name, table) -> name !in REVIEW_LOG_TABLES || table.rows.isEmpty() }
         }
-        val root = JSONObject().put(SCHEMA, schema).put(CREATED, created.toString()).put(TABLES, json)
+        val root = JSONObject().put(SCHEMA, schema).put(CREATED, created.toString()).put(TABLES, tablesJson(mainTables))
+        reviewLogs?.let { root.put(REVIEW_LOGS, it.size) }
         doku?.let { root.put(DOKU, islandJson(it)) }
         tracking?.let { root.put(TRACKING, islandJson(it)) }
         if (attachments.isNotEmpty()) {
             root.put(ATTACHMENTS, JSONArray(attachments.map { JSONArray(listOf(it.file, it.bytes)) }))
         }
         return root.toString().toByteArray()
+    }
+
+    private fun tablesJson(source: Map<String, TableRows>): JSONObject {
+        val json = JSONObject()
+        source.forEach { (name, table) ->
+            val rows = JSONArray()
+            table.rows.forEach { row -> rows.put(JSONArray(row.map { it ?: JSONObject.NULL })) }
+            json.put(name, JSONObject().put(COLUMNS, JSONArray(table.columns)).put(ROWS, rows))
+        }
+        return json
     }
 
     private fun islandJson(island: IslandSnapshot): JSONObject = JSONObject()
@@ -66,12 +90,15 @@ class BackupContent(
         .apply { if (island.files.isNotEmpty()) put(FILES, JSONArray(island.files.map { JSONArray(listOf(it.name, it.bytes)) })) }
 
     /**
-     * The records that follow the content, before the [attachments]: the Doku's database and log, in pieces of at most
-     * [PIECE_BYTES], and its own files, one each; then Tracking's. Made one by one as they are written.
+     * The records that follow the content, before the [attachments]: the review logs (if any), then the Doku's
+     * database and log, each in pieces of at most [PIECE_BYTES], and its own files, one each; then Tracking's. Made
+     * one by one as they are written.
      */
-    fun records(): Sequence<ByteArray> = listOfNotNull(doku, tracking).asSequence().flatMap { island ->
-        listOfNotNull(island.database, island.wal).asSequence().flatMap(::pieces) + island.files.asSequence().map { it.read() }
-    }
+    fun records(): Sequence<ByteArray> =
+        (reviewLogsBytes?.let(::pieces) ?: emptySequence()) +
+            listOfNotNull(doku, tracking).asSequence().flatMap { island ->
+                listOfNotNull(island.database, island.wal).asSequence().flatMap(::pieces) + island.files.asSequence().map { it.read() }
+            }
 
     private fun pieces(bytes: ByteArray): Sequence<ByteArray> =
         (bytes.indices step PIECE_BYTES).asSequence().map { bytes.copyOfRange(it, minOf(it + PIECE_BYTES, bytes.size)) }
@@ -82,6 +109,7 @@ class BackupContent(
         private const val TABLES = "tables"
         private const val COLUMNS = "columns"
         private const val ROWS = "rows"
+        private const val REVIEW_LOGS = "review_logs"
         private const val DOKU = "doku"
         private const val TRACKING = "tracking"
         private const val KEYS = "keys"
@@ -90,15 +118,22 @@ class BackupContent(
         private const val ATTACHMENTS = "attachments"
         private const val FILES = "files"
 
-        /** The largest piece of an island's database or log, one record each. */
+        /** The largest piece of a review-log payload or an island's database or log, one record each. */
         const val PIECE_BYTES = 4 * 1024 * 1024
+
+        /** The largest review-log payload a backup carries across its [REVIEW_LOGS] records (ADR 0006). */
+        const val MAX_REVIEW_LOGS_BYTES = 64 * 1024 * 1024
+
+        /** Append-only review-log tables carried in the [REVIEW_LOGS] record when non-empty (ADR 0006). */
+        internal val REVIEW_LOG_TABLES = setOf("card_reviews")
 
         /**
          * Read strictly: a key missing or unknown, or a value of another type, counts as damage, as does nesting deeper
          * than a backup has, which the parser would follow until its stack ran out. One of a newer version of the app
-         * is told as such ([BackupProblem.NewerVersion]) before anything else is read; then the islands' databases and
-         * logs are read from the [records] that follow the content, and their own files, each laid aside with [layAside],
-         * given the island ("doku" or "tracking"), the file's name and its bytes: none if it is no name of such a file.
+         * is told as such ([BackupProblem.NewerVersion]) before anything else is read; then the review logs and the
+         * islands' databases and logs are read from the [records] that follow the content, and their own files, each
+         * laid aside with [layAside], given the island ("doku" or "tracking"), the file's name and its bytes: none if
+         * it is no name of such a file.
          */
         fun fromJson(
             json: ByteArray,
@@ -107,8 +142,8 @@ class BackupContent(
         ): BackupContent = try {
             if (depthOf(json) > MAX_DEPTH) damaged()
             val root = JSONObject(String(json, Charsets.UTF_8))
-            // Older backups, and those made without a Doku, Tracking or attachments, have none.
-            if (root.keySet() - DOKU - TRACKING - ATTACHMENTS != setOf(SCHEMA, CREATED, TABLES)) damaged()
+            // Older backups, and those made without review logs, a Doku, Tracking or attachments, have none.
+            if (root.keySet() - REVIEW_LOGS - DOKU - TRACKING - ATTACHMENTS != setOf(SCHEMA, CREATED, TABLES)) damaged()
             val schema = root.get(SCHEMA) as? Int ?: damaged()
             val doku = if (root.has(DOKU)) root.getJSONObject(DOKU) else null
             val tracking = if (root.has(TRACKING)) root.getJSONObject(TRACKING) else null
@@ -117,10 +152,12 @@ class BackupContent(
                 (tracking?.let(::islandSchema) ?: 0) > TrackingDatabase.VERSION
             if (newer) throw BackupException(BackupProblem.NewerVersion)
             val tables = root.getJSONObject(TABLES)
+            val mainTables = tables.keySet().associateWith { tableRows(tables.getJSONObject(it)) }
+            val reviewLogs = if (root.has(REVIEW_LOGS)) reviewLogs(root.get(REVIEW_LOGS), mainTables.keys, records) else emptyMap()
             BackupContent(
                 schema = schema,
                 created = Instant.parse(root.get(CREATED) as? String ?: damaged()),
-                tables = tables.keySet().associateWith { tableRows(tables.getJSONObject(it)) },
+                tables = mainTables + reviewLogs,
                 doku = doku?.let { island(it, records) { name, bytes -> layAside(DOKU, name, bytes) } },
                 tracking = tracking?.let { island(it, records) { name, bytes -> layAside(TRACKING, name, bytes) } },
                 attachments = if (root.has(ATTACHMENTS)) attachments(root.getJSONArray(ATTACHMENTS)) else emptyList(),
@@ -135,6 +172,25 @@ class BackupContent(
         }
 
         /**
+         * The review-log tables carried in their own record(s), strictly checked: only known [REVIEW_LOG_TABLES],
+         * none already present in the main tables, and no deeper than a tables map nests.
+         */
+        private fun reviewLogs(value: Any, existing: Set<String>, records: () -> ByteArray?): Map<String, TableRows> {
+            val size = when (value) {
+                is Int -> value.toLong()
+                is Long -> value
+                else -> damaged()
+            }
+            if (size <= 0L) damaged()
+            val bytes = carried(size, MAX_REVIEW_LOGS_BYTES, records)
+            if (depthOf(bytes) > MAX_DEPTH - 1) damaged()
+            val json = JSONObject(String(bytes, Charsets.UTF_8))
+            val names = json.keySet()
+            if (names.isEmpty() || names.any { it !in REVIEW_LOG_TABLES || it in existing }) damaged()
+            return names.associateWith { tableRows(json.getJSONObject(it)) }
+        }
+
+        /**
          * The Doku or Tracking: its keys must be sealed under its password alone; the database is checked only once it
          * is opened.
          */
@@ -144,8 +200,8 @@ class BackupContent(
             fun bytes(key: String) = when (val value = island.get(key)) {
                 // In the content, as before format 3.
                 is String -> base64.decode(value)
-                is Int -> carried(value.toLong(), records)
-                is Long -> carried(value, records)
+                is Int -> carried(value.toLong(), IslandSnapshot.MAX_BYTES, records)
+                is Long -> carried(value, IslandSnapshot.MAX_BYTES, records)
                 else -> damaged()
             }
             val keys = base64.decode(island.get(KEYS) as? String ?: damaged())
@@ -173,9 +229,9 @@ class BackupContent(
 
         private fun islandSchema(island: JSONObject): Int = island.opt(SCHEMA) as? Int ?: damaged()
 
-        /** [size] bytes, from the pieces that follow, each full but the last: no more than an island can have. */
-        private fun carried(size: Long, records: () -> ByteArray?): ByteArray {
-            if (size !in 0..IslandSnapshot.MAX_BYTES.toLong()) damaged()
+        /** [size] bytes, from the pieces that follow, each full but the last: no more than [maxBytes]. */
+        private fun carried(size: Long, maxBytes: Int, records: () -> ByteArray?): ByteArray {
+            if (size !in 0..maxBytes.toLong()) damaged()
             val bytes = ByteArray(size.toInt())
             var filled = 0
             while (filled < bytes.size) {

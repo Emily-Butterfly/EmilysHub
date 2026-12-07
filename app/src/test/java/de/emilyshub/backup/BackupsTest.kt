@@ -815,6 +815,133 @@ class BackupsTest {
         assertEquals(listOf(Instant.parse("2026-10-23T05:30:00Z")), reminderAlarms())
     }
 
+    @Test
+    fun `review logs are carried in their own record outside the content tables and come back intact`() {
+        val made = someOfEverything()
+        val file = exported()
+
+        val opened = BackupFile.open(file, PASSWORD)
+        val raw = JSONObject(String(opened.plaintext, Charsets.UTF_8))
+        assertTrue(raw.has("review_logs"))
+        assertFalse(raw.getJSONObject("tables").has("card_reviews"))
+        val reviewBytes = opened.attachments.first()
+        assertEquals(reviewBytes.size.toLong(), raw.getLong("review_logs"))
+        val reviewJson = JSONObject(String(reviewBytes, Charsets.UTF_8))
+        assertEquals(setOf("card_reviews"), reviewJson.keys().asSequence().toSet())
+
+        changeEverything()
+        restore(file)
+
+        assertEquals(made.getValue("card_reviews"), everything().getValue("card_reviews"))
+        assertEquals(made, everything())
+    }
+
+    @Test
+    fun `a format-3 backup with review logs still inside the content tables opens and restores cleanly`() {
+        val made = someOfEverything()
+        val now = exported()
+        val older = BackupFile.seal3(contentOf(now).toString().toByteArray(), key(), attachmentsOf(now))
+
+        val opened = BackupFile.open(older, PASSWORD)
+        val raw = JSONObject(String(opened.plaintext, Charsets.UTF_8))
+        assertFalse(raw.has("review_logs"))
+        assertTrue(raw.getJSONObject("tables").has("card_reviews"))
+
+        changeEverything()
+        restore(older)
+
+        assertEquals(made.getValue("card_reviews"), everything().getValue("card_reviews"))
+        assertEquals(made, everything())
+    }
+
+    @Test
+    fun `tampered, missing, truncated, oversized or misplaced review-log records are refused as damaged`() {
+        someOfEverything()
+        val file = exported()
+        changeEverything()
+        val before = everything()
+
+        val opened = BackupFile.open(file, PASSWORD)
+        val raw = JSONObject(String(opened.plaintext, Charsets.UTF_8))
+        val records = opened.attachments
+        val reviewBytes = records.first()
+
+        // Missing review-log record.
+        assertProblem(BackupProblem.Damaged) { open(BackupFile.seal(opened.plaintext, key(), records.drop(1))) }
+        // Truncated review-log record.
+        assertProblem(BackupProblem.Damaged) {
+            open(BackupFile.seal(opened.plaintext, key(), listOf(reviewBytes.copyOf(reviewBytes.size - 1)) + records.drop(1)))
+        }
+        // Extra trailing record after the review-log record.
+        assertProblem(BackupProblem.Damaged) { open(BackupFile.seal(opened.plaintext, key(), records + byteArrayOf(1))) }
+        // Declared size <= 0, non-integer, or beyond MAX_REVIEW_LOGS_BYTES.
+        for (bad in listOf<Any>(0, -5, "12", BackupContent.MAX_REVIEW_LOGS_BYTES + 1)) {
+            val badContent = JSONObject(raw.toString()).put("review_logs", bad)
+            assertProblem(BackupProblem.Damaged) { open(BackupFile.seal(badContent.toString().toByteArray(), key(), records)) }
+        }
+        // Non-review-log table smuggled into the review_logs record.
+        val smuggled = JSONObject().put("routines", JSONObject().put("columns", JSONArray(listOf("id"))).put("rows", JSONArray()))
+            .toString().toByteArray()
+        val withSmuggled = JSONObject(raw.toString()).put("review_logs", smuggled.size)
+        assertProblem(BackupProblem.Damaged) {
+            open(BackupFile.seal(withSmuggled.toString().toByteArray(), key(), listOf(smuggled) + records.drop(1)))
+        }
+        // Duplicate table present in both main tables and review_logs record.
+        val duplicated = JSONObject(raw.toString()).apply {
+            getJSONObject("tables").put("card_reviews", JSONObject(String(reviewBytes, Charsets.UTF_8)).getJSONObject("card_reviews"))
+        }
+        assertProblem(BackupProblem.Damaged) { open(BackupFile.seal(duplicated.toString().toByteArray(), key(), records)) }
+        // Flipped byte inside the encrypted file (covering header/records/tags).
+        val flipped = file.copyOf().also { it[it.size - 20] = (it[it.size - 20].toInt() xor 1).toByte() }
+        assertProblem(BackupProblem.Damaged) { open(flipped) }
+
+        assertEquals(before, everything())
+    }
+
+    @Test
+    fun `review logs larger than one piece are split across records and read back whole`() {
+        val pad = "x".repeat(500)
+        val rows = List(9_000) { index -> listOf<Any?>(index.toLong() + 1, 1L, pad) }
+        val original = BackupContent(
+            schema = HubDatabase.VERSION,
+            created = Instant.parse("2026-10-23T05:00:00Z"),
+            tables = mapOf(
+                "card_reviews" to TableRows(listOf("id", "card_id", "note"), rows),
+            ),
+        )
+
+        val json = original.toJson()
+        val pieces = original.records().toList()
+        assertTrue(pieces.size >= 2)
+        assertTrue(pieces.sumOf { it.size } > BackupContent.PIECE_BYTES)
+        assertFalse(JSONObject(String(json, Charsets.UTF_8)).getJSONObject("tables").has("card_reviews"))
+
+        val iterator = pieces.iterator()
+        val parsed = BackupContent.fromJson(json, records = { if (iterator.hasNext()) iterator.next() else null })
+        assertFalse(iterator.hasNext())
+        assertEquals(rows.size, parsed.tables.getValue("card_reviews").rows.size)
+        assertEquals(rows.first(), parsed.tables.getValue("card_reviews").rows.first())
+        assertEquals(rows.last(), parsed.tables.getValue("card_reviews").rows.last())
+    }
+
+    @Test
+    fun `changing the backup password and nightly backup keep review logs intact`() {
+        val made = someOfEverything()
+        runBlocking { backups.setPassword(PASSWORD) }
+        val newPassword = "Neues Passwort für die Nacht"
+        assertTrue(runBlocking { backups.changePassword(PASSWORD, newPassword) })
+
+        runBlocking { app.nightlyBackups.choose("content://ordner") }
+        val file = app.backupFolder.files.values.single()
+        assertTrue(JSONObject(String(BackupFile.open(file, newPassword).plaintext, Charsets.UTF_8)).has("review_logs"))
+
+        changeEverything()
+        restore(file, password = newPassword)
+
+        assertEquals(made.getValue("card_reviews"), everything().getValue("card_reviews"))
+        assertEquals(made, everything())
+    }
+
     /**
      * Two routines, one with a checklist ticked in part today and its run running, tags, places by WLAN and GPS, to-dos at them, wishes, notes
      * in a folder of a tab and in none, and, unless the data are to be as an app [before19] made them, a to-do coming again, ticked
@@ -970,14 +1097,37 @@ class BackupsTest {
 
     private fun restore(file: ByteArray, password: String = PASSWORD) = runBlocking { backups.restore(open(file, password)) }
 
-    private fun contentOf(file: ByteArray) = JSONObject(String(BackupFile.open(file, PASSWORD).plaintext))
+    /** The backup's JSON with any out-of-band review_logs folded back into "tables", as format-3 backups kept them. */
+    private fun contentOf(file: ByteArray): JSONObject {
+        val opened = BackupFile.open(file, PASSWORD)
+        val content = JSONObject(String(opened.plaintext, Charsets.UTF_8))
+        if (content.has("review_logs")) {
+            val size = content.remove("review_logs").let { (it as Number).toInt() }
+            val pieces = (size + BackupContent.PIECE_BYTES - 1) / BackupContent.PIECE_BYTES
+            val combined = ByteArrayOutputStream().apply { opened.attachments.take(pieces).forEach(::write) }.toByteArray()
+            val logs = JSONObject(String(combined, Charsets.UTF_8))
+            val tables = content.getJSONObject("tables")
+            logs.keys().forEachRemaining { name -> tables.put(name, logs.getJSONObject(name)) }
+        }
+        return content
+    }
 
     /** [content] sealed as a backup, with the [attachments] it lists following it. */
     private fun sealed(content: JSONObject, attachments: List<ByteArray> = emptyList()) =
         BackupFile.seal(content.toString().toByteArray(), key(), attachments)
 
-    /** The attachments [file] carries after its content. */
-    private fun attachmentsOf(file: ByteArray) = BackupFile.open(file, PASSWORD).attachments
+    /** The attachments [file] carries after its content (excluding any review_logs pieces folded into [contentOf]). */
+    private fun attachmentsOf(file: ByteArray): List<ByteArray> {
+        val opened = BackupFile.open(file, PASSWORD)
+        val content = JSONObject(String(opened.plaintext, Charsets.UTF_8))
+        val skip = if (content.has("review_logs")) {
+            val size = (content.get("review_logs") as Number).toInt()
+            (size + BackupContent.PIECE_BYTES - 1) / BackupContent.PIECE_BYTES
+        } else {
+            0
+        }
+        return opened.attachments.drop(skip)
+    }
 
     private fun key() = BackupKey.derive(PASSWORD, iterations = FEW_ITERATIONS)
 
