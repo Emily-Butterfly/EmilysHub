@@ -152,6 +152,33 @@ class VocabProgressTest {
     }
 
     @Test
+    fun `a card keyed by an id finds its vocable by its writing when the file carries no ids`() {
+        val file = """{"vokabeln": [{"ar_unvokalisiert": "كتب", "ar_vokalisiert": "كَتَبَ / يَكْتُبُ", "bedeutung": "schreiben", "status": "neu", "fehler_zaehler": 0}]}"""
+        val keyedById = card(1, "v1", interval = Card.SURE_DAYS).copy(front = "كَتَبَ / يَكْتُبُ")
+
+        val written = write(file, keyedById to emptyList()) as ProgressFile.Written
+        assertEquals(1, written.vocabs)
+        assertEquals(file.replace("\"neu\"", "\"bekannt\""), written.text)
+    }
+
+    @Test
+    fun `a vocable without an id does not take a card whose id another vocable in the file carries`() {
+        val file = """{"vokabeln": [""" +
+            """{"ar_unvokalisiert": "كتب", "ar_vokalisiert": "كَتَبَ", "bedeutung": "schreiben", "status": "neu"}, """ +
+            """{"id": "v1", "ar_unvokalisiert": "كتب١", "ar_vokalisiert": "كَتَبَ", "bedeutung": "schreiben", "status": "neu"}]}"""
+        val keyedById = card(1, "v1", interval = Card.SURE_DAYS).copy(front = "كَتَبَ")
+
+        val written = write(file, keyedById to emptyList()) as ProgressFile.Written
+        assertEquals(1, written.vocabs)
+        assertEquals(
+            """{"vokabeln": [""" +
+                """{"ar_unvokalisiert": "كتب", "ar_vokalisiert": "كَتَبَ", "bedeutung": "schreiben", "status": "neu"}, """ +
+                """{"id": "v1", "ar_unvokalisiert": "كتب١", "ar_vokalisiert": "كَتَبَ", "bedeutung": "schreiben", "status": "bekannt", "fehler_zaehler": 0}]}""",
+            written.text,
+        )
+    }
+
+    @Test
     fun `a file beginning with a byte-order mark keeps it`() {
         val file = Char(0xFEFF) + """{"vokabeln": [{"ar_unvokalisiert": "كتب", "bedeutung": "schreiben", "status": "bekannt"}]}"""
 

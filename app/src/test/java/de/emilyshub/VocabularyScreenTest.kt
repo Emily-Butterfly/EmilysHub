@@ -434,6 +434,29 @@ class VocabularyScreenTest {
     }
 
     @Test
+    fun `a Vokabeldatei with refused vocables only does not say Alles schon aktuell`() {
+        val arabic = language("Arabisch")
+        val first = """{"vokabeln": [{"id": "v1", "ar_unvokalisiert": "قهوة", "ar_vokalisiert": "قَهْوَةٌ", "bedeutung": "der Kaffee"}]}"""
+        val colliding = """{"vokabeln": [{"id": "v2", "ar_unvokalisiert": "قهوة٢", "ar_vokalisiert": "قَهْوَةٌ", "bedeutung": "Kaffee"}]}"""
+        runBlocking {
+            app.flashcards.takeOver(arabic, (VocabFiles.read(first.toByteArray()) as VocabFile.Read).vocabs, emptySet(), bothWays = false)
+        }
+        val file = app.lessonDocuments.put("vokabeln.json", colliding.toByteArray())
+
+        launchApp().use { scenario ->
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Vokabeldatei abgleichen").performClick()
+            scenario.pickFile(Uri.parse(file))
+            compose.onNodeWithText("0 neu · 0 geändert · 0 unverändert").assertIsDisplayed()
+            compose.onNodeWithText("Alles schon aktuell").assertDoesNotExist()
+            compose.onNodeWithText("nicht übernommen", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("OK").performClick()
+        }
+    }
+
+    @Test
     fun `a routine is done by the cards of a language chosen in its editor, under Mehr Optionen`() {
         val arabic = language("Arabisch")
 

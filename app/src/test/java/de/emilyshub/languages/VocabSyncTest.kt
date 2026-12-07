@@ -120,6 +120,40 @@ class VocabSyncTest {
     }
 
     @Test
+    fun `a card keyed by an id is found by its writing in a file without ids and relinked without losing its plan`() = runBlocking {
+        val arabic = language()
+        cards.takeOver(arabic, listOf(write.copy(key = "v0001")), emptySet(), bothWays = true)
+        val original = all(arabic).single()
+        cards.answer(original.id, Rating.Good)
+        val planned = checkNotNull(cards.card(original.id))
+
+        val plan = cards.reconciliation(arabic, listOf(write))
+        assertEquals(emptyList<Vocab>(), plan.refused)
+        assertEquals(emptyList<Vocab>(), plan.added)
+        val change = plan.changed.single()
+        assertEquals(false, change.handMade)
+        assertEquals(emptyList<FieldChange>(), change.fields)
+
+        cards.takeOver(arabic, listOf(write), emptySet(), bothWays = false)
+        val relinked = all(arabic).single()
+        assertEquals(planned.copy(vocabKey = "كتب"), relinked)
+        assertTrue(cards.reconciliation(arabic, listOf(write)).upToDate)
+    }
+
+    @Test
+    fun `a vocable without an id does not steal a card whose id appears later in the same file`() = runBlocking {
+        val arabic = language()
+        val withId = write.copy(entry = 2, key = "v1", plain = "كتب١")
+        cards.takeOver(arabic, listOf(withId), emptySet(), bothWays = false)
+
+        val unkeyed = write.copy(entry = 1, key = "كتب", plain = "كتب")
+        val plan = cards.reconciliation(arabic, listOf(unkeyed, withId))
+        assertEquals(listOf(unkeyed), plan.refused)
+        assertEquals(1, plan.unchanged)
+        assertEquals(emptyList<VocabChange>(), plan.changed)
+    }
+
+    @Test
     fun `a front another card has refuses the vocable, the others are taken over`() = runBlocking {
         val arabic = language()
         cards.create(arabic, CardDraft("كَتَبَ", "von Hand", note = "eigene"))
