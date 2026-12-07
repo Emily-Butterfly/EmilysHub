@@ -74,26 +74,60 @@ _Avoid_: Hörmodus, Listening (nur im Code), Diktat
 Wie weit eine Karte gelernt ist, so wie die Vokabeldatei ihn führt: `status` (neu, in_arbeit, bekannt) und `fehler_zaehler`, aus Planung und Protokoll der Karte errechnet und in eine neue Fassung der Vokabeldatei geschrieben. Der Abgleich übernimmt ihn nie.
 _Avoid_: Fortschritt, Status allein, Progress (nur im Code)
 
+### Lernen
+
+**Lernen**:
+Ein Bereich unter Sonstiges für alle Fächer außer Sprachen (etwa Physiologie, Anatomie, Krankheitslehre, Pharmakologie, Notfallmedizin); nutzt denselben Lernkern wie der Vokabeltrainer, ohne Lehrer und Sessions.
+_Avoid_: Kurse, Studium, Trainer
+
+**Fach**:
+Ein Themengebiet in **Lernen**, Gegenstück zu einer Sprache in Sprachen.
+_Avoid_: Deck, Stapel, Lernbereich, Kurs
+
+**Teilfrage**:
+Eine einzeln geplante Frage aus einer Karte (etwa eine Lücke, eine Tabellenzeile oder eine Screening-Stufe); bei Vokabelkarten bleibt die Richtung ihr Sonderfall.
+_Avoid_: Abfrage (ist der Vorgang oder die Tageszahl), Item, Subkarte
+
+**Lerndatei**:
+Die JSON-Datei mit Fach- oder Grammatikkarten samt Quelle und Stand, die außerhalb der App gepflegt und über den **Abgleich** übernommen wird, Gegenstück zur **Vokabeldatei**.
+_Avoid_: Deck-Datei, Paket, Importdatei
+
+**Anspruch**:
+Die kognitive Belastung einer Übungsform (leicht, mittel, schwer) zum Filtern vor einer **Runde**; getrennt von **Energie** und zählt nicht in „Energie heute“.
+_Avoid_: Energie (gehört zu Routinen und To-dos), Schwierigkeit (ist der FSRS-Wert D)
+
+**Schlagwort**:
+Ein fachübergreifendes Merkmal innerhalb von **Lernen** (etwa ein Kernkonzept oder ein Leitsymptom), getrennt von den gemeinsamen Tags der Alltagsbereiche.
+_Avoid_: Tag (heißt in den Alltagsbereichen so), Kategorie
+
 ### Daten
 
 **Ablage**:
-Die verschlüsselten Dateien der Daten neben der Datenbank: die Anhänge der Sessions und die Fotos der Gründe. Die Fotos im Tracking liegen nicht darin, sondern bei ihrer Insel (ADR 0004).
+Die verschlüsselten Dateien der Daten neben der Datenbank: die Anhänge der Sessions, die Fotos der Gründe und die **Lernbilder** aus **Lernen**. Die Fotos im Tracking liegen nicht darin, sondern bei ihrer Insel (ADR 0004).
 _Avoid_: Anhänge (heißen nur die der Sessions), Speicher, Vault (nur im Code)
+
+**Lernbild**:
+Ein verschlüsseltes Bild einer Karte in **Lernen** (etwa für Bildverdeckung in der Anatomie), abgelegt in der **Ablage** mit eigener Größen- und Stückzahlgrenze. **Sprachen** bleibt bilderfrei.
+_Avoid_: Anhang (heißt nur bei Sessions so), Foto (heißt bei Gründen und Tracking so)
 
 ## Relationships
 
 - **Mein Warum** hält beliebig viele **Gründe** und einen **Mein Plan**; die **Diashow** zeigt die Gründe
 - Ein Eintrag in **Mein Plan** ist kein **Grund**
-- An einem **Schontag** **ruhen** die Routinen ohne „Auch am Schontag“; das **Tagespensum** nimmt an ihm keine neuen Karten
+- An einem **Schontag** **ruhen** die Routinen ohne „Auch am Schontag“; das **Tagespensum** (in Sprachen wie in **Lernen**) nimmt an ihm keine neuen **Teilfragen**
 - Die **Energie** des Tages zählt Offenes und Erledigtes, nicht Übersprungenes, nicht mit „Heute nicht“ Weggelassenes und nicht, was am **Schontag** **ruht**; jeder Eintrag nur für seinen eigenen Tag
-- Eine **Sprache** hat an jedem Tag ein **Tagespensum**; eine **Runde** fragt es ab, oder die Karten eines Themas, die zu keinem Tagespensum zählen
-- Ein **Abgleich** bringt eine **Vokabeldatei** in die Karten einer **Sprache**; eine Karte aus ihr kennt den Schlüssel ihrer Vokabel
+- Eine Sprache und ein **Fach** haben an jedem Tag ihr eigenes **Tagespensum**; eine **Runde** fragt es ab, oder die Karten eines Themas bzw. **Schlagworts**, die zu keinem **Tagespensum** zählen
+- Eine Karte erzeugt eine oder mehrere **Teilfragen**; jede **Teilfrage** hat ihre eigene Planung und ihr eigenes Protokoll
+- Ein **Abgleich** bringt eine **Vokabeldatei** in die Karten einer Sprache oder eine **Lerndatei** in die Karten eines **Fachs** bzw. einer Sprache; jede Karte kennt ihren Schlüssel
 - Karten mit einer gemeinsamen **Wurzel** bilden eine **Wortfamilie**
 - Der **Lernstand** geht den umgekehrten Weg des **Abgleichs**: aus den Karten in eine neue Fassung der **Vokabeldatei**, zugeordnet über dieselben Schlüssel
-- Die **Ablage** hält die Anhänge der **Sessions** und die Fotos der **Gründe**, je mit ihrer Höchstzahl
+- Die **Ablage** hält die Anhänge der Sessions, die Fotos der **Gründe** und die **Lernbilder** aus **Lernen**, je mit ihrer Höchstzahl
 
 ## Flagged ambiguities
 
-- „Karte“ ist im Vokabeltrainer schon vergeben (Karteikarte); ein **Grund** heißt deshalb nie Karte.
+- „Karte“ ist im Vokabeltrainer und in **Lernen** schon vergeben (Karteikarte); ein **Grund** heißt deshalb nie Karte.
 - „Session“ ist in Sprachen eine Unterrichtsstunde; das Üben der Karten heißt deshalb **Runde**, nie Session.
-- Das Foto eines **Grundes** ist kein Anhang; beide liegen in der **Ablage**.
+- Das Foto eines **Grundes** und ein **Lernbild** sind keine Anhänge; alle drei liegen getrennt gezählt in der **Ablage**.
+- **Anspruch** (leicht/mittel/schwer einer Übungsform) ist keine **Energie** (Routinen/To-dos) und keine FSRS-Schwierigkeit.
+- **Schlagwörter** gehören nur zu **Lernen** und mischen sich nie mit den gemeinsamen Tags von Routinen, To-dos, Zielen und Notizen.
+- „Lernstand“ meint nur `status` und `fehler_zaehler` in der **Vokabeldatei**, nicht die FSRS-Planung einer **Teilfrage**.

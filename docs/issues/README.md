@@ -1,6 +1,6 @@
 # Slices
 
-Vertikale Slices aus [SPEC.md](../../SPEC.md). Jede Datei entspricht einem GitHub-Issue mit derselben Nummer; Sammel-Issues: #29 **EmilysHub v1** (Etappen 1–7), #49 **EmilysHub v1.1** (Etappe 8), #64 **Etappe 10**, #77 **Etappe 11**, #85 **Etappe 12**, #86 **Etappe 13**, #110 **Etappe 14**, #122 **Etappe 15**, #135 **Etappe 16**, #142 **Etappe 17**, #160 **Etappe 18**, #167 **Etappe 19** und #182 **Etappe 20**; Etappe 9 hat keins.
+Vertikale Slices aus [SPEC.md](../../SPEC.md). Jede Datei entspricht einem GitHub-Issue mit derselben Nummer; Sammel-Issues: #29 **EmilysHub v1** (Etappen 1–7), #49 **EmilysHub v1.1** (Etappe 8), #64 **Etappe 10**, #77 **Etappe 11**, #85 **Etappe 12**, #86 **Etappe 13**, #110 **Etappe 14**, #122 **Etappe 15**, #135 **Etappe 16**, #142 **Etappe 17**, #160 **Etappe 18**, #167 **Etappe 19**, #182 **Etappe 20** und #194 **Etappe 21**; Etappe 9 hat keins.
 
 ## Etappe 1 – Grundgerüst & Sicherheit
 
@@ -288,6 +288,34 @@ Aus der Durchsicht von Code und App vom 01.12.2026; die Nutzerin hat zwei der vo
 | 185 | [Tracking: schwere Einträge als Vorschlag einer Anstrengung](185-tracking-vorschlag-aus-energie.md) | 🤖 | 183 |
 | 186 | [Eingang: erkannten Termin in einem Tippen als To-do anlegen](186-eingang-todo-mit-einem-tippen.md) | 🤖 | – |
 | 189 | [Heute: großer Knopf für Morgen- und Abendeintrag](189-heute-tracking-knopf.md) | 🤖 | – |
+
+## Etappe 21 – Bereich Lernen & Grammatik in Sprachen
+
+Abgestimmt im `/grill-with-docs`-Interview am 07.12.2026 (23 Entscheidungen, Glossar in [CONTEXT.md](../../CONTEXT.md), [ADR 0005](../adr/0005-lernen-beside-sprachen-shared-engine.md), [ADR 0006](../adr/0006-review-logs-in-backup-record-of-their-own.md), [ADR 0007](../adr/0007-lernbilder-in-ablage-single-file-backup.md)). Spezifikations- und Sammel-Issue #194. #195 und #196 sind sofort startbar; alle weiteren Abhängigkeitskanten stehen auch nativ auf GitHub.
+
+| # | Slice | Art | Blockiert durch |
+|---|---|---|---|
+| 195 | [Backup: Gepuffertes Schreiben & Antwort-Protokolle als eigenen Record auslagern (ADR 0006)](195-backup-protokolle-eigener-record.md) | 🤖 | – |
+| 196 | [Lernkern: Gemeinsame FSRS-6-, Teilfragen-, Runden-Logik & Zufalls-Naht herauslösen](196-lernkern-fsrs-teilfragen-runden.md) | 🤖 | – |
+| 197 | [Lernen: Grundgerüst unter Sonstiges mit Fächern, Themen, Lückentext-Karten & Üben](197-lernen-grundgeruest-lueckentext.md) | 🤖 | 195, 196 |
+| 198 | [Lernen: Prüfungen, bereichsinterne Schlagwörter & Auswertung](198-lernen-pruefungen-schlagwoerter-auswertung.md) | 🤖 | 197 |
+| 199 | [Lernen: Einbindung in Heute, Routinen, Ziele, Wochenrückblick & eigene Pausen-Grenzen](199-lernen-integration-heute-routinen-ziele-grenzen.md) | 🤖 | 198 |
+| 200 | [Lernen: JSON-Lerndatei-Abgleich (stabile Schlüssel, „Neu einplanen“) & Notiz-Übernahme](200-lernen-lerndatei-abgleich-notizen.md) | 🤖 | 198 |
+| 201 | [Tools: Deterministische PC-Konverter für CSV/Calc und Anki .apkg → Lerndatei](201-tools-konverter-csv-anki.md) | 🤖 | 200 |
+| 202 | [Sprachen: Planung auf Teilfragen-Struktur umstellen (Migration, Alt-Backups & py-fsrs-Export)](202-sprachen-migration-teilfragen.md) | 🤖 | 195, 196 |
+| 203 | [Sprachen: Grammatik-Lückentext (strenge Vokalzeichen & Endungs-Chips) & Zielsprache in der Hör-Abfrage](203-sprachen-grammatik-lueckentext-vokalzeichen.md) | 🤖 | 202 |
+| 204 | [Beide: Kartentyp Reihenfolge & Ablauf (Physiologie/Notfall-Algorithmen & Satzbau aus Beispielsatz)](204-kartentyp-reihenfolge-ablauf.md) | 🤖 | 200, 202 |
+| 205 | [Lernen: Symptom-Screening & Differentialdiagnose (Red-Flag-Ampel, schrittweise Aufdeckung, Leitlinien-Hinweis)](205-lernen-symptom-screening-differentialdiagnose.md) | 🤖 | 200 |
+| 206 | [Beide: Tabellen- und Paradigmenkarten (zeilen- & zellenweise ohne Verraten)](206-kartentyp-tabellen-paradigmen.md) | 🤖 | 200, 202 |
+| 207 | [Lernen: Regelkreise & Vorhersagen (Prediction Tables DR/RR/SS auf Compose Canvas)](207-lernen-regelkreise-prediction-tables.md) | 🤖 | 200 |
+| 208 | [Lernen: Generator-Rahmen (Lösungsbeispiele & 3–5er Mini-Serie) + Physiologie- & Notfall-Score-Generatoren](208-lernen-generatoren-physiologie-notfall.md) | 🤖 | 197 |
+| 209 | [Lernen & Tools: Pharmakologie INN-Wirkstoffstamm-Generator + BfArM/WIdO-ATC-PC-Konverter](209-lernen-tools-pharma-inn-atc.md) | 🤖 | 200, 208 |
+| 210 | [Sprachen: Arabisch-Generatoren (Verbformen inkl. Form VIII & Zahl/Gezähltes + Vokabeldatei-Felder)](210-sprachen-generatoren-arabisch.md) | 🤖 | 203, 208 |
+| 211 | [Beide: Vertiefungs-Kartentypen (Erklärkarten, Fehler finden, Fallbeispiele) & Tageslimit für Anspruch = schwer](211-beide-vertiefung-erklaeren-fehler-faelle.md) | 🤖 | 200, 202 |
+| 212 | [Beide: Leichtes Üben (Auswahl ohne FSRS), gemischte Themen-Runde, Vorab-Fragen & Themen-Voraussetzungen](212-beide-auswahl-mischen-vorab-voraussetzungen.md) | 🤖 | 198, 202 |
+| 213 | [Lernen: Offline-Sprachausgabe & augenschonender Hör-Modus (Standard Deutsch + Überschreibung je Fach/Thema)](213-lernen-offline-sprachausgabe-hoermodus.md) | 🤖 | 197 |
+| 214 | [Lernen: Lernbilder in der Ablage & Bildverdeckung am Handy (ADR 0007)](214-lernen-lernbilder-bildverdeckung.md) | 🤖 | 197 |
+| 215 | [Lernen & Tools: Gehärteter 2-Pass-.zip-Abgleich für Lernbilder & Anki-Image-Occlusion-Konverter](215-lernen-tools-zip-abgleich-anki-occlusion.md) | 🤖 | 201, 214 |
 
 ## Einzeltickets
 
