@@ -37,6 +37,8 @@ import de.emilyshub.languages.LessonEditing
 import de.emilyshub.languages.Rating
 import de.emilyshub.languages.TeacherDraft
 import de.emilyshub.languages.TeacherEditing
+import de.emilyshub.languages.FakeCardAudioPlayer
+import de.emilyshub.languages.FakeVocabFolder
 import de.emilyshub.languages.VocabFile
 import de.emilyshub.languages.VocabFiles
 import de.emilyshub.languages.VowelMarksHidden
@@ -1452,6 +1454,121 @@ class VocabularyScreenTest {
         }
         assertEquals(false, runBlocking { app.flashcards.rootsShown(arabic).first() })
         assertEquals("one saved stays", "ك-ت-ب", cardOf(arabic, "كِتَاب").root)
+    }
+
+    @Test
+    fun `Vokabelordner abgleichen imports audio and plays it on front, on reverse reveal, via button, and in editor`() {
+        val arabic = language("Arabisch")
+        val coffeeMp3 = FakeCardAudioPlayer.validBytes("v0039")
+        app.vocabFolders["content://tutor"] = FakeVocabFolder().apply {
+            putText(
+                "vokabeln.json",
+                """
+                {"vokabeln": [
+                  {"id": "v0039", "ar_unvokalisiert": "قهوة", "ar_vokalisiert": "قَهْوَةٌ", "bedeutung": "der Kaffee", "audio": "audio/v0039.mp3"}
+                ]}
+                """.trimIndent(),
+            )
+            put("audio/v0039.mp3", coffeeMp3)
+        }
+
+        launchApp().use { scenario ->
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Vokabelordner abgleichen").performClick()
+            val request = scenario.pickFile(Uri.parse("content://tutor"))
+            assertEquals(Intent.ACTION_OPEN_DOCUMENT_TREE, request.action)
+            compose.onNodeWithText("1 neu · 0 geändert · 0 unverändert").assertIsDisplayed()
+            compose.onNodeWithText("1 neue Audiodatei").assertIsDisplayed()
+            compose.onNodeWithText("Übernehmen").performClick()
+            compose.waitForIdle()
+            assertEquals("Angelegt: 1 · geändert: 0 · Audio: 1", ShadowToast.getTextOfLatestToast())
+
+            // Card editor plays imported MP3 even without a TTS voice.
+            compose.onNodeWithText("قَهْوَةٌ").performClick()
+            compose.onNodeWithContentDescription("Vorlesen").performClick()
+            assertEquals(listOf(FakeCardAudioPlayer.Played(coffeeMp3, 1f)), app.cardAudioPlayer.played)
+            compose.onNodeWithContentDescription("Zurück").performClick()
+
+            // Normal practice (Hinrichtung): auto-plays on front, replays on button, silent on reveal.
+            app.cardAudioPlayer.played.clear()
+            compose.onNode(hasText("Üben") and hasClickAction()).performClick()
+            compose.onNodeWithText("قَهْوَةٌ").assertIsDisplayed()
+            assertEquals(listOf(FakeCardAudioPlayer.Played(coffeeMp3, 1f)), app.cardAudioPlayer.played)
+            compose.onNodeWithContentDescription("Vorlesen").performClick()
+            assertEquals(2, app.cardAudioPlayer.played.size)
+            compose.onNodeWithText("Aufdecken").performClick()
+            assertEquals("uncovering front does not auto-play again", 2, app.cardAudioPlayer.played.size)
+            compose.onNodeWithText("Gut").performClick()
+            compose.onNodeWithText("Zurück").performClick()
+        }
+
+        // Next day: reverse direction (Rückrichtung) is silent while covered and auto-plays on Aufdecken.
+        app.clock.now = app.clock.now.plus(1, ChronoUnit.DAYS)
+        app.cardAudioPlayer.played.clear()
+        launchApp().use {
+            openLanguages()
+            compose.onNode(hasText("Üben") and hasClickAction()).performClick()
+            compose.onNodeWithText("Rückrichtung").assertIsDisplayed()
+            compose.onNodeWithText("der Kaffee").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Vorlesen").assertDoesNotExist()
+            assertTrue("reverse stays silent before reveal", app.cardAudioPlayer.played.isEmpty())
+
+            compose.onNodeWithText("Aufdecken").performClick()
+            compose.onNodeWithText("قَهْوَةٌ").assertIsDisplayed()
+            assertEquals(listOf(FakeCardAudioPlayer.Played(coffeeMp3, 1f)), app.cardAudioPlayer.played)
+            compose.onNodeWithContentDescription("Vorlesen").performClick()
+            assertEquals(2, app.cardAudioPlayer.played.size)
+        }
+    }
+
+    @Test
+    fun `Hör-Abfrage plays imported MP3 with Langsamer without TTS and shows cards without audio in reading mode`() {
+        val arabic = language("Arabisch")
+        val coffeeMp3 = FakeCardAudioPlayer.validBytes("v0039")
+        app.vocabFolders["content://tutor"] = FakeVocabFolder().apply {
+            putText(
+                "vokabeln.json",
+                """
+                {"vokabeln": [
+                  {"id": "v0039", "ar_unvokalisiert": "قهوة", "ar_vokalisiert": "قَهْوَةٌ", "bedeutung": "der Kaffee", "audio": "audio/v0039.mp3"},
+                  {"id": "v0040", "ar_unvokalisiert": "بيت", "bedeutung": "das Haus", "audio": null}
+                ]}
+                """.trimIndent(),
+            )
+            put("audio/v0039.mp3", coffeeMp3)
+        }
+        runBlocking {
+            val read = app.flashcards.readVocabFolder("content://tutor") as VocabFile.Read
+            app.flashcards.takeOver(arabic, read.vocabs, emptySet(), bothWays = false, folderAddress = "content://tutor")
+        }
+
+        launchApp().use {
+            openLanguage("Arabisch")
+            tab("Karten").performClick()
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Abfrage: lesen").performClick()
+            compose.onNode(hasText("Hören") and hasAnyAncestor(isDialog())).performClick()
+            compose.onNode(hasText("Üben") and hasClickAction()).performClick()
+
+            // First card has MP3: hidden front, auto-played at 1.0, Langsamer at 0.7.
+            compose.onNodeWithText("قَهْوَةٌ").assertDoesNotExist()
+            compose.onNodeWithText("Nochmal hören").assertIsDisplayed()
+            assertEquals(listOf(FakeCardAudioPlayer.Played(coffeeMp3, 1f)), app.cardAudioPlayer.played)
+            compose.onNodeWithText("Langsamer").performClick()
+            assertEquals(
+                listOf(FakeCardAudioPlayer.Played(coffeeMp3, 1f), FakeCardAudioPlayer.Played(coffeeMp3, 0.7f)),
+                app.cardAudioPlayer.played,
+            )
+            compose.onNodeWithText("Aufdecken").performClick()
+            compose.onNodeWithText("قَهْوَةٌ").assertIsDisplayed()
+            compose.onNodeWithText("Gut").performClick()
+
+            // Second card has no MP3 and no TTS voice: falls back cleanly to reading mode.
+            compose.onNodeWithText("بيت").assertIsDisplayed()
+            compose.onNodeWithText("Nochmal hören").assertDoesNotExist()
+        }
     }
 
     private fun rootCard(languageId: Long, front: String, back: String, root: String) =

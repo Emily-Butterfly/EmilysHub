@@ -254,6 +254,52 @@ class VocabProgressTest {
         }
     }
 
+    @Test
+    fun `audio paths, null audio, and newly assigned ids stay untouched when writing Lernstand`() {
+        val file = """
+            {
+              "meta": {
+                "sprache": "Modernes Hocharabisch (Fusha)",
+                "gesamt_bekannt": 0,
+                "gesamt_neu": 2
+              },
+              "vokabeln": [
+                {
+                  "id": "v0039",
+                  "ar_unvokalisiert": "كتب",
+                  "ar_vokalisiert": "كَتَبَ / يَكْتُبُ",
+                  "bedeutung": "schreiben",
+                  "status": "neu",
+                  "fehler_zaehler": 0,
+                  "audio": "audio/v0039.mp3"
+                },
+                {
+                  "id": "v0040",
+                  "ar_unvokalisiert": "قهوة",
+                  "bedeutung": "der Kaffee",
+                  "audio": null
+                }
+              ]
+            }
+        """.trimIndent()
+        val written = write(
+            file,
+            // Card still keyed by unvocalised writing before the tutor assigned v0039.
+            card(1, "كتب", interval = Card.SURE_DAYS) to listOf(review(1, Rating.Good)),
+            card(2, "v0040", interval = 3) to listOf(review(2, Rating.Again, minute = 0), review(2, Rating.Again, minute = 1)),
+        ) as ProgressFile.Written
+
+        assertEquals(2, written.vocabs)
+        assertTrue(written.text.contains(""""audio": "audio/v0039.mp3""""))
+        assertTrue(written.text.contains(""""audio": null"""))
+        assertTrue(written.text.contains(""""id": "v0039""""))
+        assertTrue(written.text.contains(""""status": "bekannt""""))
+        assertTrue(written.text.contains(""""status": "in_arbeit""""))
+        assertTrue(written.text.contains(""""fehler_zaehler": 1"""))
+        assertTrue(written.text.contains(""""gesamt_bekannt": 1"""))
+        assertTrue(written.text.contains(""""gesamt_neu": 0"""))
+    }
+
     private fun card(id: Long, key: String, interval: Int? = null) = Card(
         id = id,
         languageId = 1,

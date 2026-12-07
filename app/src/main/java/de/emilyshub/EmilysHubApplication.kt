@@ -35,11 +35,17 @@ import de.emilyshub.island.IslandClipboard
 import de.emilyshub.island.IslandWrites
 import de.emilyshub.island.RawKey
 import de.emilyshub.island.SystemFingerprint
+import de.emilyshub.languages.AndroidCardAudioPlayer
+import de.emilyshub.languages.CardAudio
+import de.emilyshub.languages.CardAudioPlayer
+import de.emilyshub.languages.CardAudioStore
+import de.emilyshub.languages.DocumentVocabFolder
 import de.emilyshub.languages.Flashcards
 import de.emilyshub.languages.Languages
 import de.emilyshub.languages.LessonDocuments
 import de.emilyshub.languages.LessonFiles
 import de.emilyshub.languages.PhoneLessonDocuments
+import de.emilyshub.languages.VocabFolder
 import de.emilyshub.languages.Workloads
 import de.emilyshub.ledger.Ledger
 import de.emilyshub.ledger.Subscriptions
@@ -147,6 +153,7 @@ open class EmilysHubApplication : Application(), Hub {
     private val databaseKeyFile get() = File(noBackupFilesDir, "database.key")
     private val attachmentKeyFile get() = File(noBackupFilesDir, "attachments.key")
     private val attachmentsFolder get() = File(filesDir, "attachments")
+    private val cardAudioFolder get() = File(filesDir, "card-audio")
 
     /** Opens the Doku's database with its key in raw form, once the Doku password or the fingerprint set it free. */
     protected open val openDokuDatabase: (RawKey) -> DokuDatabase = { rawKey -> DokuDatabase.open(this, rawKey) }
@@ -196,6 +203,9 @@ open class EmilysHubApplication : Application(), Hub {
     /** The phone's speech output (#157), bound only once a card is to be read or a voice chosen. */
     override val speech: Speech by lazy { AndroidSpeech(this) }
 
+    /** Plays and validates imported local audio files of vocabulary cards in memory (SPEC.md §9, §15). */
+    open val cardAudioPlayer: CardAudioPlayer by lazy { AndroidCardAudioPlayer(io) }
+
     /**
      * The key the lessons' attachments are encrypted with: random, kept in a file only sealed with the Keystore key of
      * the database, like the database's own. Touches the Keystore and disk: never on the main thread.
@@ -232,6 +242,9 @@ open class EmilysHubApplication : Application(), Hub {
     /** The folder at [address] the images of Mein Warum go to when they are several (SPEC.md §18). */
     protected open fun pictureFolderAt(address: String): BackupFolder = DocumentFolder(this, address.toUri(), "image/png")
 
+    /** A workspace folder at [address] holding `vokabeln.json` and its audio files (SPEC.md §15). */
+    protected open fun vocabFolderAt(address: String): VocabFolder = DocumentVocabFolder(this, address.toUri(), io)
+
     /** Where receivers and the alarm finish their work once they are gone, and where the app starts up. */
     open val background: CoroutineScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default +
@@ -245,7 +258,7 @@ open class EmilysHubApplication : Application(), Hub {
     final override val data: HubData by lazy {
         HubData(
             open = ::openDatabase,
-            files = phoneDataFiles(this, databaseKeyFile, attachmentKeyFile, attachmentsFolder),
+            files = phoneDataFiles(this, databaseKeyFile, attachmentKeyFile, attachmentsFolder, cardAudioFolder),
             setAsideFolder = File(noBackupFilesDir, "set-aside"),
             clock = clock,
             io = io,
@@ -321,15 +334,28 @@ open class EmilysHubApplication : Application(), Hub {
     /** The Abos of the household book (SPEC.md §13). */
     final override val subscriptions: Subscriptions by lazy { Subscriptions({ database }, clock, io, onChange = ::updateReminders) }
 
+    private val sharedAttachmentKey: () -> SecretKey = {
+        synchronized(attachmentKeyLock) { attachmentKeyRead ?: attachmentKey().also { attachmentKeyRead = it } }
+    }
+
     /** Sprachen (SPEC.md §15). */
     final override val lessonFiles: LessonFiles by lazy {
-        val key = { synchronized(attachmentKeyLock) { attachmentKeyRead ?: attachmentKey().also { attachmentKeyRead = it } } }
-        LessonFiles(Vault(AttachmentStore({ attachmentsFolder }, key), lessonDocuments, io), io)
+        LessonFiles(Vault(AttachmentStore({ attachmentsFolder }, sharedAttachmentKey), lessonDocuments, io), io)
+    }
+
+    /** Local encrypted audio files of vocabulary cards (SPEC.md §15), kept apart from backups. */
+    private val cardAudio: CardAudio by lazy {
+        CardAudio(CardAudioStore({ cardAudioFolder }, sharedAttachmentKey), cardAudioPlayer, io)
     }
 
     final override val languages: Languages by lazy { Languages({ database }, clock, lessonFiles, io) }
     final override val flashcards: Flashcards by lazy {
-        Flashcards({ database }, clock, lessonDocuments, io, Workloads({ database }, clock, io, onDone = { routines.doneByVocabulary(it) }))
+        Flashcards(
+            { database }, clock, lessonDocuments, io,
+            Workloads({ database }, clock, io, onDone = { routines.doneByVocabulary(it) }),
+            cardAudio = cardAudio,
+            vocabFolderAt = ::vocabFolderAt,
+        )
     }
 
     final override val search: Search by lazy { Search({ database }, io) }
@@ -349,7 +375,10 @@ open class EmilysHubApplication : Application(), Hub {
             attachments = lessonFiles.vault,
             io = io,
             iterations = backupIterations,
-            onRestore = ::updateReminders,
+            onRestore = {
+                flashcards.clearCardAudio()
+                updateReminders()
+            },
         )
     }
 
@@ -448,6 +477,7 @@ open class EmilysHubApplication : Application(), Hub {
         // What a crash or an editor left without saving left behind in the Ablage (SPEC.md §15, §18).
         background.launch {
             lessonFiles.vault.clearUp(database)
+            flashcards.clearUpCardAudio()
             CameraShot.clearStale(this@EmilysHubApplication)
         }
     }

@@ -47,8 +47,16 @@ import de.emilyshub.ui.launchNow
  * changed, it says so and offers nothing to take.
  */
 @Composable
-fun VocabFilePreviewDialog(flashcards: Flashcards, languageId: Long, read: VocabFile.Read, onDismiss: () -> Unit) {
-    val plan by produceState<Reconciliation?>(null, flashcards, languageId, read) { value = flashcards.reconciliation(languageId, read.vocabs) }
+fun VocabFilePreviewDialog(
+    flashcards: Flashcards,
+    languageId: Long,
+    read: VocabFile.Read,
+    onDismiss: () -> Unit,
+    folderAddress: String? = null,
+) {
+    val plan by produceState<Reconciliation?>(null, flashcards, languageId, read, folderAddress) {
+        value = flashcards.reconciliation(languageId, read.vocabs, folderAddress)
+    }
     var leftOut by rememberSaveable { mutableStateOf(emptySet<Int>()) }
     var bothWays by rememberSaveable { mutableStateOf(true) }
     var showAdded by rememberSaveable { mutableStateOf(false) }
@@ -61,7 +69,7 @@ fun VocabFilePreviewDialog(flashcards: Flashcards, languageId: Long, read: Vocab
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.vocab_file_sync)) },
+        title = { Text(stringResource(if (folderAddress != null) R.string.vocab_folder_sync else R.string.vocab_file_sync)) },
         text = {
             Column(
                 Modifier
@@ -70,7 +78,7 @@ fun VocabFilePreviewDialog(flashcards: Flashcards, languageId: Long, read: Vocab
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (shown == null) return@Column
-                if (shown.upToDate && shown.refused.isEmpty()) {
+                if (shown.upToDate && shown.refused.isEmpty() && shown.missingAudio.isEmpty() && shown.unplayableAudio.isEmpty()) {
                     Text(stringResource(R.string.vocab_file_up_to_date), style = MaterialTheme.typography.titleMedium)
                 } else {
                     Text(
@@ -121,7 +129,7 @@ fun VocabFilePreviewDialog(flashcards: Flashcards, languageId: Long, read: Vocab
                     onClick = {
                         taking = true
                         scope.launchNow {
-                            val taken = flashcards.takeOver(languageId, read.vocabs, leftOut, bothWays)
+                            val taken = flashcards.takeOver(languageId, read.vocabs, leftOut, bothWays, folderAddress)
                             tellTaken(context, taken)
                             onDismiss()
                         }
@@ -137,9 +145,14 @@ fun VocabFilePreviewDialog(flashcards: Flashcards, languageId: Long, read: Vocab
     )
 }
 
-/** Says how many cards were made and how many changed. */
+/** Says how many cards were made and how many changed (and how many audio files were imported, if any). */
 private fun tellTaken(context: Context, taken: VocabsTaken) {
-    Toast.makeText(context, context.getString(R.string.vocab_file_taken, taken.created, taken.changed), Toast.LENGTH_LONG).show()
+    val text = if (taken.audioImported > 0) {
+        context.getString(R.string.vocab_file_taken_with_audio, taken.created, taken.changed, taken.audioImported)
+    } else {
+        context.getString(R.string.vocab_file_taken, taken.created, taken.changed)
+    }
+    Toast.makeText(context, text, Toast.LENGTH_LONG).show()
 }
 
 /** Why a Vokabeldatei picked, [file], is not taken over: it was refused, or none of its entries reads as a vocable. */
@@ -149,17 +162,18 @@ fun VocabFileRefusedDialog(file: VocabFile, onDismiss: () -> Unit) {
         VocabFile.TooLarge -> stringResource(R.string.vocab_file_too_large)
         VocabFile.TooMany -> stringResource(R.string.vocab_file_too_many)
         VocabFile.NotVocabFile -> stringResource(R.string.vocab_file_not_vocab_file)
+        VocabFile.MissingInFolder -> stringResource(R.string.vocab_file_missing_in_folder)
         is VocabFile.Read -> stringResource(R.string.vocab_file_none)
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.vocab_file_sync)) },
+        title = { Text(stringResource(if (file == VocabFile.MissingInFolder) R.string.vocab_folder_sync else R.string.vocab_file_sync)) },
         text = { Text(text) },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
     )
 }
 
-/** What of [read] is not taken over: entries that do not read, keys that stand twice, fronts taken, and the topics to be made. */
+/** What of [read] is not taken over: entries that do not read, keys that stand twice, fronts taken, audio issues, and topics/audio to be added. */
 @Composable
 private fun Hints(read: VocabFile.Read, plan: Reconciliation) {
     if (read.unreadable.isNotEmpty()) {
@@ -173,6 +187,15 @@ private fun Hints(read: VocabFile.Read, plan: Reconciliation) {
     }
     if (plan.newTopics.isNotEmpty()) {
         Muted(pluralStringResource(R.plurals.vocab_file_new_topics, plan.newTopics.size, plan.newTopics.size, plan.newTopics.joinToString(", ")))
+    }
+    if (plan.addedAudio > 0) {
+        Muted(pluralStringResource(R.plurals.vocab_file_added_audio, plan.addedAudio, plan.addedAudio))
+    }
+    if (plan.missingAudio.isNotEmpty()) {
+        Muted(pluralStringResource(R.plurals.vocab_file_missing_audio, plan.missingAudio.size, plan.missingAudio.size, plan.missingAudio.joinToString(", ") { it.audio ?: it.front }))
+    }
+    if (plan.unplayableAudio.isNotEmpty()) {
+        Muted(pluralStringResource(R.plurals.vocab_file_unplayable_audio, plan.unplayableAudio.size, plan.unplayableAudio.size, plan.unplayableAudio.joinToString(", ") { it.audio ?: it.front }))
     }
 }
 
@@ -206,4 +229,5 @@ private fun labelOf(field: VocabField): Int = when (field) {
     VocabField.Note -> R.string.vocab_file_field_note
     VocabField.Topic -> R.string.vocab_file_field_topic
     VocabField.Root -> R.string.vocab_file_field_root
+    VocabField.Audio -> R.string.vocab_file_field_audio
 }

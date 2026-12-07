@@ -78,5 +78,25 @@ class VocabFileTest {
         assertEquals(1, (read("\uFEFF{\"vokabeln\": [{\"ar_unvokalisiert\": \"كتب\", \"bedeutung\": \"schreiben\"}]}") as VocabFile.Read).vocabs.size)
     }
 
+    @Test
+    fun `an optional relative audio path is read, null stays absent, and unsafe paths are ignored`() {
+        val file = read(
+            """
+            {"vokabeln": [
+              {"id": "v0039", "ar_unvokalisiert": "كتب", "bedeutung": "schreiben", "audio": "audio/v0039.mp3"},
+              {"id": "v0040", "ar_unvokalisiert": "قهوة", "bedeutung": "der Kaffee", "audio": null},
+              {"id": "v0041", "ar_unvokalisiert": "بيت", "bedeutung": "das Haus", "audio": "audio\\v0041.mp3"},
+              {"id": "v0042", "ar_unvokalisiert": "شمس", "bedeutung": "die Sonne", "audio": "../secret.mp3"},
+              {"id": "v0043", "ar_unvokalisiert": "قمر", "bedeutung": "der Mond", "audio": "/abs/v0043.mp3"}
+            ]}
+            """,
+        ) as VocabFile.Read
+
+        assertEquals(
+            listOf("audio/v0039.mp3", null, "audio/v0041.mp3", null, null),
+            file.vocabs.map { it.audio },
+        )
+    }
+
     private fun read(json: String): VocabFile = VocabFiles.read(json.trimIndent().toByteArray())
 }

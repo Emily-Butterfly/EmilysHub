@@ -14,7 +14,10 @@ import de.emilyshub.doku.DokuDatabase
 import de.emilyshub.doku.FakeFingerprint
 import de.emilyshub.doku.testDokuDatabase
 import de.emilyshub.island.RawKey
+import de.emilyshub.languages.FakeCardAudioPlayer
 import de.emilyshub.languages.FakeLessonDocuments
+import de.emilyshub.languages.FakeVocabFolder
+import de.emilyshub.languages.VocabFolder
 import de.emilyshub.places.FakeLocation
 import de.emilyshub.places.FakeWifi
 import de.emilyshub.reminders.FakeRinger
@@ -78,6 +81,9 @@ class TestApplication : EmilysHubApplication() {
     /** A speech output with the voices a test gives it, which keeps what it reads aloud. */
     override val speech = FakeSpeech()
 
+    /** In-memory card audio player for tests, validating MP3-prefixed bytes and recording playback. */
+    override val cardAudioPlayer = FakeCardAudioPlayer()
+
     /** Stands in for the key sealed with the Android Keystore key, which only exists on a device. */
     private val attachmentKeyForTests = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
     override val attachmentKey = { attachmentKeyForTests }
@@ -111,6 +117,10 @@ class TestApplication : EmilysHubApplication() {
     /** The folders the images of Mein Warum went to, by their addresses. */
     val pictureFolders = mutableMapOf<String, FakeBackupFolder>()
     override fun pictureFolderAt(address: String): BackupFolder = pictureFolders.getOrPut(address) { FakeBackupFolder("Bilder") }
+
+    /** Workspace folders picked for Vokabelordner abgleichen, by their addresses. */
+    val vocabFolders = mutableMapOf<String, FakeVocabFolder>()
+    override fun vocabFolderAt(address: String): VocabFolder = vocabFolders[address] ?: VocabFolder.Empty
 
     /** Whether Android lets the app fill the screen with a reminder ([ShadowFullScreenIntents]); not until a test says. */
     var fullScreenAlarmsAllowed = false

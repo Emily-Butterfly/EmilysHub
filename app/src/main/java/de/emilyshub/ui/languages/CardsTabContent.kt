@@ -110,6 +110,7 @@ internal fun CardsTabContent(
     val answering by remember(flashcards, languageId) { flashcards.answering(languageId) }.collectAsState(initial = Answering())
     // The phone's voices without network, for the Hör-Abfrage (#175): asked only once a voice is chosen.
     val voices = if (speech != null && answering.voice != null) rememberOfflineVoices(speech) else null
+    val hasAnyAudio by remember(flashcards, languageId) { flashcards.observeHasAnyAudio(languageId) }.collectAsState(initial = false)
     val today by remember(day) { day.dates() }.collectAsState(initial = day.today())
     val workload by remember(flashcards, day, languageId) { day.dates().flatMapLatest { flashcards.workloads.of(languageId, it) } }
         .collectAsState(initial = null)
@@ -130,21 +131,39 @@ internal fun CardsTabContent(
     // A file picked and read, to look at before its cards are made; not kept past the screen.
     var picked by remember { mutableStateOf<CardFile?>(null) }
     val scope = rememberCoroutineScope()
-    // A Vokabeldatei picked and read, to look at before it is taken over (#165); not kept past the screen.
+    // A Vokabeldatei (or workspace folder) picked and read, to look at before it is taken over (#165); not kept past the screen.
     var pickedVocabs by remember { mutableStateOf<VocabFile?>(null) }
+    var pickedVocabFolder by remember { mutableStateOf<String?>(null) }
     // A file of cards; one that holds a Vokabeldatei is taken for one, so that either way to pick it leads there.
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launchNow {
                 when (val vocabs = flashcards.readVocabFile(uri.toString())) {
                     VocabFile.NotVocabFile -> picked = flashcards.readFile(uri.toString())
-                    else -> pickedVocabs = vocabs
+                    else -> {
+                        pickedVocabFolder = null
+                        pickedVocabs = vocabs
+                    }
                 }
             }
         }
     }
     val pickVocabs = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launchNow { pickedVocabs = flashcards.readVocabFile(uri.toString()) }
+        if (uri != null) {
+            scope.launchNow {
+                pickedVocabFolder = null
+                pickedVocabs = flashcards.readVocabFile(uri.toString())
+            }
+        }
+    }
+    val pickVocabFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            val address = uri.toString()
+            scope.launchNow {
+                pickedVocabFolder = address
+                pickedVocabs = flashcards.readVocabFolder(address)
+            }
+        }
     }
     // The Vokabeldatei picked to write the Lernstand into (#173), by its address.
     var progressSource by rememberSaveable { mutableStateOf<String?>(null) }
@@ -199,8 +218,8 @@ internal fun CardsTabContent(
                         it != VowelMarksHidden.Never || shown.cards.any { row -> InputText.hasVowelMarks(row.card.front) }
                     },
                     onSetVowelMarks = { settingVowelMarks = true },
-                    // Only while its voice is on the phone; otherwise the practice reads (#175).
-                    listening = answering.listening.takeIf { Listening.offered(answering.voice, voices.orEmpty()) },
+                    // While its voice is on the phone or any card has imported audio; otherwise the practice reads (#175).
+                    listening = answering.listening.takeIf { Listening.offered(answering.voice, voices.orEmpty(), hasAudio = hasAnyAudio) },
                     slowerPercent = answering.slowerPercent,
                     onSetListening = { settingListening = true },
                     onSetSlower = { settingSlower = true },
@@ -211,6 +230,7 @@ internal fun CardsTabContent(
                     onImport = { pick.launch(CARD_FILE_TYPES) },
                     // Known by what it holds, not its name: "vokabeln.json.txt" reads as one too.
                     onSyncVocabs = { pickVocabs.launch(VOCAB_FILE_TYPES) },
+                    onSyncVocabFolder = { pickVocabFolder.launch(null) },
                     onExportLog = { exportingLog = true },
                     onWriteProgress = { pickProgress.launch(VOCAB_FILE_TYPES) },
                 )
@@ -289,8 +309,23 @@ internal fun CardsTabContent(
     progressSource?.let { source -> VocabProgressDialog(flashcards, languageId, source, onDone = { progressSource = null }) }
     when (val file = pickedVocabs) {
         null -> Unit
-        is VocabFile.Read if file.vocabs.isNotEmpty() -> VocabFilePreviewDialog(flashcards, languageId, file, onDismiss = { pickedVocabs = null })
-        else -> VocabFileRefusedDialog(file, onDismiss = { pickedVocabs = null })
+        is VocabFile.Read if file.vocabs.isNotEmpty() -> VocabFilePreviewDialog(
+            flashcards,
+            languageId,
+            file,
+            onDismiss = {
+                pickedVocabs = null
+                pickedVocabFolder = null
+            },
+            folderAddress = pickedVocabFolder,
+        )
+        else -> VocabFileRefusedDialog(
+            file,
+            onDismiss = {
+                pickedVocabs = null
+                pickedVocabFolder = null
+            },
+        )
     }
 
     if (settingNew) {
@@ -433,6 +468,7 @@ private fun CardsMenu(
     onSetAnswering: () -> Unit,
     onImport: () -> Unit,
     onSyncVocabs: () -> Unit,
+    onSyncVocabFolder: () -> Unit,
     onExportLog: () -> Unit,
     onWriteProgress: () -> Unit,
 ) {
@@ -509,6 +545,13 @@ private fun CardsMenu(
                 onClick = {
                     expanded = false
                     onSyncVocabs()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.vocab_folder_sync)) },
+                onClick = {
+                    expanded = false
+                    onSyncVocabFolder()
                 },
             )
             DropdownMenuItem(
