@@ -34,8 +34,22 @@ import kotlin.coroutines.CoroutineContext
 /** What making many cards at once came to: how many were [created], and how many [skipped] as there already. */
 data class CardsMade(val created: Int, val skipped: Int)
 
-/** A card on the tab Karten, with its [topic], if it has one, and whether it hakt ([stuck], #149). */
-data class CardRow(val card: Card, val topic: Topic?, val stuck: Boolean = false) {
+/** A card on the tab Karten, with its [topic], if it has one, whether it hakt ([stuck], #149), and its Teilfragen ([subquestions]). */
+data class CardRow(
+    val card: Card,
+    val topic: Topic?,
+    val stuck: Boolean = false,
+    val subquestions: List<CardPrompt> = CardPrompt.initialFor(card.id, card.bothWays),
+) {
+    /** The day the next of its Teilfragen is due, none while all are new. */
+    val nextDue: LocalDate? get() = CardWithPrompts(card, subquestions).nextDue
+
+    /** Whether any of its Teilfragen was never asked. */
+    val newAnyWay: Boolean get() = CardWithPrompts(card, subquestions).newAnyWay
+
+    /** Whether all of its Teilfragen are "sicher". */
+    val sure: Boolean get() = CardWithPrompts(card, subquestions).sure
+
     /**
      * Whether [query] finds it (SPEC.md §15; #107): every word typed in its front, back, transcription, note or
      * Beispielsatz (#155), in whatever case, and Arabic with or without its vowel marks, as the search over all areas
@@ -106,7 +120,7 @@ data class Workload(val remaining: List<Prompt>, val doneToday: List<Prompt>, va
          * [limit] (#156), the ways it takes on the day, those it [asked] already counted, each once: the longest due
          * first up to it, and new ones only while nothing due waits beyond it, as far as it reaches.
          */
-        fun of(cards: List<Card>, newPerDay: Int, today: LocalDate, limit: Int?, asked: AskedToday, restDay: Boolean = false): Workload {
+        fun of(cards: List<CardWithPrompts>, newPerDay: Int, today: LocalDate, limit: Int?, asked: AskedToday, restDay: Boolean = false): Workload {
             val prompts = cards.flatMap { it.prompts }
             val byKey = prompts.associateBy { it.key }
             val core = SubquestionWorkload.of(
@@ -116,8 +130,17 @@ data class Workload(val remaining: List<Prompt>, val doneToday: List<Prompt>, va
                 limit = limit,
                 asked = CoreAskedToday(asked.inWorkload, asked.wasDue),
                 restDay = restDay,
-                dueOrder = compareBy<Subquestion<PromptKey>>({ it.plan.due }, { it.cardId }, { it.key.reverse }),
-                newOrder = compareBy<Subquestion<PromptKey>>({ it.cardId }, { it.key.reverse }),
+                dueOrder = compareBy<Subquestion<PromptKey>>(
+                    { it.plan.due },
+                    { it.cardId },
+                    { byKey.getValue(it.key).subquestion.position },
+                    { byKey.getValue(it.key).subquestion.id },
+                ),
+                newOrder = compareBy<Subquestion<PromptKey>>(
+                    { it.cardId },
+                    { byKey.getValue(it.key).subquestion.position },
+                    { byKey.getValue(it.key).subquestion.id },
+                ),
             )
             return Workload(
                 remaining = core.remaining.map { byKey.getValue(it.key) },
@@ -168,7 +191,7 @@ data class Workload(val remaining: List<Prompt>, val doneToday: List<Prompt>, va
 data class Missed(val cards: List<Prompt>, val open: Set<PromptKey>) {
     companion object {
         /** Of [cards] and the [reviews] given on [today] in [zone], the ways not known today, by language. */
-        fun of(cards: List<Card>, reviews: List<CardReview>, today: LocalDate, zone: ZoneId): Map<Long, Missed> {
+        fun of(cards: List<CardWithPrompts>, reviews: List<CardReview>, today: LocalDate, zone: ZoneId): Map<Long, Missed> {
             val prompts = cards.flatMap { it.prompts }
             val byKey = prompts.associateBy { it.key }
             val core = MissedSubquestions.of(prompts.map(Prompt::toSubquestion), reviews.map(CardReview::toCoreEntry), today, zone)
@@ -357,14 +380,16 @@ class Flashcards(
     /** The tab Karten of the language [languageId], as it changes; none once it is gone. */
     fun tab(languageId: Long): Flow<CardsTab?> = flow {
         val tab = combine(
-            languages.observeLanguages(), dao.observeOf(languageId), languages.observeTopics(), dao.observeReviewsOf(languageId),
+            languages.observeLanguages(), dao.observeWithPromptsOf(languageId), languages.observeTopics(), dao.observeReviewsOf(languageId),
         ) { all, cards, topics, reviews ->
             val language = all.find { it.id == languageId } ?: return@combine null
             val own = topics.filter { it.languageId == languageId }
             val byId = own.associateBy { it.id }
             val stuck = Stuck.cards(reviews)
             CardsTab(
-                cards = cards.sortedWith(compareBy(InputText.byName) { it.front }).map { CardRow(it, it.topicId?.let(byId::get), it.id in stuck) },
+                cards = cards.sortedWith(compareBy(InputText.byName) { it.card.front }).map {
+                    CardRow(it.card, it.card.topicId?.let(byId::get), it.id in stuck, it.subquestions)
+                },
                 topics = own.sortedWith(compareBy(InputText.byName) { it.name }),
                 newPerDay = language.newCardsPerDay,
                 dailyLimit = language.dailyLimit,
@@ -380,8 +405,8 @@ class Flashcards(
      */
     fun topicCounts(languageId: Long): Flow<Map<Long, TopicCards>> = flow {
         emitAll(
-            dao.observeOf(languageId).map { cards ->
-                cards.filter { it.topicId != null }.groupBy { checkNotNull(it.topicId) }
+            dao.observeWithPromptsOf(languageId).map { cards ->
+                cards.filter { it.card.topicId != null }.groupBy { checkNotNull(it.card.topicId) }
                     .mapValues { (_, own) -> TopicCards(own.size, own.count { it.sure }) }
             },
         )
@@ -398,7 +423,7 @@ class Flashcards(
             languages.observeTopics(),
             languages.observeExams(),
             languages.observeLanguages(),
-            dao.observeAll(),
+            dao.observeAllWithPrompts(),
         ) { topics, exams, all, cards ->
             val (languageId, topicIds) = when (selection) {
                 is CardSelection.OfTopic -> topics.find { it.id == selection.topicId }?.let { it.languageId to setOf(it.id) }
@@ -408,7 +433,7 @@ class Flashcards(
                 CardSelection.Missed -> null
             } ?: return@combine null
             all.find { it.id == languageId }?.takeIf { !it.archived } ?: return@combine null
-            val own = cards.filter { it.topicId in topicIds }.flatMap { it.prompts }
+            val own = cards.filter { it.card.topicId in topicIds }.flatMap { it.prompts }
             val (due, notDue) = own.partition { it.dueOn(today) }
             val (new, later) = notDue.partition { it.new }
             due.sortedWith(Prompt.BY_DUE) + new.sortedWith(Prompt.BY_MADE) + later.sortedWith(Prompt.BY_DUE)
@@ -422,7 +447,7 @@ class Flashcards(
      */
     fun missed(today: LocalDate): Flow<Map<Long, Missed>> = flow {
         val since = today.atStartOfDay(clock.zone).toInstant()
-        val missed = combine(languages.observeLanguages(), dao.observeAll(), dao.observeReviewsSince(since)) { all, cards, reviews ->
+        val missed = combine(languages.observeLanguages(), dao.observeAllWithPrompts(), dao.observeReviewsSince(since)) { all, cards, reviews ->
             val open = all.filterNot { it.archived }.map { it.id }.toSet()
             Missed.of(cards.filter { it.languageId in open }, reviews, today, clock.zone)
         }
@@ -434,7 +459,7 @@ class Flashcards(
      * regularly they were practised and what is due in the days to come (#150), as they change.
      */
     fun summary(languageId: Long, today: LocalDate): Flow<CardsSummary> = flow {
-        val summary = combine(languages.observeLanguages(), dao.observeOf(languageId), dao.observeReviewsOf(languageId)) { all, cards, reviews ->
+        val summary = combine(languages.observeLanguages(), dao.observeWithPromptsOf(languageId), dao.observeReviewsOf(languageId)) { all, cards, reviews ->
             val language = all.find { it.id == languageId }
             val newPerDay = language?.newCardsPerDay ?: Language.NEW_CARDS_DEFAULT
             CardsSummary(
@@ -488,7 +513,12 @@ class Flashcards(
             database().watchingGoals(today) { watch ->
                 watchGoalsOf(saved.languageId, watch)
                 dao.update(clean.applyTo(saved))
-                if (saved.bothWays && !clean.bothWays) dao.deleteReverseReviews(id)
+                if (saved.bothWays && !clean.bothWays) {
+                    dao.deletePrompt(id, CardPrompt.BACK)
+                    dao.deleteReverseReviews(id)
+                } else if (!saved.bothWays && clean.bothWays) {
+                    dao.insertPrompt(CardPrompt(cardId = id, promptKey = CardPrompt.BACK, position = 1))
+                }
             }
             Saving.Saved(id)
         }
@@ -570,7 +600,7 @@ class Flashcards(
      */
     suspend fun vocabProgress(languageId: Long, address: String): ProgressFile = withContext(io) {
         val picked = documents.read(address, VocabFiles.MAX_BYTES + 1) ?: return@withContext ProgressFile.Refused(VocabFile.NotVocabFile)
-        VocabProgressFiles.write(picked.bytes, dao.of(languageId), dao.reviewsOfLanguage(languageId))
+        VocabProgressFiles.write(picked.bytes, dao.withPromptsOf(languageId), dao.reviewsOfLanguage(languageId))
     }
 
     /**
@@ -746,6 +776,9 @@ class Flashcards(
     /** The card [id] as it is saved; none once it is gone. */
     suspend fun card(id: Long): Card? = withContext(io) { dao.card(id) }
 
+    /** Whether the card [cardId] was asked from its back already (#141, #202). */
+    suspend fun reverseAsked(cardId: Long): Boolean = withContext(io) { dao.cardWithPrompts(cardId)?.reverseAsked == true }
+
     /**
      * Deletes the card [id], and the answers to it, as well as any local audio file imported for it. The screen asks
      * first. A workload done by it tells so, of any language, as its backlog shares the overall limit out (#156).
@@ -791,35 +824,36 @@ class Flashcards(
     /**
      * The card [cardId] answered [rating] now: planned anew by [Fsrs], from the days since it was last asked; "Nochmal"
      * makes it due the next day, as it comes again in the round only. Kept at once, and logged. A new one asked in a
-     * topic practised (not [countsAsNew]) leaves the new cards of the day as they were. [reverse], the answer is to it
-     * asked from its back, planned on its own (#141); nothing if it is not asked so. What it was before, to take it back
-     * ([takeBack]); none if nothing was answered. The answer that does the day's Tagespensum tells so ([Workloads.doneBy]);
-     * the routines take it once a day, also after an answer taken back and given again (#145).
+     * topic practised (not [countsAsNew]) leaves the new cards of the day as they were. [reverse] / [promptKey] selects
+     * which Teilfrage is answered (#141, #202); nothing if absent. What it was before, to take it back ([takeBack]);
+     * none if nothing was answered. The answer that does the day's Tagespensum tells so ([Workloads.doneBy]); the
+     * routines take it once a day, also after an answer taken back and given again (#145).
      */
     suspend fun answer(
         cardId: Long,
         rating: Rating,
         countsAsNew: Boolean = true,
         reverse: Boolean = false,
+        promptKey: String = CardPrompt.vocabKey(reverse),
     ): Answered? = write {
         val today = today()
-        val key = PromptKey(cardId, reverse)
+        val key = PromptKey(cardId, promptKey)
         val languageOf = dao.card(cardId)?.languageId ?: return@write null
         val ofWorkload = workloads.asks(languageOf, key, today)
         val answered = database().withTransaction {
-            val prompt = dao.card(cardId)?.prompts?.find { it.reverse == reverse } ?: return@withTransaction null
+            val prompt = dao.cardWithPrompts(cardId)?.prompt(promptKey) ?: return@withTransaction null
             val card = prompt.card
             val updatedPlan = prompt.plan.answered(rating, today, countsAsNew = countsAsNew)
             database().watchingGoals(today) { watch ->
                 // How sure its cards are may reach a Karten-Ziel, or fall below it again (#106).
                 watchGoalsOf(card.languageId, watch)
-                dao.update(prompt.planned(updatedPlan))
+                dao.updatePrompt(prompt.planned(updatedPlan))
             }
             val review = CardReview(
                 cardId = cardId,
                 at = clock.instant(),
                 grade = rating.grade,
-                reverse = reverse,
+                promptKey = promptKey,
                 // Kept in the day's backlog, and counted against a limit only as the day's workload asked it (#156).
                 wasDue = prompt.dueOn(today),
                 inWorkload = countsAsNew && ofWorkload,
@@ -830,17 +864,18 @@ class Flashcards(
     }
 
     /**
-     * Takes back the [answer] given (SPEC.md §15; #145): its card planned that way as it was before, the other way and
-     * all else as they are, and its entry in the log deleted; Karten-Ziele follow. A routine the answer did stays done.
-     * Nothing once the card is gone; its back no longer asked, only the entry goes.
+     * Takes back the [answer] given (SPEC.md §15; #145): its Teilfrage planned as it was before, all other Teilfragen
+     * and fields as they are, and its entry in the log deleted; Karten-Ziele follow. A routine the answer did stays done.
+     * Nothing once the card is gone; its Teilfrage gone, only the entry goes.
      */
     suspend fun takeBack(answer: Answered) = write {
         database().withTransaction {
-            val card = dao.card(answer.before.id) ?: return@withTransaction
-            if (!answer.before.reverse || card.bothWays) {
+            val card = dao.cardWithPrompts(answer.before.id) ?: return@withTransaction
+            val existing = card.subquestions.find { it.promptKey == answer.before.promptKey }
+            if (existing != null) {
                 database().watchingGoals(today()) { watch ->
                     watchGoalsOf(card.languageId, watch)
-                    dao.update(answer.before.restoredOnto(card))
+                    dao.updatePrompt(existing.withPlan(answer.before.plan))
                 }
             }
             dao.deleteReview(answer.reviewId)

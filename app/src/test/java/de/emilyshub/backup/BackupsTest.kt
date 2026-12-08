@@ -1138,6 +1138,63 @@ class BackupsTest {
     private fun asOf(version: Int, content: JSONObject): JSONObject {
         val layout = migration().dataColumnsOf(version)
         val tables = content.tables()
+        // Until 74, FSRS state lived on `cards` and `card_reviews` used `reverse` instead of `prompt_key` (#202).
+        if (version < 74 && tables.has("card_prompts")) {
+            val promptCols = content.table("card_prompts").getJSONArray("columns").let { a -> List(a.length(), a::getString) }
+            val promptRows = content.rowsOf("card_prompts")
+            val byCardAndKey = mutableMapOf<Pair<Long, String>, Map<String, Any>>()
+            for (i in 0 until promptRows.length()) {
+                val row = promptRows.getJSONArray(i)
+                val map = promptCols.indices.associate { idx -> promptCols[idx] to row.get(idx) }
+                val cardId = (map.getValue("card_id") as Number).toLong()
+                val key = map.getValue("prompt_key") as String
+                byCardAndKey[cardId to key] = map
+            }
+            val legacyCardsCols = layout["cards"].orEmpty()
+            if (tables.has("cards") && legacyCardsCols.isNotEmpty()) {
+                val cardCols = content.table("cards").getJSONArray("columns").let { a -> List(a.length(), a::getString) }
+                val cardIdIdx = cardCols.indexOf("id")
+                val cardRows = content.rowsOf("cards")
+                val fsrsMappings = listOf(
+                    "stability" to ("front" to "stability"),
+                    "difficulty" to ("front" to "difficulty"),
+                    "first_review" to ("front" to "first_review"),
+                    "last_review" to ("front" to "last_review"),
+                    "due" to ("front" to "due"),
+                    "interval" to ("front" to "interval"),
+                    "reverse_stability" to ("back" to "stability"),
+                    "reverse_difficulty" to ("back" to "difficulty"),
+                    "reverse_first_review" to ("back" to "first_review"),
+                    "reverse_last_review" to ("back" to "last_review"),
+                    "reverse_due" to ("back" to "due"),
+                    "reverse_interval" to ("back" to "interval"),
+                )
+                for ((col, src) in fsrsMappings) {
+                    if (col in legacyCardsCols && col !in cardCols) {
+                        content.table("cards").getJSONArray("columns").put(col)
+                        for (r in 0 until cardRows.length()) {
+                            val row = cardRows.getJSONArray(r)
+                            val cardId = (row.get(cardIdIdx) as Number).toLong()
+                            row.put(byCardAndKey[cardId to src.first]?.get(src.second) ?: JSONObject.NULL)
+                        }
+                    }
+                }
+            }
+            val legacyReviewCols = layout["card_reviews"].orEmpty()
+            if (tables.has("card_reviews") && "reverse" in legacyReviewCols) {
+                val reviewCols = content.table("card_reviews").getJSONArray("columns").let { a -> List(a.length(), a::getString) }
+                if ("reverse" !in reviewCols) {
+                    val keyIdx = reviewCols.indexOf("prompt_key")
+                    content.table("card_reviews").getJSONArray("columns").put("reverse")
+                    val reviewRows = content.rowsOf("card_reviews")
+                    for (r in 0 until reviewRows.length()) {
+                        val row = reviewRows.getJSONArray(r)
+                        val isBack = keyIdx >= 0 && row.optString(keyIdx) == "back"
+                        row.put(if (isBack) 1 else 0)
+                    }
+                }
+            }
+        }
         tables.keys().asSequence().toList().filter { it !in layout }.forEach(tables::remove)
         for ((table, columns) in layout) {
             val names = content.table(table).getJSONArray("columns").let { all -> List(all.length(), all::getString) }

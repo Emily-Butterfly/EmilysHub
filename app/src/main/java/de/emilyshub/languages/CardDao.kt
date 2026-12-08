@@ -4,12 +4,13 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 
-/** The cards of the Vokabeltrainer and the answers to them (SPEC.md §15). */
+/** The cards of the Vokabeltrainer, their Teilfragen and the answers to them (SPEC.md §15; #202). */
 @Dao
 interface CardDao {
     @Query("SELECT * FROM cards")
@@ -18,20 +19,66 @@ interface CardDao {
     @Query("SELECT * FROM cards")
     suspend fun all(): List<Card>
 
+    @Transaction
+    @Query("SELECT * FROM cards")
+    fun observeAllWithPrompts(): Flow<List<CardWithPrompts>>
+
+    @Transaction
+    @Query("SELECT * FROM cards")
+    suspend fun allWithPrompts(): List<CardWithPrompts>
+
     @Query("SELECT * FROM cards WHERE language_id = :languageId")
     fun observeOf(languageId: Long): Flow<List<Card>>
 
     @Query("SELECT * FROM cards WHERE language_id = :languageId")
     suspend fun of(languageId: Long): List<Card>
 
+    @Transaction
+    @Query("SELECT * FROM cards WHERE language_id = :languageId")
+    fun observeWithPromptsOf(languageId: Long): Flow<List<CardWithPrompts>>
+
+    @Transaction
+    @Query("SELECT * FROM cards WHERE language_id = :languageId")
+    suspend fun withPromptsOf(languageId: Long): List<CardWithPrompts>
+
     @Query("SELECT * FROM cards WHERE id = :id")
     suspend fun card(id: Long): Card?
 
+    @Transaction
+    @Query("SELECT * FROM cards WHERE id = :id")
+    suspend fun cardWithPrompts(id: Long): CardWithPrompts?
+
     @Insert
-    suspend fun insert(card: Card): Long
+    suspend fun insertCard(card: Card): Long
+
+    @Insert
+    suspend fun insertPrompt(prompt: CardPrompt): Long
+
+    @Insert
+    suspend fun insertPrompts(prompts: List<CardPrompt>)
+
+    /** Inserts [card] together with its initial vocab Teilfragen (front, and back if [Card.bothWays]). */
+    @Transaction
+    suspend fun insert(card: Card): Long {
+        val id = insertCard(card)
+        insertPrompts(CardPrompt.initialFor(id, card.bothWays))
+        return id
+    }
 
     @Update
     suspend fun update(card: Card)
+
+    @Update
+    suspend fun updatePrompt(prompt: CardPrompt)
+
+    @Query("SELECT * FROM card_prompts WHERE card_id = :cardId ORDER BY position, id")
+    suspend fun promptsOf(cardId: Long): List<CardPrompt>
+
+    @Query("SELECT p.* FROM card_prompts p JOIN cards c ON c.id = p.card_id WHERE c.language_id = :languageId ORDER BY p.card_id, p.position, p.id")
+    suspend fun promptsOfLanguage(languageId: Long): List<CardPrompt>
+
+    @Query("DELETE FROM card_prompts WHERE card_id = :cardId AND prompt_key = :promptKey")
+    suspend fun deletePrompt(cardId: Long, promptKey: String)
 
     @Query("DELETE FROM cards WHERE id = :id")
     suspend fun delete(id: Long)
@@ -67,12 +114,12 @@ interface CardDao {
     @Query("DELETE FROM card_goals WHERE goal_id = :goalId")
     suspend fun deleteGoal(goalId: Long)
 
-    /** How many cards of the language are "sicher" (SPEC.md §15), both ways if asked so (#141). */
+    /** How many cards of the language are "sicher" (SPEC.md §15), all their Teilfragen (#141, #202). */
     @Query("SELECT COUNT(*) FROM cards c WHERE c.language_id = :languageId AND ${Card.SURE_SQL}")
     suspend fun sureCount(languageId: Long): Int
 
-    /** Deletes the answers to the card [cardId] asked from its back (#141). */
-    @Query("DELETE FROM card_reviews WHERE card_id = :cardId AND reverse = 1")
+    /** Deletes the answers to the card [cardId] asked from its back (#141, #202). */
+    @Query("DELETE FROM card_reviews WHERE card_id = :cardId AND prompt_key = '${CardPrompt.BACK}'")
     suspend fun deleteReverseReviews(cardId: Long)
 
     @Query("DELETE FROM card_reviews WHERE id = :id")

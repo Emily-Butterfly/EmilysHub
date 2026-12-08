@@ -218,10 +218,10 @@ class VocabularyCountsTest {
         card(arabic, "kitab")
         val goal = wishes.create(WishDraft("Wortschatz", cardLanguageId = arabic, cardCount = "1"))
         repeat(4) {
-            val card = database.cards().of(arabic).single()
-            card.due?.let { due -> clock.now = due.atTime(LocalTime.of(10, 0)).atZone(clock.zone).toInstant() }
+            val card = database.cards().withPromptsOf(arabic).single()
+            card.nextDue?.let { due -> clock.now = due.atTime(LocalTime.of(10, 0)).atZone(clock.zone).toInstant() }
             val answered = checkNotNull(cards.answer(card.id, Rating.Easy))
-            if (database.cards().of(arabic).single().sure) {
+            if (database.cards().withPromptsOf(arabic).single().sure) {
                 assertEquals(WishStatus.Done, wishes.get(goal)?.status)
                 cards.takeBack(answered)
                 assertEquals("sure no more", WishStatus.InProgress, wishes.get(goal)?.status)
@@ -309,9 +309,9 @@ class VocabularyCountsTest {
     /** Asks the card [front] of the language [languageId] until it is sure, the days going by as it is due. */
     private suspend fun makeSure(languageId: Long, front: String) {
         repeat(5) {
-            val card = database.cards().of(languageId).single { it.front == front }
+            val card = database.cards().withPromptsOf(languageId).single { it.card.front == front }
             if (card.sure) return
-            card.due?.let { due -> clock.now = due.atTime(LocalTime.of(10, 0)).atZone(clock.zone).toInstant() }
+            card.nextDue?.let { due -> clock.now = due.atTime(LocalTime.of(10, 0)).atZone(clock.zone).toInstant() }
             cards.answer(card.id, Rating.Easy)
         }
     }

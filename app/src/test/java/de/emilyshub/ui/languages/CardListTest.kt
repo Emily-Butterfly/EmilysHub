@@ -71,9 +71,12 @@ class CardListTest {
         val languageId = runBlocking { database.languages().insertLanguage(Language(name = "Arabisch")) }
         val colours = runBlocking { database.languages().insertTopic(Topic(languageId = languageId, name = "Farben")) }
         runBlocking {
-            database.cards().insert(
-                Card(
-                    languageId = languageId, front = long, back = "Rückseite", topicId = colours,
+            val id = database.cards().insert(
+                Card(languageId = languageId, front = long, back = "Rückseite", topicId = colours),
+            )
+            val front = database.cards().promptsOf(id).single()
+            database.cards().updatePrompt(
+                front.copy(
                     stability = 40.0, difficulty = 5.0, firstReview = LocalDate.parse("2026-10-01"),
                     lastReview = LocalDate.parse("2026-10-19"), due = LocalDate.parse("2026-11-18"), interval = 30,
                 ),

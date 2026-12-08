@@ -194,15 +194,15 @@ class WeekReviewsTest {
     @Test
     fun `a way of a card is newly sure once an answer in the week made it so, not when it was sure before`() {
         val monday = week.monday
-        fun card(id: Long, lastReview: LocalDate, interval: Int) =
-            Card(id = id, languageId = 1, front = "f$id", back = "b$id", lastReview = lastReview, interval = interval)
+        fun prompt(id: Long, lastReview: LocalDate, interval: Int) =
+            de.emilyshub.languages.CardPrompt(cardId = id, promptKey = de.emilyshub.languages.CardPrompt.FRONT, lastReview = lastReview, interval = interval)
         fun answer(id: Long, date: String) = CardAnswer(id, reverse = false, at = LocalDate.parse(date).atTime(10, 0).atZone(berlin).toInstant())
 
-        val cards = listOf(
-            card(1, monday.plusDays(2), interval = 25),
-            card(2, monday.plusDays(2), interval = 60),
-            card(3, monday.plusDays(2), interval = 8),
-            card(4, monday.minusDays(3), interval = 25),
+        val prompts = listOf(
+            prompt(1, monday.plusDays(2), interval = 25),
+            prompt(2, monday.plusDays(2), interval = 60),
+            prompt(3, monday.plusDays(2), interval = 8),
+            prompt(4, monday.minusDays(3), interval = 25),
         )
         val answers = listOf(
             answer(1, "2026-10-11"), answer(1, "2026-10-21"),
@@ -212,6 +212,6 @@ class WeekReviewsTest {
             answer(4, "2026-10-16"),
         )
 
-        assertEquals(1, WeekReview.newlySure(week, cards, answers, berlin))
+        assertEquals(1, WeekReview.newlySure(week, prompts, answers, berlin))
     }
 }

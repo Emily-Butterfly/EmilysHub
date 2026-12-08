@@ -402,15 +402,15 @@ internal fun CardsTabContent(
 private fun CardLine(row: CardRow, today: LocalDate, onClick: () -> Unit) {
     val card = row.card
     // Asked both ways, the sooner of its two (#141).
-    val next = card.nextDue
+    val next = row.nextDue
     val dueToday = next != null && !next.isAfter(today)
     val due = when {
         dueToday -> stringResource(R.string.card_due_today)
         // New one way, it may come before the other is due.
-        card.newAnyWay || next == null -> stringResource(R.string.card_new_mark)
+        row.newAnyWay || next == null -> stringResource(R.string.card_new_mark)
         else -> stringResource(R.string.card_due_on, next.numericDate())
     }
-    val rest = listOfNotNull(stringResource(R.string.card_sure).takeIf { card.sure }, row.topic?.name)
+    val rest = listOfNotNull(stringResource(R.string.card_sure).takeIf { row.sure }, row.topic?.name)
     val primary = MaterialTheme.colorScheme.primary
     val error = MaterialTheme.colorScheme.error
     val stuck = stringResource(R.string.card_stuck_mark)

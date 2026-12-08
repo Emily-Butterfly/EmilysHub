@@ -20,7 +20,7 @@ data class Practised(val month: Tally, val daysOfMonth: Int, val year: Tally, va
     companion object {
         /** What [reviews] come to as of [today], each by its day on the phone's calendar ([zone]). */
         fun of(reviews: List<CardReview>, today: LocalDate, zone: ZoneId): Practised {
-            val firsts = reviews.groupBy { PromptKey(it.cardId, it.reverse) }
+            val firsts = reviews.groupBy { PromptKey(it.cardId, it.promptKey) }
                 .mapNotNull { (_, ofWay) -> ofWay.minWithOrNull(compareBy<CardReview> { it.at }.thenBy { it.id }) }
                 .toSet()
             val dated = reviews.map { it to it.at.atZone(zone).toLocalDate() }
@@ -51,7 +51,7 @@ data class Practised(val month: Tally, val daysOfMonth: Int, val year: Tally, va
 data class DuePreview(val tomorrow: Int, val nextWeek: Int) {
     companion object {
         /** Of [cards], the ways they are asked, as of [today]. */
-        fun of(cards: List<Card>, today: LocalDate): DuePreview {
+        fun of(cards: List<CardWithPrompts>, today: LocalDate): DuePreview {
             val dues = cards.flatMap { it.prompts }.mapNotNull { it.due }
             val tomorrow = today.plusDays(1)
             return DuePreview(

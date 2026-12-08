@@ -43,7 +43,7 @@ object DailyLimits {
      * The backlog of a language's [cards] on [today]: the ways due and those answered today while due ([asked]), so
      * that it stays the same over the day as they are practised.
      */
-    fun backlog(cards: List<Card>, asked: AskedToday, today: LocalDate): Int =
+    fun backlog(cards: List<CardWithPrompts>, asked: AskedToday, today: LocalDate): Int =
         BacklogShares.backlog(cards.flatMap { it.prompts }.map(Prompt::toSubquestion), CoreAskedToday(asked.inWorkload, asked.wasDue), today)
 
     /**
@@ -64,7 +64,7 @@ object DailyLimits {
      */
     fun workloads(
         languages: List<Language>,
-        cards: List<Card>,
+        cards: List<CardWithPrompts>,
         reviews: List<CardReview>,
         overall: Int?,
         today: LocalDate,

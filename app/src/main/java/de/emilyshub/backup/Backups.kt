@@ -342,7 +342,7 @@ class Backups(
             "teacher_languages" to dao::teacherLanguages, "lessons" to dao::lessons, "exams" to dao::exams,
             "topics" to dao::topics, "lesson_topics" to dao::lessonTopics,
             "lesson_attachments" to dao::lessonAttachments, "inbox" to dao::inbox,
-            "runs" to dao::runs, "cards" to dao::cards, "card_reviews" to dao::cardReviews,
+            "runs" to dao::runs, "cards" to dao::cards, "card_prompts" to dao::cardPrompts, "card_reviews" to dao::cardReviews,
             "card_goals" to dao::cardGoals, "card_settings" to dao::cardSettings, "reasons" to dao::reasons,
             "plan_sections" to dao::planSections, "plan_entries" to dao::planEntries,
         )

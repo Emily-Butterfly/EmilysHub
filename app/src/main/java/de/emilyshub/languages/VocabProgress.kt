@@ -24,14 +24,14 @@ data class VocabProgress(val status: VocabStatus, val mistakes: Int) {
          * if it is asked so; "in_arbeit" once it was asked any way it is asked; else "neu". Its mistakes are its
          * answers "Nochmal" but the very first of each way, given when it was not learnt yet, as the Auswertung has it.
          */
-        fun of(card: Card, reviews: List<CardReview>): VocabProgress {
+        fun of(card: CardWithPrompts, reviews: List<CardReview>): VocabProgress {
             val status = when {
                 card.sure -> VocabStatus.Known
                 card.prompts.any { !it.new } -> VocabStatus.Learning
                 else -> VocabStatus.New
             }
             val mistakes = reviews.filter { it.cardId == card.id }
-                .groupBy { it.reverse }
+                .groupBy { it.promptKey }
                 .values
                 .sumOf { way -> way.sortedWith(compareBy({ it.at }, { it.id })).drop(1).count { it.grade == Rating.Again.grade } }
             return VocabProgress(status, mistakes)
@@ -68,7 +68,7 @@ object VocabProgressFiles {
      * unvocalised writing, else by its writing without vowel marks (a card made by hand, or for a vocable without an
      * `id` a card whose key no vocable of the file names). Each card is a vocable's once at most.
      */
-    fun write(bytes: ByteArray, cards: List<Card>, reviews: List<CardReview>): ProgressFile {
+    fun write(bytes: ByteArray, cards: List<CardWithPrompts>, reviews: List<CardReview>): ProgressFile {
         val read = VocabFiles.read(bytes)
         if (read !is VocabFile.Read) return ProgressFile.Refused(read)
         if (read.vocabs.isEmpty()) return ProgressFile.Empty
@@ -78,14 +78,15 @@ object VocabProgressFiles {
         // What org.json reads leniently and this scan does not would number the entries otherwise.
         if (read.vocabs.any { entries.items.getOrNull(it.entry - 1) !is JsonScan.Obj }) return ProgressFile.Refused(VocabFile.NotVocabFile)
 
-        val match = VocabCardMatch(cards, read.vocabs)
+        val byId = cards.associateBy { it.id }
+        val match = VocabCardMatch(cards.map { it.card }, read.vocabs)
         val reviewsOf = reviews.groupBy { it.cardId }
         val edits = mutableListOf<Edit>()
         val statuses = mutableMapOf<Int, String>()
         for (vocab in read.vocabs) {
             val card = match.cardOf(vocab) ?: continue
             match.claim(card)
-            val progress = VocabProgress.of(card, reviewsOf[card.id].orEmpty())
+            val progress = VocabProgress.of(byId.getValue(card.id), reviewsOf[card.id].orEmpty())
             val entry = entries.items[vocab.entry - 1] as JsonScan.Obj
             edits += set(text, entry, listOf("status" to quoted(progress.status.text), "fehler_zaehler" to progress.mistakes.toString()))
             statuses[vocab.entry - 1] = progress.status.text

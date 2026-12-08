@@ -121,17 +121,18 @@ class FlashcardsTest {
         val tab = checkNotNull(cards.tab(arabic).first())
         assertEquals(listOf("Buch", "rot"), tab.cards.map { it.card.front })
         assertEquals(listOf(null, "Farben"), tab.cards.map { it.topic?.name })
-        assertEquals(today.plusDays(8), tab.cards.first().card.due)
-        assertNull(tab.cards.last().card.due)
+        assertEquals(today.plusDays(8), tab.cards.first().nextDue)
+        assertNull(tab.cards.last().nextDue)
         assertEquals(listOf("Farben"), tab.topics.map { it.name })
         assertEquals(10, tab.newPerDay)
     }
 
     @Test
     fun `sure from an interval of 21 days on`() {
-        assertFalse(Card(languageId = 1, front = "a", back = "b", interval = 20).sure)
-        assertTrue(Card(languageId = 1, front = "a", back = "b", interval = 21).sure)
-        assertFalse(Card(languageId = 1, front = "a", back = "b").sure)
+        val base = Card(languageId = 1, front = "a", back = "b")
+        assertFalse(CardWithPrompts(base, listOf(CardPrompt(cardId = 0, promptKey = CardPrompt.FRONT, interval = 20))).sure)
+        assertTrue(CardWithPrompts(base, listOf(CardPrompt(cardId = 0, promptKey = CardPrompt.FRONT, interval = 21))).sure)
+        assertFalse(CardWithPrompts(base).sure)
     }
 
     @Test
@@ -171,7 +172,7 @@ class FlashcardsTest {
 
         cards.answer(book, Rating.Good)
 
-        val saved = checkNotNull(database.cards().card(book))
+        val saved = checkNotNull(database.cards().cardWithPrompts(book)?.prompt(CardPrompt.FRONT))
         assertEquals(2.3065, checkNotNull(saved.stability), 0.0001)
         assertEquals(2.1181, checkNotNull(saved.difficulty), 0.0001)
         assertEquals(today, saved.firstReview)
@@ -204,8 +205,9 @@ class FlashcardsTest {
         cards.answer(book, Rating.Good)
 
         // As C of the research has it: Schwer, then Gut a day later.
-        assertEquals(4.5460, checkNotNull(database.cards().card(book)?.stability), 0.0001)
-        assertEquals(next.plusDays(5), database.cards().card(book)?.due)
+        val front = checkNotNull(database.cards().cardWithPrompts(book)?.prompt(CardPrompt.FRONT))
+        assertEquals(4.5460, checkNotNull(front.stability), 0.0001)
+        assertEquals(next.plusDays(5), front.due)
     }
 
     @Test
@@ -345,8 +347,9 @@ class FlashcardsTest {
 
         assertEquals("Stift", round.current(workload(arabic))?.front)
         assertEquals("goes on at the second", 2 to 3, round.position(workload(arabic)))
-        assertEquals(today.plusDays(1), database.cards().of(arabic).single { it.front == "Buch" }.due)
-        assertEquals(1, database.cards().of(arabic).single { it.front == "Buch" }.interval)
+        val bookPrompt = checkNotNull(database.cards().withPromptsOf(arabic).single { it.card.front == "Buch" }.prompt(CardPrompt.FRONT))
+        assertEquals(today.plusDays(1), bookPrompt.due)
+        assertEquals(1, bookPrompt.interval)
 
         clock.now = berlin("2026-11-13T08:00")
         assertEquals(listOf("Buch"), workload(arabic, LocalDate.parse("2026-11-13")).remaining.filterNot { it.new }.map { it.front })
@@ -417,7 +420,7 @@ class FlashcardsTest {
         val tab = checkNotNull(cards.tab(arabic).first())
         assertEquals(listOf("blau", "grün", "rot"), tab.cards.map { it.card.front })
         assertEquals(listOf("Farben", "Farben", null), tab.cards.map { it.topic?.name })
-        assertTrue(tab.cards.take(2).all { it.card.new })
+        assertTrue(tab.cards.take(2).all { it.newAnyWay })
         assertEquals("they come with the workload", listOf("rot", "blau", "grün"), workload(arabic).remaining.map { it.front })
     }
 
@@ -543,13 +546,14 @@ class FlashcardsTest {
             clock.now = clock.now.plus(1, ChronoUnit.DAYS)
             cards.create(arabic, CardDraft("blau", "azraq", topicId = colours))
             cards.answer(database.cards().of(arabic).single { it.front == "blau" }.id, Rating.Good, countsAsNew = false)
-            val red = database.cards().of(arabic).single { it.front == "rot" }
+            val red = database.cards().withPromptsOf(arabic).single { it.card.front == "rot" }
+            val redMemory = checkNotNull(red.prompt(CardPrompt.FRONT)).memory
             cards.answer(red.id, Rating.Good, countsAsNew = false)
 
             // Asked a day early, as FSRS-6 reckons it: less than on the day it was due.
-            val early = Fsrs.review(red.memory, 1, Rating.Good).memory.stability
-            assertEquals(early, checkNotNull(database.cards().card(red.id)?.stability), 0.0001)
-            assertTrue(early < Fsrs.review(red.memory, 2, Rating.Good).memory.stability)
+            val early = Fsrs.review(redMemory, 1, Rating.Good).memory.stability
+            assertEquals(early, checkNotNull(database.cards().cardWithPrompts(red.id)?.prompt(CardPrompt.FRONT)?.stability), 0.0001)
+            assertTrue(early < Fsrs.review(redMemory, 2, Rating.Good).memory.stability)
             assertEquals("blau counts not, so neu is still the one new today", listOf("neu"), workload(arabic, LocalDate.parse("2026-11-13")).remaining.map { it.front })
         }
 
@@ -635,12 +639,12 @@ class FlashcardsTest {
         assertEquals(listOf(book to true), workload(arabic, tomorrow).remaining.map { it.id to it.reverse })
         cards.answer(book, Rating.Good, reverse = true) // due in 2 days from its back
 
-        val saved = checkNotNull(database.cards().card(book))
-        assertEquals(LocalDate.parse("2026-11-14"), saved.due)
-        assertEquals("planned on its own", LocalDate.parse("2026-11-15"), saved.reverseDue)
-        assertEquals(tomorrow, saved.reverseFirstReview)
+        val saved = checkNotNull(database.cards().cardWithPrompts(book))
+        assertEquals(LocalDate.parse("2026-11-14"), saved.prompt(CardPrompt.FRONT)?.due)
+        assertEquals("planned on its own", LocalDate.parse("2026-11-15"), saved.prompt(CardPrompt.BACK)?.due)
+        assertEquals(tomorrow, saved.prompt(CardPrompt.BACK)?.firstReview)
         assertEquals(listOf(false, true), database.cards().reviewsOf(book).map { it.reverse })
-        assertEquals(LocalDate.parse("2026-11-14"), cards.tab(arabic).first()!!.cards.single().card.nextDue)
+        assertEquals(LocalDate.parse("2026-11-14"), cards.tab(arabic).first()!!.cards.single().nextDue)
     }
 
     @Test
@@ -664,8 +668,8 @@ class FlashcardsTest {
         cards.answer(book, Rating.Hard, reverse = true)
 
         // Due both ways on one day: from its front only, its back the next day.
-        val saved = checkNotNull(database.cards().card(book))
-        database.cards().update(saved.copy(due = LocalDate.parse("2026-11-20"), reverseDue = LocalDate.parse("2026-11-20")))
+        val prompts = database.cards().promptsOf(book)
+        prompts.forEach { database.cards().updatePrompt(it.copy(due = LocalDate.parse("2026-11-20"))) }
         clock.now = berlin("2026-11-20T10:00")
         val later = LocalDate.parse("2026-11-20")
         assertEquals(listOf("Buch" to false, "Stift" to false), workload(arabic, later).remaining.map { it.front to it.reverse })
@@ -698,13 +702,13 @@ class FlashcardsTest {
         val arabic = language("Arabisch")
         val book = card(arabic, "Buch")
         cards.answer(book, Rating.Hard) // due tomorrow
-        val before = checkNotNull(database.cards().card(book))
+        val before = checkNotNull(database.cards().cardWithPrompts(book))
 
         clock.now = berlin("2026-11-13T10:00")
         val answered = checkNotNull(cards.answer(book, Rating.Easy))
         cards.takeBack(answered)
 
-        assertEquals(before, database.cards().card(book))
+        assertEquals(before, database.cards().cardWithPrompts(book))
         assertEquals(1, database.cards().reviewsOf(book).size)
         assertEquals("due again", listOf("Buch"), workload(arabic, LocalDate.parse("2026-11-13")).remaining.map { it.front })
     }
@@ -720,7 +724,7 @@ class FlashcardsTest {
 
         cards.takeBack(answered)
 
-        val saved = checkNotNull(database.cards().card(book))
+        val saved = checkNotNull(database.cards().cardWithPrompts(book)?.prompt(CardPrompt.FRONT))
         assertTrue(saved.new)
         assertNull(saved.firstReview)
         assertEquals(listOf("Buch"), workload(arabic).remaining.map { it.front })
@@ -732,13 +736,13 @@ class FlashcardsTest {
         val arabic = language("Arabisch")
         val book = both(arabic, "Buch")
         cards.answer(book, Rating.Good) // its front, due in 2 days
-        val front = checkNotNull(database.cards().card(book))
+        val front = checkNotNull(database.cards().cardWithPrompts(book))
 
         clock.now = berlin("2026-11-13T10:00")
         val answered = checkNotNull(cards.answer(book, Rating.Good, reverse = true))
         cards.takeBack(answered)
 
-        assertEquals(front, database.cards().card(book))
+        assertEquals(front, database.cards().cardWithPrompts(book))
         assertEquals(listOf(false), database.cards().reviewsOf(book).map { it.reverse })
     }
 
@@ -768,22 +772,25 @@ class FlashcardsTest {
 
     @Test
     fun `a card asked both ways is sure only both ways, and ticked off its back is forgotten`() = runBlocking {
-        val sure = Card(languageId = 1, front = "a", back = "b", interval = 30, bothWays = true, reverseInterval = 30)
-        assertTrue(sure.sure)
-        assertFalse(sure.copy(reverseInterval = 20).sure)
-        assertFalse(sure.copy(reverseInterval = null).sure)
-        assertTrue(sure.copy(bothWays = false, reverseInterval = null).sure)
+        val base = Card(languageId = 1, front = "a", back = "b", bothWays = true)
+        val frontSure = CardPrompt(cardId = 0, promptKey = CardPrompt.FRONT, position = 0, interval = 30)
+        val backSure = CardPrompt(cardId = 0, promptKey = CardPrompt.BACK, position = 1, interval = 30)
+        assertTrue(CardWithPrompts(base, listOf(frontSure, backSure)).sure)
+        assertFalse(CardWithPrompts(base, listOf(frontSure, backSure.copy(interval = 20))).sure)
+        assertFalse(CardWithPrompts(base, listOf(frontSure, backSure.copy(interval = null))).sure)
+        assertTrue(CardWithPrompts(base.copy(bothWays = false), listOf(frontSure)).sure)
 
         val arabic = language("Arabisch")
         val book = both(arabic, "Buch")
-        database.cards().update(checkNotNull(database.cards().card(book)).copy(interval = 30, reverseInterval = 10, reverseDue = today))
+        val prompts = database.cards().promptsOf(book)
+        database.cards().updatePrompt(prompts.single { !it.isReverse }.copy(interval = 30))
+        database.cards().updatePrompt(prompts.single { it.isReverse }.copy(interval = 10, due = today))
         assertEquals(0, database.cards().sureCount(arabic))
         assertEquals(Saving.Saved(book), cards.save(book, CardDraft("Buch", "Buch?", bothWays = false)))
-        val saved = checkNotNull(database.cards().card(book))
-        assertFalse(saved.bothWays)
-        assertNull(saved.reverseDue)
-        assertNull(saved.reverseInterval)
-        assertEquals(30, saved.interval)
+        val saved = checkNotNull(database.cards().cardWithPrompts(book))
+        assertFalse(saved.card.bothWays)
+        assertNull(saved.prompt(CardPrompt.BACK))
+        assertEquals(30, saved.prompt(CardPrompt.FRONT)?.interval)
         assertEquals(1, database.cards().sureCount(arabic))
     }
 
@@ -799,8 +806,9 @@ class FlashcardsTest {
         assertEquals(listOf(false, true), database.cards().reviewsOf(book).map { it.reverse })
 
         // The next day its back is due, and nothing else.
-        val saved = checkNotNull(database.cards().card(book))
-        database.cards().update(saved.copy(due = LocalDate.parse("2026-11-20"), reverseDue = LocalDate.parse("2026-11-14")))
+        val prompts = database.cards().promptsOf(book)
+        database.cards().updatePrompt(prompts.single { !it.isReverse }.copy(due = LocalDate.parse("2026-11-20")))
+        database.cards().updatePrompt(prompts.single { it.isReverse }.copy(due = LocalDate.parse("2026-11-14")))
         clock.now = berlin("2026-11-14T10:00")
         assertEquals(listOf(true), workload(arabic, LocalDate.parse("2026-11-14")).remaining.map { it.reverse })
 
@@ -821,9 +829,9 @@ class FlashcardsTest {
     /** Asks the card [front] until it is sure, the days going by as it is due. */
     private suspend fun makeSure(front: String) {
         repeat(5) {
-            val card = database.cards().observeAll().first().single { it.front == front }
+            val card = database.cards().observeAllWithPrompts().first().single { it.card.front == front }
             if (card.sure) return
-            card.due?.let { due -> clock.now = due.atTime(10, 0).atZone(clock.zone).toInstant() }
+            card.nextDue?.let { due -> clock.now = due.atTime(10, 0).atZone(clock.zone).toInstant() }
             cards.answer(card.id, Rating.Easy)
         }
     }

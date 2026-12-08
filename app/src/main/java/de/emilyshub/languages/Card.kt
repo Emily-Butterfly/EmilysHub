@@ -1,10 +1,13 @@
 package de.emilyshub.languages
 
 import androidx.room.ColumnInfo
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
+import androidx.room.Ignore
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import androidx.room.Relation
 import de.emilyshub.data.InputText
 import de.emilyshub.learningcore.Subquestion
 import de.emilyshub.learningcore.SubquestionPlan
@@ -16,14 +19,12 @@ import java.time.LocalDate
 /**
  * A card of the Vokabeltrainer (SPEC.md §15): of the language [languageId], its [front] in the language, which no other
  * card of it reads the same as, its [back], the translation, and optionally a [transcription], a [note] and a [topicId]
- * of the language's topics, none once that topic is deleted. What FSRS-6 planned for it ([Fsrs]): its [stability] and
- * [difficulty], the day it was first asked ([firstReview]), for the limit of new cards a day, the day it was asked last
- * ([lastReview]), the day it is due ([due]) and the interval planned last, in days ([interval]); a new card has none of
- * them. Asked [bothWays] (#141), it is also asked from its back to its front, planned on its own as the [reverse]
- * fields say, as a second card would be. Optionally an [example], a sentence in its language with its front in it, which
- * the practice shows (#155; [ExampleSentence]). Made or changed by a Vokabeldatei (#165; [Reconciliation]), the key of its
- * vocable there ([vocabKey]), none for a card made by hand. Optionally its [root], the Wurzel of its word, several of a
- * phrase split by "/" (#172; [Roots]). Its language cannot be deleted while it is there.
+ * of the language's topics, none once that topic is deleted. Asked [bothWays] (#141), it is also asked from its back to
+ * its front. Optionally an [example], a sentence in its language with its front in it, which the practice shows (#155;
+ * [ExampleSentence]). Made or changed by a Vokabeldatei (#165; [Reconciliation]), the key of its vocable there
+ * ([vocabKey]), none for a card made by hand. Optionally its [root], the Wurzel of its word, several of a phrase split
+ * by "/" (#172; [Roots]). What FSRS-6 planned for each of its Teilfragen lives in [CardPrompt] (#202). Its language
+ * cannot be deleted while it is there.
  */
 @Entity(
     tableName = "cards",
@@ -41,58 +42,11 @@ data class Card(
     val transcription: String = "",
     val note: String = "",
     @ColumnInfo(name = "topic_id") val topicId: Long? = null,
-    val stability: Double? = null,
-    val difficulty: Double? = null,
-    @ColumnInfo(name = "first_review") val firstReview: LocalDate? = null,
-    @ColumnInfo(name = "last_review") val lastReview: LocalDate? = null,
-    val due: LocalDate? = null,
-    val interval: Int? = null,
     @ColumnInfo(name = "both_ways", defaultValue = "0") val bothWays: Boolean = false,
-    @ColumnInfo(name = "reverse_stability") val reverseStability: Double? = null,
-    @ColumnInfo(name = "reverse_difficulty") val reverseDifficulty: Double? = null,
-    @ColumnInfo(name = "reverse_first_review") val reverseFirstReview: LocalDate? = null,
-    @ColumnInfo(name = "reverse_last_review") val reverseLastReview: LocalDate? = null,
-    @ColumnInfo(name = "reverse_due") val reverseDue: LocalDate? = null,
-    @ColumnInfo(name = "reverse_interval") val reverseInterval: Int? = null,
     @ColumnInfo(defaultValue = "") val example: String = "",
     @ColumnInfo(name = "vocab_key") val vocabKey: String? = null,
     @ColumnInfo(defaultValue = "") val root: String = "",
 ) : Serializable {
-    /** It asked from its front, and, [bothWays], from its back too: what a day's workload and a topic take. */
-    val prompts: List<Prompt> get() = listOfNotNull(Prompt(this), Prompt(this, reverse = true).takeIf { bothWays })
-
-    /** The day the next of its directions is due, none while all are new: what the tab Karten shows. */
-    val nextDue: LocalDate? get() = listOfNotNull(due, reverseDue.takeIf { bothWays }).minOrNull()
-
-    /** Whether it was never asked one of the ways it is asked: its back may come as a new card although its front is due later. */
-    val newAnyWay: Boolean get() = new || (bothWays && reverseStability == null)
-
-    /** With what was planned from its back forgotten, as when asking it both ways is ticked off. */
-    fun withoutReverse() = copy(
-        bothWays = false,
-        reverseStability = null,
-        reverseDifficulty = null,
-        reverseFirstReview = null,
-        reverseLastReview = null,
-        reverseDue = null,
-        reverseInterval = null,
-    )
-
-    /** What FSRS knows of it from its front; none while it is new. */
-    val memory: Memory? get() = Prompt(this).memory
-
-    /** Whether it was never asked. */
-    val new: Boolean get() = memory == null
-
-    /**
-     * Whether it is "sicher" (SPEC.md §15): the interval planned last is [SURE_DAYS] or longer, [bothWays] in both
-     * directions (#141).
-     */
-    val sure: Boolean get() = (interval ?: 0) >= SURE_DAYS && (!bothWays || (reverseInterval ?: 0) >= SURE_DAYS)
-
-    /** Whether it is due on [today] from its front: asked before and due then or earlier. */
-    fun dueOn(today: LocalDate): Boolean = Prompt(this).dueOn(today)
-
     companion object {
         /** The longest a card's front may be, in characters. */
         const val FRONT_MAX = 200
@@ -115,20 +69,144 @@ data class Card(
         /** From how long an interval on a card is "sicher", in days, as Anki calls a card "mature". */
         const val SURE_DAYS = SubquestionPlan.SURE_DAYS
 
-        /** Whether the card `c` is "sicher" ([sure]), as SQL tells it: the queries using it name the cards `c`. */
-        const val SURE_SQL = "(c.interval >= $SURE_DAYS AND (c.both_ways = 0 OR c.reverse_interval >= $SURE_DAYS))"
+        /**
+         * Whether the card `c` is "sicher" ([CardWithPrompts.sure]), as SQL tells it: every Teilfrage of `c` in
+         * `card_prompts` has an interval of at least [SURE_DAYS] days, and `c` has at least one Teilfrage.
+         */
+        const val SURE_SQL =
+            "(EXISTS (SELECT 1 FROM card_prompts p WHERE p.card_id = c.id) " +
+                "AND NOT EXISTS (SELECT 1 FROM card_prompts p WHERE p.card_id = c.id AND (p.interval IS NULL OR p.interval < $SURE_DAYS)))"
     }
 }
 
-/** Which way a card is asked, by its id ([cardId]): from its front, or from its back ([reverse]). Saved by the practice. */
-data class PromptKey(val cardId: Long, val reverse: Boolean) : Serializable
+/**
+ * One scheduled Teilfrage of a [Card] (CONTEXT.md; ADR 0005; #202): for vocab cards, its Hinrichtung ([FRONT],
+ * position 0) and, when [Card.bothWays], its Rückrichtung ([BACK], position 1); for future grammar cards, any number of
+ * Teilfragen with their own [promptKey] and [position]. Holds the FSRS-6 scheduling state ([SubquestionPlan]). Gone
+ * with its card.
+ */
+@Entity(
+    tableName = "card_prompts",
+    foreignKeys = [
+        ForeignKey(entity = Card::class, parentColumns = ["id"], childColumns = ["card_id"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index(value = ["card_id", "prompt_key"], unique = true)],
+)
+data class CardPrompt(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "card_id") val cardId: Long,
+    @ColumnInfo(name = "prompt_key") val promptKey: String,
+    @ColumnInfo(defaultValue = "0") val position: Int = 0,
+    val stability: Double? = null,
+    val difficulty: Double? = null,
+    @ColumnInfo(name = "first_review") val firstReview: LocalDate? = null,
+    @ColumnInfo(name = "last_review") val lastReview: LocalDate? = null,
+    val due: LocalDate? = null,
+    val interval: Int? = null,
+) : Serializable {
+    /** This Teilfrage's scheduling state in the shared learning core (#196). */
+    val plan: SubquestionPlan
+        get() = SubquestionPlan(stability, difficulty, firstReview, lastReview, due, interval)
+
+    /** Whether this Teilfrage is a vocab card's Rückrichtung. */
+    val isReverse: Boolean get() = promptKey == BACK
+
+    /** Whether this Teilfrage is a vocab Hin- or Rückrichtung (as opposed to a grammar Teilfrage). */
+    val isVocabDirection: Boolean get() = promptKey == FRONT || promptKey == BACK
+
+    /** This Teilfrage with the updated [updated] scheduling plan applied. */
+    fun withPlan(updated: SubquestionPlan): CardPrompt = copy(
+        stability = updated.stability,
+        difficulty = updated.difficulty,
+        firstReview = updated.firstReview,
+        lastReview = updated.lastReview,
+        due = updated.due,
+        interval = updated.interval,
+    )
+
+    companion object {
+        /** Key of a vocab card's Hinrichtung (front → back). */
+        const val FRONT = "front"
+
+        /** Key of a vocab card's Rückrichtung (back → front). */
+        const val BACK = "back"
+
+        /** The [promptKey] for a vocab direction. */
+        fun vocabKey(reverse: Boolean): String = if (reverse) BACK else FRONT
+
+        /** The default [position] for a vocab direction. */
+        fun vocabPosition(reverse: Boolean): Int = if (reverse) 1 else 0
+
+        /** Whether [promptKey] names a vocab Hin- or Rückrichtung. */
+        fun isVocabKey(promptKey: String): Boolean = promptKey == FRONT || promptKey == BACK
+
+        /** Initial unscheduled Teilfragen for a vocab card with id [cardId]. */
+        fun initialFor(cardId: Long, bothWays: Boolean): List<CardPrompt> = listOfNotNull(
+            CardPrompt(cardId = cardId, promptKey = FRONT, position = 0),
+            CardPrompt(cardId = cardId, promptKey = BACK, position = 1).takeIf { bothWays },
+        )
+    }
+}
 
 /**
- * The [card] asked one way (SPEC.md §15; #141): from its front to its back, or [reverse], from its back to its front,
- * each with what was planned for it alone, as two cards would have.
+ * A [card] together with its scheduled Teilfragen ([subquestions]), read atomically via Room `@Relation` (#202).
  */
-data class Prompt(val card: Card, val reverse: Boolean = false) : Serializable {
-    val key: PromptKey get() = PromptKey(card.id, reverse)
+data class CardWithPrompts(
+    @Embedded val card: Card,
+    @Relation(parentColumn = "id", entityColumn = "card_id")
+    val subquestions: List<CardPrompt> = CardPrompt.initialFor(card.id, card.bothWays),
+) : Serializable {
+    val id: Long get() = card.id
+    val languageId: Long get() = card.languageId
+
+    /** Its active Teilfragen, in asking order (position, then id): what a day's workload and a topic take. */
+    val prompts: List<Prompt>
+        get() = subquestions
+            .sortedWith(compareBy<CardPrompt>({ it.position }, { it.id }))
+            .map { Prompt(card, it) }
+
+    /** The day the next of its Teilfragen is due, none while all are new: what the tab Karten shows. */
+    val nextDue: LocalDate? get() = subquestions.mapNotNull { it.due }.minOrNull()
+
+    /** Whether it was never asked one of its Teilfragen: its back may come as a new card although its front is due later. */
+    val newAnyWay: Boolean get() = subquestions.any { it.plan.isNew }
+
+    /**
+     * Whether it is "sicher" (SPEC.md §15): every Teilfrage's interval planned last is [Card.SURE_DAYS] or longer,
+     * [Card.bothWays] in both directions (#141, #202).
+     */
+    val sure: Boolean get() = subquestions.isNotEmpty() && subquestions.all { it.plan.isSure }
+
+    /** The Teilfrage for [promptKey], or none if absent. */
+    fun prompt(promptKey: String): Prompt? =
+        subquestions.find { it.promptKey == promptKey }?.let { Prompt(card, it) }
+
+    /** Whether its Rückrichtung was asked already. */
+    val reverseAsked: Boolean
+        get() = subquestions.any { it.promptKey == CardPrompt.BACK && it.lastReview != null }
+}
+
+/** Which Teilfrage of a card is asked, by its [cardId] and [promptKey]. Saved by the practice. */
+data class PromptKey(val cardId: Long, val promptKey: String) : Serializable {
+    constructor(cardId: Long, reverse: Boolean) : this(cardId, CardPrompt.vocabKey(reverse))
+
+    /** Whether this key identifies the card's Rückrichtung. */
+    val reverse: Boolean get() = promptKey == CardPrompt.BACK
+}
+
+/**
+ * The [card] asked as its Teilfrage [subquestion] (SPEC.md §15; #141, #202): for vocab cards from its front to its
+ * back ([CardPrompt.FRONT]), or from its back to its front ([CardPrompt.BACK]), each with what was planned for it alone.
+ */
+data class Prompt(val card: Card, val subquestion: CardPrompt) : Serializable {
+    constructor(card: Card, reverse: Boolean = false) : this(
+        card,
+        CardPrompt(cardId = card.id, promptKey = CardPrompt.vocabKey(reverse), position = CardPrompt.vocabPosition(reverse)),
+    )
+
+    val promptKey: String get() = subquestion.promptKey
+    val reverse: Boolean get() = subquestion.isReverse
+    val key: PromptKey get() = PromptKey(card.id, subquestion.promptKey)
 
     /** Its card's id. */
     val id: Long get() = card.id
@@ -142,16 +220,15 @@ data class Prompt(val card: Card, val reverse: Boolean = false) : Serializable {
     /** What it answers: the back, or reversed the front. */
     val answer: String get() = if (reverse) card.front else card.back
 
-    val stability: Double? get() = if (reverse) card.reverseStability else card.stability
-    val difficulty: Double? get() = if (reverse) card.reverseDifficulty else card.difficulty
-    val firstReview: LocalDate? get() = if (reverse) card.reverseFirstReview else card.firstReview
-    val lastReview: LocalDate? get() = if (reverse) card.reverseLastReview else card.lastReview
-    val due: LocalDate? get() = if (reverse) card.reverseDue else card.due
-    val interval: Int? get() = if (reverse) card.reverseInterval else card.interval
+    val stability: Double? get() = subquestion.stability
+    val difficulty: Double? get() = subquestion.difficulty
+    val firstReview: LocalDate? get() = subquestion.firstReview
+    val lastReview: LocalDate? get() = subquestion.lastReview
+    val due: LocalDate? get() = subquestion.due
+    val interval: Int? get() = subquestion.interval
 
-    /** This direction's scheduling state in the shared learning core (#196). */
-    val plan: SubquestionPlan
-        get() = SubquestionPlan(stability, difficulty, firstReview, lastReview, due, interval)
+    /** This Teilfrage's scheduling state in the shared learning core (#196). */
+    val plan: SubquestionPlan get() = subquestion.plan
 
     /** What FSRS knows of it; none while it is new. */
     val memory: Memory? get() = plan.memory
@@ -165,7 +242,7 @@ data class Prompt(val card: Card, val reverse: Boolean = false) : Serializable {
     /** Whether it is due on [today]: asked before and due then or earlier. */
     fun dueOn(today: LocalDate): Boolean = plan.dueOn(today)
 
-    /** This direction represented as a Teilfrage in the shared learning core (#196); front and back reveal each other. */
+    /** This Teilfrage represented in the shared learning core (#196); front and back reveal each other. */
     internal fun toSubquestion(): Subquestion<PromptKey> = Subquestion(
         key = key,
         cardId = id,
@@ -173,57 +250,24 @@ data class Prompt(val card: Card, val reverse: Boolean = false) : Serializable {
         conflictKey = VOCAB_CONFLICT,
     )
 
+    /** Its [CardPrompt] with the updated [updated] scheduling plan applied (#196, #202). */
+    fun planned(updated: SubquestionPlan): CardPrompt = subquestion.withPlan(updated)
+
     companion object {
         private const val VOCAB_CONFLICT = "vocab"
 
-        /** The due ones in the order asked: the longest due first, then in the order made, a card's front before its back. */
-        val BY_DUE: Comparator<Prompt> = compareBy<Prompt>({ it.due }, { it.id }, { it.reverse })
+        /** The due ones in the order asked: the longest due first, then in the order made, front before back. */
+        val BY_DUE: Comparator<Prompt> = compareBy<Prompt>({ it.due }, { it.id }, { it.subquestion.position }, { it.subquestion.id })
 
-        /** The new ones in the order asked: in the order made, a card's front before its back. */
-        val BY_MADE: Comparator<Prompt> = compareBy<Prompt>({ it.id }, { it.reverse })
+        /** The new ones in the order asked: in the order made, front before back. */
+        val BY_MADE: Comparator<Prompt> = compareBy<Prompt>({ it.id }, { it.subquestion.position }, { it.subquestion.id })
     }
-
-    /**
-     * [card] with what was planned for it this way as this prompt has it, the other way and all else as they are on
-     * [card]: an answer taken back (SPEC.md §15; #145).
-     */
-    fun restoredOnto(card: Card): Card = withWay(card, stability, difficulty, firstReview, lastReview, due, interval)
-
-    /** Its card with what was planned for it this way set: [memory], asked first and last, due and [interval]. */
-    fun planned(memory: Memory, firstReview: LocalDate?, lastReview: LocalDate, due: LocalDate, interval: Int): Card =
-        withWay(card, memory.stability, memory.difficulty, firstReview, lastReview, due, interval)
-
-    /** Its card with the updated [updated] scheduling plan applied to this direction (#196). */
-    fun planned(updated: SubquestionPlan): Card =
-        withWay(card, updated.stability, updated.difficulty, updated.firstReview, updated.lastReview, updated.due, updated.interval)
-
-    /** [card] with the plan of this way set as given. */
-    private fun withWay(
-        card: Card,
-        stability: Double?,
-        difficulty: Double?,
-        firstReview: LocalDate?,
-        lastReview: LocalDate?,
-        due: LocalDate?,
-        interval: Int?,
-    ): Card =
-        if (reverse) {
-            card.copy(
-                reverseStability = stability,
-                reverseDifficulty = difficulty,
-                reverseFirstReview = firstReview,
-                reverseLastReview = lastReview,
-                reverseDue = due,
-                reverseInterval = interval,
-            )
-        } else {
-            card.copy(stability = stability, difficulty = difficulty, firstReview = firstReview, lastReview = lastReview, due = due, interval = interval)
-        }
 }
 
 /**
- * One answer to a card (SPEC.md §15): the card [cardId], when ([at]) and what ([grade], of [Rating]); kept so that the
- * parameters can be fitted later and the cards reckoned anew. Shown nowhere. Gone with its card.
+ * One answer to a card's Teilfrage (SPEC.md §15; #202): the card [cardId], which Teilfrage ([promptKey]), when ([at])
+ * and what ([grade], of [Rating]); kept so that the parameters can be fitted later and the cards reckoned anew. Shown
+ * nowhere. Gone with its card.
  */
 @Entity(
     tableName = "card_reviews",
@@ -237,13 +281,27 @@ data class CardReview(
     @ColumnInfo(name = "card_id") val cardId: Long,
     val at: Instant,
     val grade: Int,
-    /** Whether it was asked from its back (#141). */
-    @ColumnInfo(defaultValue = "0") val reverse: Boolean = false,
-    /** Whether that way was due when answered (#156), which keeps it in the day's backlog. */
+    /** Which Teilfrage of the card was answered: [CardPrompt.FRONT], [CardPrompt.BACK], or a future grammar key (#202). */
+    @ColumnInfo(name = "prompt_key", defaultValue = "'front'") val promptKey: String = CardPrompt.FRONT,
+    /** Whether that Teilfrage was due when answered (#156), which keeps it in the day's backlog. */
     @ColumnInfo(name = "was_due", defaultValue = "0") val wasDue: Boolean = false,
     /** Whether the day's workload asked it (#156), not a topic or exam practised: which counts against a limit. */
     @ColumnInfo(name = "in_workload", defaultValue = "0") val inWorkload: Boolean = false,
-)
+) {
+    @Ignore
+    constructor(
+        id: Long = 0,
+        cardId: Long,
+        at: Instant,
+        grade: Int,
+        reverse: Boolean,
+        wasDue: Boolean = false,
+        inWorkload: Boolean = false,
+    ) : this(id, cardId, at, grade, CardPrompt.vocabKey(reverse), wasDue, inWorkload)
+
+    /** Whether this answer was to the card asked from its back (#141). */
+    val reverse: Boolean get() = promptKey == CardPrompt.BACK
+}
 
 /** What keeps a [CardDraft] from being saved, each shown at its field in the editor. */
 enum class CardProblem {
@@ -290,12 +348,10 @@ data class CardDraft(
 
     /**
      * [card] with what is typed here: its sides, transcription, note, topic, whether asked both ways, its
-     * Beispielsatz and its Wurzel; what was planned for it stays, but for its back once it is no longer asked so.
+     * Beispielsatz and its Wurzel.
      */
-    fun applyTo(card: Card): Card {
-        val typed = card.copy(front = front, back = back, transcription = transcription, note = note, topicId = topicId, bothWays = bothWays, example = example, root = root)
-        return if (bothWays) typed else typed.withoutReverse()
-    }
+    fun applyTo(card: Card): Card =
+        card.copy(front = front, back = back, transcription = transcription, note = note, topicId = topicId, bothWays = bothWays, example = example, root = root)
 
     /** With front and back swapped, for a list written the other way round. */
     fun swapped() = copy(front = back, back = front)

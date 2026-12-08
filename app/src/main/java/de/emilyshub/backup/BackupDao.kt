@@ -5,6 +5,7 @@ import androidx.room.Query
 import de.emilyshub.inbox.InboxEntry
 import de.emilyshub.languages.Card
 import de.emilyshub.languages.CardGoal
+import de.emilyshub.languages.CardPrompt
 import de.emilyshub.languages.CardReview
 import de.emilyshub.languages.CardSettings
 import de.emilyshub.languages.Exam
@@ -208,6 +209,9 @@ interface BackupDao {
 
     @Query("SELECT * FROM cards")
     fun cards(): List<Card>
+
+    @Query("SELECT * FROM card_prompts")
+    fun cardPrompts(): List<CardPrompt>
 
     @Query("SELECT * FROM card_reviews")
     fun cardReviews(): List<CardReview>

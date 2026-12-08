@@ -415,9 +415,9 @@ internal fun CardFace(
 ) {
     val card = prompt.card
     // Each card starts covered, each way.
-    var revealed by rememberSaveable(card.id, prompt.reverse, prompt.lastReview) { mutableStateOf(false) }
+    var revealed by rememberSaveable(card.id, prompt.promptKey, prompt.lastReview) { mutableStateOf(false) }
     // Heard: its front played as it appeared, or reversed once uncovered; only once, not again on a turn.
-    var heard by rememberSaveable(card.id, prompt.reverse, prompt.lastReview) { mutableStateOf(false) }
+    var heard by rememberSaveable(card.id, prompt.promptKey, prompt.lastReview) { mutableStateOf(false) }
     val hearing = listen != null && !prompt.reverse && !revealed
     LaunchedEffect(listen != null, autoPlayAudio != null, revealed) {
         if (!heard && (!prompt.reverse || revealed)) {
@@ -434,8 +434,8 @@ internal fun CardFace(
         }
     }
     // Typed, what was typed and how it compared once checked; none while not, or "Weiß nicht" pressed.
-    var typed by rememberSaveable(card.id, prompt.reverse, prompt.lastReview) { mutableStateOf("") }
-    var verdict by rememberSaveable(card.id, prompt.reverse, prompt.lastReview) { mutableStateOf<TypedAnswer?>(null) }
+    var typed by rememberSaveable(card.id, prompt.promptKey, prompt.lastReview) { mutableStateOf("") }
+    var verdict by rememberSaveable(card.id, prompt.promptKey, prompt.lastReview) { mutableStateOf<TypedAnswer?>(null) }
     val typing = answering.typed
     val check = {
         verdict = TypedAnswer.check(typed, prompt.answer)

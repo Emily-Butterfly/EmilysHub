@@ -1206,15 +1206,24 @@ class HubDatabaseMigrationTest {
 
         withMigratedDatabase { database ->
             val cards = database.cards()
-            val book = checkNotNull(cards.card(1))
-            assertEquals(false, book.bothWays)
-            assertEquals(null, book.reverseDue)
+            val book = checkNotNull(cards.cardWithPrompts(1))
+            assertEquals(false, book.card.bothWays)
+            assertEquals(null, book.prompt(de.emilyshub.languages.CardPrompt.BACK))
             assertEquals(listOf(false), cards.reviewsOf(1).map { it.reverse })
             assertEquals("sure from its front", 1, cards.sureCount(1))
 
-            cards.update(book.copy(bothWays = true, reverseInterval = 2, reverseDue = LocalDate.parse("2026-11-20")))
+            cards.update(book.card.copy(bothWays = true))
+            cards.insertPrompt(
+                de.emilyshub.languages.CardPrompt(
+                    cardId = 1,
+                    promptKey = de.emilyshub.languages.CardPrompt.BACK,
+                    position = 1,
+                    interval = 2,
+                    due = LocalDate.parse("2026-11-20"),
+                ),
+            )
             cards.insert(CardReview(cardId = 1, at = Instant.parse("2026-11-18T07:00:00Z"), grade = 3, reverse = true))
-            assertEquals(LocalDate.parse("2026-11-20"), cards.card(1)?.reverseDue)
+            assertEquals(LocalDate.parse("2026-11-20"), cards.cardWithPrompts(1)?.prompt(de.emilyshub.languages.CardPrompt.BACK)?.due)
             assertEquals(listOf(false, true), cards.reviewsOf(1).map { it.reverse })
             assertEquals("sure only both ways", 0, cards.sureCount(1))
         }
@@ -1545,6 +1554,68 @@ class HubDatabaseMigrationTest {
                 Energy.Heavy,
                 database.routines().occurrencesWithRoutines(listOf(1L)).single().occurrence.energy,
             )
+        }
+    }
+
+    @Test
+    fun `version 73 moves to version 74 with Hin and Rueck FSRS state moved to card_prompts and reviews keyed by prompt_key`() {
+        createAtVersion(73) {
+            it.execSQL("INSERT INTO languages (id, name, archived, new_cards_per_day) VALUES (1, 'Arabisch', 0, 10)")
+            it.execSQL(
+                "INSERT INTO cards (id, language_id, front, back, transcription, note, stability, difficulty, first_review, last_review, due, interval, " +
+                    "both_ways, reverse_stability, reverse_difficulty, reverse_first_review, reverse_last_review, reverse_due, reverse_interval, example, vocab_key, root) " +
+                    "VALUES (7, 1, 'كِتَاب', 'Buch', 'kitāb', 'Plural: كتب', 12.5, 4.2, '2026-10-01', '2026-11-01', '2026-11-25', 24, " +
+                    "1, 6.5, 5.1, '2026-10-05', '2026-11-02', '2026-11-10', 8, 'هذا كِتَابٌ جديد', 'v0007', 'ك-ت-ب')",
+            )
+            it.execSQL(
+                "INSERT INTO cards (id, language_id, front, back, transcription, note, stability, difficulty, first_review, last_review, due, interval, both_ways) " +
+                    "VALUES (8, 1, 'قَلَم', 'Stift', '', '', 30.0, 4.0, '2026-10-01', '2026-11-01', '2026-12-01', 30, 0)",
+            )
+            it.execSQL("INSERT INTO card_reviews (id, card_id, at, grade, reverse, was_due, in_workload) VALUES (1, 7, '2026-11-01T07:00:00Z', 3, 0, 1, 1)")
+            it.execSQL("INSERT INTO card_reviews (id, card_id, at, grade, reverse, was_due, in_workload) VALUES (2, 7, '2026-11-02T07:00:00Z', 2, 1, 0, 1)")
+        }
+
+        withMigratedDatabase { database ->
+            val cards = database.cards()
+            val book = checkNotNull(cards.cardWithPrompts(7))
+            assertEquals("كِتَاب", book.card.front)
+            assertEquals("Buch", book.card.back)
+            assertEquals("kitāb", book.card.transcription)
+            assertEquals("Plural: كتب", book.card.note)
+            assertEquals("هذا كِتَابٌ جديد", book.card.example)
+            assertEquals("v0007", book.card.vocabKey)
+            assertEquals("ك-ت-ب", book.card.root)
+            assertEquals(true, book.card.bothWays)
+
+            val front = checkNotNull(book.prompt(de.emilyshub.languages.CardPrompt.FRONT))
+            assertEquals(12.5, checkNotNull(front.stability), 0.0001)
+            assertEquals(4.2, checkNotNull(front.difficulty), 0.0001)
+            assertEquals(LocalDate.parse("2026-10-01"), front.firstReview)
+            assertEquals(LocalDate.parse("2026-11-01"), front.lastReview)
+            assertEquals(LocalDate.parse("2026-11-25"), front.due)
+            assertEquals(24, front.interval)
+
+            val back = checkNotNull(book.prompt(de.emilyshub.languages.CardPrompt.BACK))
+            assertEquals(6.5, checkNotNull(back.stability), 0.0001)
+            assertEquals(5.1, checkNotNull(back.difficulty), 0.0001)
+            assertEquals(LocalDate.parse("2026-10-05"), back.firstReview)
+            assertEquals(LocalDate.parse("2026-11-02"), back.lastReview)
+            assertEquals(LocalDate.parse("2026-11-10"), back.due)
+            assertEquals(8, back.interval)
+
+            val pen = checkNotNull(cards.cardWithPrompts(8))
+            assertEquals(listOf(de.emilyshub.languages.CardPrompt.FRONT), pen.subquestions.map { it.promptKey })
+            assertEquals(30, pen.prompt(de.emilyshub.languages.CardPrompt.FRONT)?.interval)
+            assertEquals("only pen is sure (book back interval is 8 < 21)", 1, cards.sureCount(1))
+
+            val reviews = cards.reviewsOf(7)
+            assertEquals(listOf(de.emilyshub.languages.CardPrompt.FRONT, de.emilyshub.languages.CardPrompt.BACK), reviews.map { it.promptKey })
+            assertEquals(listOf(false, true), reviews.map { it.reverse })
+            assertEquals(listOf(true, false), reviews.map { it.wasDue })
+            assertEquals(listOf(true, true), reviews.map { it.inWorkload })
+
+            cards.insertPrompt(de.emilyshub.languages.CardPrompt(cardId = 7, promptKey = "cloze:0", position = 2))
+            assertEquals(3, cards.promptsOf(7).size)
         }
     }
 

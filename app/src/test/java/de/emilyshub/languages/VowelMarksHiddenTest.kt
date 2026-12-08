@@ -13,14 +13,15 @@ class VowelMarksHiddenTest {
     private val bare = "كتب"
 
     /** The card asked from its front, with the interval planned last for that way, none while new. */
-    private fun front(interval: Int?) = Prompt(card(interval = interval))
+    private fun front(interval: Int?) = Prompt(
+        Card(languageId = 1, front = voweled, back = "schreiben"),
+        CardPrompt(cardId = 0, promptKey = CardPrompt.FRONT, position = 0, interval = interval),
+    )
 
     /** The card asked from its back, its front sure and its back with the interval [reverseInterval]. */
-    private fun back(reverseInterval: Int?) = Prompt(card(interval = 30, reverseInterval = reverseInterval), reverse = true)
-
-    private fun card(interval: Int?, reverseInterval: Int? = null) = Card(
-        languageId = 1, front = voweled, back = "schreiben", interval = interval,
-        bothWays = reverseInterval != null, reverseInterval = reverseInterval,
+    private fun back(reverseInterval: Int?) = Prompt(
+        Card(languageId = 1, front = voweled, back = "schreiben", bothWays = reverseInterval != null),
+        CardPrompt(cardId = 0, promptKey = CardPrompt.BACK, position = 1, interval = reverseInterval),
     )
 
     @Test
@@ -69,8 +70,14 @@ class VowelMarksHiddenTest {
     @Test
     fun `for sure cards, only the way asked counts, not the other`() {
         // Its back sure, its front not: asked from its front, with them.
-        val card = Card(languageId = 1, front = voweled, back = "schreiben", interval = 5, bothWays = true, reverseInterval = 40)
-        assertEquals(voweled, VowelMarksHidden.WhenSure.question(Prompt(card), uncovered = false))
+        val card = CardWithPrompts(
+            Card(languageId = 1, front = voweled, back = "schreiben", bothWays = true),
+            listOf(
+                CardPrompt(cardId = 0, promptKey = CardPrompt.FRONT, position = 0, interval = 5),
+                CardPrompt(cardId = 0, promptKey = CardPrompt.BACK, position = 1, interval = 40),
+            ),
+        )
+        assertEquals(voweled, VowelMarksHidden.WhenSure.question(checkNotNull(card.prompt(CardPrompt.FRONT)), uncovered = false))
     }
 
     @Test

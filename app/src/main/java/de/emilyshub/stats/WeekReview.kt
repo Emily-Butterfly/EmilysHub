@@ -2,6 +2,7 @@ package de.emilyshub.stats
 
 import de.emilyshub.data.InputText
 import de.emilyshub.languages.Card
+import de.emilyshub.languages.CardPrompt
 import de.emilyshub.routines.Energy
 import de.emilyshub.routines.OccurrenceOutcome
 import de.emilyshub.routines.OccurrenceStatus
@@ -97,7 +98,7 @@ data class WeekReview(val week: ReviewWeek, val done: DoneInWeek, val coming: Co
             goalsReached: List<String>,
             lessonMinutes: Long,
             practised: List<Instant>,
-            cards: List<Card>,
+            prompts: List<CardPrompt>,
             cardReviews: List<CardAnswer>,
             expensesCents: Long,
             restDays: Int,
@@ -112,7 +113,7 @@ data class WeekReview(val week: ReviewWeek, val done: DoneInWeek, val coming: Co
             val routines = RoutinesDone(done = doneInWeek.size, of = due).takeIf { due > 0 }
             val streak = longestStreak(outcomes.filter { !it.date.isAfter(week.sunday) }, inWeek.map { it.routineId }.toSet(), names)
             val days = practised.map { it.atZone(zone).toLocalDate() }.filter { it in week }.toSet().size
-            val languages = LanguagesInWeek(lessonMinutes, days, newlySure(week, cards, cardReviews, zone))
+            val languages = LanguagesInWeek(lessonMinutes, days, newlySure(week, prompts, cardReviews, zone))
             return WeekReview(
                 week,
                 DoneInWeek(
@@ -147,32 +148,29 @@ data class WeekReview(val week: ReviewWeek, val done: DoneInWeek, val coming: Co
                 .firstOrNull()
 
         /**
-         * How many ways of [cards] became sure in [week] (SPEC.md §15): sure now, answered last in it, and asked no longer
-         * than a sure interval before that, so that the answer in the week made it so. A way sure before and answered
-         * again early does not count; one no longer sure since, in a week gone by, neither.
+         * How many Teilfragen ([prompts]) became sure in [week] (SPEC.md §15; #202): sure now, answered last in it, and
+         * asked no longer than a sure interval before that, so that the answer in the week made it so. One sure before
+         * and answered again early does not count; one no longer sure since, in a week gone by, neither.
          */
-        internal fun newlySure(week: ReviewWeek, cards: List<Card>, answers: List<CardAnswer>, zone: ZoneId): Int {
-            val byWay = answers.groupBy { it.cardId to it.reverse }
-            return cards.sumOf { card ->
-                listOfNotNull(
-                    Way(card.lastReview, card.interval, reverse = false),
-                    Way(card.reverseLastReview, card.reverseInterval, reverse = true).takeIf { card.bothWays },
-                ).count { way ->
-                    val last = way.lastReview ?: return@count false
-                    val sure = (way.interval ?: 0) >= Card.SURE_DAYS
-                    val before = byWay[card.id to way.reverse].orEmpty().map { it.at.atZone(zone).toLocalDate() }
-                        .filter { it.isBefore(last) }.maxOrNull()
-                    sure && last in week && (before == null || ChronoUnit.DAYS.between(before, last) < Card.SURE_DAYS)
-                }
+        internal fun newlySure(week: ReviewWeek, prompts: List<CardPrompt>, answers: List<CardAnswer>, zone: ZoneId): Int {
+            val byPrompt = answers.groupBy { it.cardId to it.promptKey }
+            return prompts.count { prompt ->
+                val last = prompt.lastReview ?: return@count false
+                val sure = prompt.plan.isSure
+                val before = byPrompt[prompt.cardId to prompt.promptKey].orEmpty()
+                    .map { it.at.atZone(zone).toLocalDate() }
+                    .filter { it.isBefore(last) }
+                    .maxOrNull()
+                sure && last in week && (before == null || ChronoUnit.DAYS.between(before, last) < Card.SURE_DAYS)
             }
         }
-
-        private data class Way(val lastReview: LocalDate?, val interval: Int?, val reverse: Boolean)
     }
 }
 
-/** An answer to a card, one way, when it was given: what [WeekReview.newlySure] needs of it. */
-data class CardAnswer(val cardId: Long, val reverse: Boolean, val at: Instant)
+/** An answer to a card's Teilfrage, when it was given: what [WeekReview.newlySure] needs of it. */
+data class CardAnswer(val cardId: Long, val promptKey: String, val at: Instant) {
+    constructor(cardId: Long, reverse: Boolean, at: Instant) : this(cardId, CardPrompt.vocabKey(reverse), at)
+}
 
 /**
  * What was done in the week: the routines' occurrences done of those due ([routines]), the longest streak running at

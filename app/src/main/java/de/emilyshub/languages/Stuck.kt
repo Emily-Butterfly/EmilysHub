@@ -23,7 +23,7 @@ object Stuck {
 internal fun CardReview.toCoreEntry(): ReviewLogEntry<PromptKey> = ReviewLogEntry(
     id = id,
     cardId = cardId,
-    key = PromptKey(cardId, reverse),
+    key = PromptKey(cardId, promptKey),
     at = at,
     grade = grade,
     wasDue = wasDue,

@@ -1032,3 +1032,54 @@ val MIGRATION_72_73 = object : Migration(72, 73) {
         )
     }
 }
+
+/**
+ * 73 → 74: Sprachen FSRS planning moved from fixed Hin-/Rück columns on `cards` to the flexible `card_prompts`
+ * Teilfragen table (#202), and `card_reviews.reverse` replaced by `prompt_key` ('front' / 'back' / grammar keys).
+ * `cards.id` and all vocab fields stay untouched so local `CardAudio` files and Vokabelordner sync stay intact.
+ */
+val MIGRATION_73_74 = object : Migration(73, 74) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `card_prompts` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`card_id` INTEGER NOT NULL, " +
+                "`prompt_key` TEXT NOT NULL, " +
+                "`position` INTEGER NOT NULL DEFAULT 0, " +
+                "`stability` REAL, " +
+                "`difficulty` REAL, " +
+                "`first_review` TEXT, " +
+                "`last_review` TEXT, " +
+                "`due` TEXT, " +
+                "`interval` INTEGER, " +
+                "FOREIGN KEY(`card_id`) REFERENCES `cards`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_card_prompts_card_id_prompt_key` ON `card_prompts` (`card_id`, `prompt_key`)",
+        )
+        db.execSQL(
+            "INSERT INTO `card_prompts` (`card_id`, `prompt_key`, `position`, `stability`, `difficulty`, `first_review`, `last_review`, `due`, `interval`) " +
+                "SELECT `id`, 'front', 0, `stability`, `difficulty`, `first_review`, `last_review`, `due`, `interval` FROM `cards` ORDER BY `id`",
+        )
+        db.execSQL(
+            "INSERT INTO `card_prompts` (`card_id`, `prompt_key`, `position`, `stability`, `difficulty`, `first_review`, `last_review`, `due`, `interval`) " +
+                "SELECT `id`, 'back', 1, `reverse_stability`, `reverse_difficulty`, `reverse_first_review`, `reverse_last_review`, `reverse_due`, `reverse_interval` " +
+                "FROM `cards` WHERE `both_ways` != 0 ORDER BY `id`",
+        )
+        db.execSQL("ALTER TABLE `cards` DROP COLUMN `stability`")
+        db.execSQL("ALTER TABLE `cards` DROP COLUMN `difficulty`")
+        db.execSQL("ALTER TABLE `cards` DROP COLUMN `first_review`")
+        db.execSQL("ALTER TABLE `cards` DROP COLUMN `last_review`")
+        db.execSQL("ALTER TABLE `cards` DROP COLUMN `due`")
+        db.execSQL("ALTER TABLE `cards` DROP COLUMN `interval`")
+        db.execSQL("ALTER TABLE `cards` DROP COLUMN `reverse_stability`")
+        db.execSQL("ALTER TABLE `cards` DROP COLUMN `reverse_difficulty`")
+        db.execSQL("ALTER TABLE `cards` DROP COLUMN `reverse_first_review`")
+        db.execSQL("ALTER TABLE `cards` DROP COLUMN `reverse_last_review`")
+        db.execSQL("ALTER TABLE `cards` DROP COLUMN `reverse_due`")
+        db.execSQL("ALTER TABLE `cards` DROP COLUMN `reverse_interval`")
+        db.execSQL("ALTER TABLE `card_reviews` ADD COLUMN `prompt_key` TEXT NOT NULL DEFAULT 'front'")
+        db.execSQL("UPDATE `card_reviews` SET `prompt_key` = 'back' WHERE `reverse` != 0")
+        db.execSQL("ALTER TABLE `card_reviews` DROP COLUMN `reverse`")
+    }
+}

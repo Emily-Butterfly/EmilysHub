@@ -2,7 +2,7 @@ package de.emilyshub.stats
 
 import androidx.room.Dao
 import androidx.room.Query
-import de.emilyshub.languages.Card
+import de.emilyshub.languages.CardPrompt
 import de.emilyshub.ledger.BookingKind
 import de.emilyshub.ledger.Subscription
 import de.emilyshub.routines.Energy
@@ -57,16 +57,12 @@ interface WeekReviewDao {
     @Query("SELECT at FROM card_reviews WHERE at >= :from AND at < :until")
     suspend fun answered(from: Instant, until: Instant): List<Instant>
 
-    /** The cards answered last, one way or the other, from [from] to [to]. */
-    @Query(
-        """
-        SELECT * FROM cards WHERE last_review BETWEEN :from AND :to OR (both_ways = 1 AND reverse_last_review BETWEEN :from AND :to)
-        """,
-    )
-    suspend fun cardsAnsweredLast(from: LocalDate, to: LocalDate): List<Card>
+    /** The Teilfragen answered last from [from] to [to] (#202). */
+    @Query("SELECT * FROM card_prompts WHERE last_review BETWEEN :from AND :to")
+    suspend fun promptsAnsweredLast(from: LocalDate, to: LocalDate): List<CardPrompt>
 
-    /** Every answer to the cards [ids], one way or the other. */
-    @Query("SELECT card_id AS cardId, reverse, at FROM card_reviews WHERE card_id IN (:ids)")
+    /** Every answer to the cards [ids], by Teilfrage (#202). */
+    @Query("SELECT card_id AS cardId, prompt_key AS promptKey, at FROM card_reviews WHERE card_id IN (:ids)")
     suspend fun answersTo(ids: Collection<Long>): List<CardAnswer>
 
     /** What the expenses from [from] to [to] come to, in cents. */

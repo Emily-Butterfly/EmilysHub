@@ -24,7 +24,7 @@ class WeekReviews(private val database: () -> HubDatabase, private val clock: Cl
         val zone = clock.zone
         val (from, to) = week.monday to week.sunday
         val coming = week.next
-        val cards = dao.cardsAnsweredLast(from, to)
+        val prompts = dao.promptsAnsweredLast(from, to)
         WeekReview.of(
             week = week,
             zone = zone,
@@ -36,8 +36,8 @@ class WeekReviews(private val database: () -> HubDatabase, private val clock: Cl
             goalsReached = dao.goalsReached(from, to),
             lessonMinutes = dao.lessonMinutes(from, to),
             practised = dao.answered(week.start(zone), week.end(zone)),
-            cards = cards,
-            cardReviews = if (cards.isEmpty()) emptyList() else dao.answersTo(cards.map { it.id }),
+            prompts = prompts,
+            cardReviews = if (prompts.isEmpty()) emptyList() else dao.answersTo(prompts.map { it.cardId }.distinct()),
             expensesCents = dao.expenses(from, to),
             restDays = dao.restDays(from, to),
             todosDue = dao.todosDue(coming.monday, coming.sunday),
