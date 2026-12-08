@@ -1635,6 +1635,48 @@ class HubDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun migration75To76_addsLearningExamsAndKeywordsAndKeepsTopics() {
+        createAtVersion(75) { db ->
+            db.execSQL(
+                "INSERT INTO `lern_faecher` (`id`, `name`, `archived`, `new_per_day`, `created_at`) " +
+                    "VALUES (1, 'Physiologie', 0, 10, '2026-10-23T06:00:00Z')",
+            )
+            db.execSQL(
+                "INSERT INTO `lern_themen` (`id`, `subject_id`, `name`, `done`, `created_at`) " +
+                    "VALUES (1, 1, 'Atmung', 0, '2026-10-23T06:00:00Z')",
+            )
+        }
+
+        withMigratedDatabase { database ->
+            val dao = database.learning()
+            val topics = dao.topicsOf(1L)
+            assertEquals(1, topics.size)
+            assertEquals("Atmung", topics.single().name)
+            assertEquals(null, topics.single().examId)
+
+            val examId = dao.insertExam(
+                de.emilyshub.learning.LearningExam(
+                    subjectId = 1L,
+                    name = "Physikum",
+                    date = LocalDate.parse("2027-03-15"),
+                    createdAt = Instant.parse("2026-10-23T06:00:00Z"),
+                ),
+            )
+            dao.updateTopic(topics.single().copy(examId = examId))
+            assertEquals(examId, dao.topic(1L)?.examId)
+
+            val kwId = dao.insertKeyword(
+                de.emilyshub.learning.LearningKeyword(
+                    name = "Leitsymptom: Dyspnoe",
+                    createdAt = Instant.parse("2026-10-23T06:00:00Z"),
+                ),
+            )
+            dao.insertTopicKeyword(de.emilyshub.learning.LearningTopicKeyword(topicId = 1L, keywordId = kwId))
+            assertEquals(listOf(kwId), dao.topicKeywordIds(1L))
+        }
+    }
+
     /** Every to-do, open or ticked off, with its checklist, tags and places. */
     private suspend fun HubDatabase.allTodos(): List<TodoWithDetails> = todos().observeOpenOrDoneSince(Instant.EPOCH).first()
 

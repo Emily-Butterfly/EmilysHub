@@ -1002,6 +1002,10 @@ class BackupsTest {
         assertEquals(made.getValue("lern_karten"), everything().getValue("lern_karten"))
         assertEquals(made.getValue("lern_teilfragen"), everything().getValue("lern_teilfragen"))
         assertEquals(made.getValue("lern_protokoll"), everything().getValue("lern_protokoll"))
+        assertEquals(made.getValue("lern_pruefungen"), everything().getValue("lern_pruefungen"))
+        assertEquals(made.getValue("lern_schlagwoerter"), everything().getValue("lern_schlagwoerter"))
+        assertEquals(made.getValue("lern_thema_schlagwoerter"), everything().getValue("lern_thema_schlagwoerter"))
+        assertEquals(made.getValue("lern_karte_schlagwoerter"), everything().getValue("lern_karte_schlagwoerter"))
     }
 
     @Test
@@ -1016,11 +1020,39 @@ class BackupsTest {
         val restored = everything()
         val added = tablesSince(74)
         assertEquals(
-            setOf("lern_faecher", "lern_themen", "lern_karten", "lern_teilfragen", "lern_protokoll"),
+            setOf(
+                "lern_faecher", "lern_themen", "lern_karten", "lern_teilfragen", "lern_protokoll",
+                "lern_pruefungen", "lern_schlagwoerter", "lern_thema_schlagwoerter", "lern_karte_schlagwoerter",
+            ),
             added,
         )
         added.forEach { table -> assertTrue("Expected $table empty", restored.getValue(table).isEmpty()) }
         assertEquals(made - added, restored - added)
+    }
+
+    @Test
+    fun `a backup of version 75 restores cleanly with empty Lernen exams and keywords`() {
+        val made = someOfEverything()
+        val file = exported()
+        val old = sealed(asOf(75, contentOf(file)), attachmentsOf(file))
+
+        changeEverything()
+        restore(old)
+
+        val restored = everything()
+        val added = tablesSince(75)
+        assertEquals(
+            setOf("lern_pruefungen", "lern_schlagwoerter", "lern_thema_schlagwoerter", "lern_karte_schlagwoerter"),
+            added,
+        )
+        added.forEach { table -> assertTrue("Expected $table empty", restored.getValue(table).isEmpty()) }
+        // lern_themen had no exam_id in v75, so migrated rows have exam_id = null.
+        val migratedTopics = runBlocking { app.testDatabase.learning().topicsOf(1L) }
+        assertTrue(migratedTopics.all { it.examId == null })
+        assertEquals(made.getValue("lern_faecher"), restored.getValue("lern_faecher"))
+        assertEquals(made.getValue("lern_karten"), restored.getValue("lern_karten"))
+        assertEquals(made.getValue("lern_teilfragen"), restored.getValue("lern_teilfragen"))
+        assertEquals(made.getValue("lern_protokoll"), restored.getValue("lern_protokoll"))
     }
 
     /**
@@ -1131,8 +1163,23 @@ class BackupsTest {
             val subjectId = ldao.insertSubject(
                 de.emilyshub.learning.Subject(name = "Physiologie", createdAt = app.clock.now),
             )
+            val examId = ldao.insertExam(
+                de.emilyshub.learning.LearningExam(
+                    subjectId = subjectId,
+                    name = "Physikum",
+                    date = LocalDate.parse("2027-03-15"),
+                    taken = false,
+                    result = "",
+                    createdAt = app.clock.now,
+                ),
+            )
             val topicId = ldao.insertTopic(
-                de.emilyshub.learning.LearningTopic(subjectId = subjectId, name = "Atmung", createdAt = app.clock.now),
+                de.emilyshub.learning.LearningTopic(
+                    subjectId = subjectId,
+                    name = "Atmung",
+                    createdAt = app.clock.now,
+                    examId = examId,
+                ),
             )
             val cardId = ldao.insertCard(
                 de.emilyshub.learning.LearningCard(
@@ -1146,6 +1193,14 @@ class BackupsTest {
                     createdAt = app.clock.now,
                 ),
             )
+            val keywordId = ldao.insertKeyword(
+                de.emilyshub.learning.LearningKeyword(
+                    name = "Säure-Basen",
+                    createdAt = app.clock.now,
+                ),
+            )
+            ldao.insertTopicKeyword(de.emilyshub.learning.LearningTopicKeyword(topicId = topicId, keywordId = keywordId))
+            ldao.insertCardKeyword(de.emilyshub.learning.LearningCardKeyword(cardId = cardId, keywordId = keywordId))
             val subqId = ldao.insertSubquestion(
                 de.emilyshub.learning.LearningSubquestion(
                     cardId = cardId,

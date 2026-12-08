@@ -33,11 +33,11 @@ data class Subject(
 }
 
 /**
- * A topic (**Thema**) within a [Subject] (CONTEXT.md; #197).
- * Deleting a topic leaves its cards without a topic (`ON DELETE SET NULL`).
+ * An exam (**Prüfung**) of a [Subject] in **Lernen** (#198): by [name] on [date], optionally marked [taken]
+ * with a free-text [result]. Deleting an exam leaves its topics intact with `exam_id = NULL`.
  */
 @Entity(
-    tableName = "lern_themen",
+    tableName = "lern_pruefungen",
     foreignKeys = [
         ForeignKey(
             entity = Subject::class,
@@ -48,12 +48,50 @@ data class Subject(
     ],
     indices = [Index("subject_id")],
 )
+data class LearningExam(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "subject_id") val subjectId: Long,
+    val name: String,
+    val date: LocalDate,
+    @ColumnInfo(defaultValue = "0") val taken: Boolean = false,
+    val result: String = "",
+    @ColumnInfo(name = "created_at") val createdAt: Instant,
+) {
+    companion object {
+        const val NAME_MAX = 80
+        const val RESULT_MAX = 1000
+    }
+}
+
+/**
+ * A topic (**Thema**) within a [Subject] (CONTEXT.md; #197, #198), optionally assigned to a [LearningExam]
+ * ([examId]). Deleting a topic leaves its cards without a topic (`ON DELETE SET NULL`).
+ */
+@Entity(
+    tableName = "lern_themen",
+    foreignKeys = [
+        ForeignKey(
+            entity = Subject::class,
+            parentColumns = ["id"],
+            childColumns = ["subject_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = LearningExam::class,
+            parentColumns = ["id"],
+            childColumns = ["exam_id"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+    indices = [Index("subject_id"), Index("exam_id")],
+)
 data class LearningTopic(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     @ColumnInfo(name = "subject_id") val subjectId: Long,
     val name: String,
     val done: Boolean = false,
     @ColumnInfo(name = "created_at") val createdAt: Instant,
+    @ColumnInfo(name = "exam_id") val examId: Long? = null,
 ) {
     companion object {
         const val NAME_MAX = 200
@@ -212,3 +250,68 @@ data class LearningReview(
         inWorkload = inWorkload,
     )
 }
+
+/**
+ * A cross-subject **Schlagwort** inside **Lernen** (CONTEXT.md; ADR 0005; #198), strictly separate from the shared
+ * everyday `tags` of Routinen, To-dos, Ziele, and Notizen (ADR 0001).
+ */
+@Entity(tableName = "lern_schlagwoerter")
+data class LearningKeyword(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    @ColumnInfo(name = "created_at") val createdAt: Instant,
+) {
+    companion object {
+        const val NAME_MAX = 80
+    }
+}
+
+/** Links a [LearningTopic] to a [LearningKeyword] (`lern_thema_schlagwoerter`). */
+@Entity(
+    tableName = "lern_thema_schlagwoerter",
+    primaryKeys = ["topic_id", "keyword_id"],
+    foreignKeys = [
+        ForeignKey(
+            entity = LearningTopic::class,
+            parentColumns = ["id"],
+            childColumns = ["topic_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = LearningKeyword::class,
+            parentColumns = ["id"],
+            childColumns = ["keyword_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("keyword_id")],
+)
+data class LearningTopicKeyword(
+    @ColumnInfo(name = "topic_id") val topicId: Long,
+    @ColumnInfo(name = "keyword_id") val keywordId: Long,
+)
+
+/** Links a [LearningCard] to a [LearningKeyword] (`lern_karte_schlagwoerter`). */
+@Entity(
+    tableName = "lern_karte_schlagwoerter",
+    primaryKeys = ["card_id", "keyword_id"],
+    foreignKeys = [
+        ForeignKey(
+            entity = LearningCard::class,
+            parentColumns = ["id"],
+            childColumns = ["card_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = LearningKeyword::class,
+            parentColumns = ["id"],
+            childColumns = ["keyword_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("keyword_id")],
+)
+data class LearningCardKeyword(
+    @ColumnInfo(name = "card_id") val cardId: Long,
+    @ColumnInfo(name = "keyword_id") val keywordId: Long,
+)

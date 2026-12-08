@@ -125,4 +125,74 @@ interface LearningDao {
 
     @Query("DELETE FROM lern_protokoll WHERE id = :id")
     suspend fun deleteReview(id: Long)
+
+    // --- Exams (Prüfungen) ---
+
+    @Query("SELECT * FROM lern_pruefungen WHERE subject_id = :subjectId ORDER BY date, id")
+    fun observeExams(subjectId: Long): Flow<List<LearningExam>>
+
+    @Query("SELECT * FROM lern_pruefungen WHERE id = :id")
+    fun observeExam(id: Long): Flow<LearningExam?>
+
+    @Query("SELECT * FROM lern_pruefungen WHERE id = :id")
+    suspend fun exam(id: Long): LearningExam?
+
+    @Query("SELECT * FROM lern_pruefungen WHERE subject_id = :subjectId")
+    suspend fun examsOf(subjectId: Long): List<LearningExam>
+
+    @Insert
+    suspend fun insertExam(exam: LearningExam): Long
+
+    @Update
+    suspend fun updateExam(exam: LearningExam)
+
+    @Query("DELETE FROM lern_pruefungen WHERE id = :id")
+    suspend fun deleteExam(id: Long)
+
+    // --- Keywords (Schlagwörter, strictly separate from everyday tags) ---
+
+    @Query("SELECT * FROM lern_schlagwoerter ORDER BY id")
+    fun observeKeywords(): Flow<List<LearningKeyword>>
+
+    @Query("SELECT * FROM lern_schlagwoerter WHERE id = :id")
+    fun observeKeyword(id: Long): Flow<LearningKeyword?>
+
+    @Query("SELECT * FROM lern_schlagwoerter WHERE id = :id")
+    suspend fun keyword(id: Long): LearningKeyword?
+
+    @Query("SELECT * FROM lern_schlagwoerter")
+    suspend fun allKeywords(): List<LearningKeyword>
+
+    @Insert
+    suspend fun insertKeyword(keyword: LearningKeyword): Long
+
+    @Update
+    suspend fun updateKeyword(keyword: LearningKeyword)
+
+    @Query("DELETE FROM lern_schlagwoerter WHERE id = :id")
+    suspend fun deleteKeyword(id: Long)
+
+    @Query("SELECT * FROM lern_thema_schlagwoerter")
+    fun observeAllTopicKeywords(): Flow<List<LearningTopicKeyword>>
+
+    @Query("SELECT keyword_id FROM lern_thema_schlagwoerter WHERE topic_id = :topicId")
+    suspend fun topicKeywordIds(topicId: Long): List<Long>
+
+    @Insert
+    suspend fun insertTopicKeyword(link: LearningTopicKeyword)
+
+    @Query("DELETE FROM lern_thema_schlagwoerter WHERE topic_id = :topicId")
+    suspend fun clearTopicKeywords(topicId: Long)
+
+    @Query("SELECT * FROM lern_karte_schlagwoerter")
+    fun observeAllCardKeywords(): Flow<List<LearningCardKeyword>>
+
+    @Query("SELECT keyword_id FROM lern_karte_schlagwoerter WHERE card_id = :cardId")
+    suspend fun cardKeywordIds(cardId: Long): List<Long>
+
+    @Insert
+    suspend fun insertCardKeyword(link: LearningCardKeyword)
+
+    @Query("DELETE FROM lern_karte_schlagwoerter WHERE card_id = :cardId")
+    suspend fun clearCardKeywords(cardId: Long)
 }

@@ -1137,3 +1137,49 @@ val MIGRATION_74_75 = object : Migration(74, 75) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_lern_protokoll_at` ON `lern_protokoll` (`at`)")
     }
 }
+
+/**
+ * 75 → 76: Lernen Prüfungen & bereichsinterne Schlagwörter (CONTEXT.md; ADR 0005; #198):
+ * exams (`lern_pruefungen`), optional topic exam link (`lern_themen.exam_id`), and cross-subject keywords
+ * (`lern_schlagwoerter`, `lern_thema_schlagwoerter`, `lern_karte_schlagwoerter`) strictly separate from `tags`.
+ */
+val MIGRATION_75_76 = object : Migration(75, 76) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `lern_pruefungen` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`subject_id` INTEGER NOT NULL, `name` TEXT NOT NULL, `date` TEXT NOT NULL, " +
+                "`taken` INTEGER NOT NULL DEFAULT 0, `result` TEXT NOT NULL, `created_at` TEXT NOT NULL, " +
+                "FOREIGN KEY(`subject_id`) REFERENCES `lern_faecher`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_lern_pruefungen_subject_id` ON `lern_pruefungen` (`subject_id`)")
+        db.execSQL(
+            "ALTER TABLE `lern_themen` ADD COLUMN `exam_id` INTEGER " +
+                "REFERENCES `lern_pruefungen`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_lern_themen_exam_id` ON `lern_themen` (`exam_id`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `lern_schlagwoerter` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`name` TEXT NOT NULL, `created_at` TEXT NOT NULL)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `lern_thema_schlagwoerter` (`topic_id` INTEGER NOT NULL, " +
+                "`keyword_id` INTEGER NOT NULL, PRIMARY KEY(`topic_id`, `keyword_id`), " +
+                "FOREIGN KEY(`topic_id`) REFERENCES `lern_themen`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE, " +
+                "FOREIGN KEY(`keyword_id`) REFERENCES `lern_schlagwoerter`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_lern_thema_schlagwoerter_keyword_id` " +
+                "ON `lern_thema_schlagwoerter` (`keyword_id`)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `lern_karte_schlagwoerter` (`card_id` INTEGER NOT NULL, " +
+                "`keyword_id` INTEGER NOT NULL, PRIMARY KEY(`card_id`, `keyword_id`), " +
+                "FOREIGN KEY(`card_id`) REFERENCES `lern_karten`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE, " +
+                "FOREIGN KEY(`keyword_id`) REFERENCES `lern_schlagwoerter`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_lern_karte_schlagwoerter_keyword_id` " +
+                "ON `lern_karte_schlagwoerter` (`keyword_id`)",
+        )
+    }
+}
