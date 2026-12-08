@@ -13,7 +13,7 @@ Fügt den einhandtauglichen, leichten Kartentyp Reihenfolge in Lernen und Sprach
 
 ## Akzeptanzkriterien
 
-- [ ] In Lernen lassen sich Reihenfolge-Karten (geordnete Liste von Schritten, Anspruch leicht) im Editor und über den Lerndatei-Abgleich anlegen und aktualisieren.
-- [ ] In der Runde erscheinen die Schritte deterministisch gemischt (über die Zufalls-Naht testbar) und lassen sich einhändig durch Antippen oder Ziehen ordnen; „Prüfen“ hebt den Bewertungsvorschlag hervor (alles richtig → Gut, ein Vertauschen → Schwer, mehr Fehler → Nochmal), während die FSRS-Bewertung von Hand bleibt.
-- [ ] In Sprachen lässt sich für Karten mit Beispielsatz optional eine Satzbau-Reihenfolge üben, die die Wörter des vorhandenen Beispielsatzes mischt, ohne doppelten Text zu speichern.
-- [ ] Reihenfolge-Karten sind über den Suchtext durchsuchbar, werden im Backup gesichert und durch UI- und Modul-Tests geprüft.
+- [x] In Lernen lassen sich Reihenfolge-Karten (geordnete Liste von Schritten, Anspruch leicht) im Editor und über den Lerndatei-Abgleich anlegen und aktualisieren.
+- [x] In der Runde erscheinen die Schritte deterministisch gemischt (über die Zufalls-Naht testbar) und lassen sich einhändig durch Antippen oder Ziehen ordnen; „Prüfen“ hebt den Bewertungsvorschlag hervor (alles richtig → Gut, ein Vertauschen → Schwer, mehr Fehler → Nochmal), während die FSRS-Bewertung von Hand bleibt.
+- [x] In Sprachen lässt sich für Karten mit Beispielsatz optional eine Satzbau-Reihenfolge üben, die die Wörter des vorhandenen Beispielsatzes mischt, ohne doppelten Text zu speichern.
+- [x] Reihenfolge-Karten sind über den Suchtext durchsuchbar, werden im Backup gesichert und durch UI- und Modul-Tests geprüft.
