@@ -1639,7 +1639,7 @@ class HubDatabaseMigrationTest {
     fun `version 75 moves to version 76 gaining grammar cloze card fields and listening target options`() {
         createAtVersion(75) { db ->
             db.execSQL("INSERT INTO `languages` (`id`, `name`) VALUES (1, 'Arabisch')")
-            db.execSQL("INSERT INTO `cards` (`id`, `language_id`, `front`, `back`) VALUES (7, 1, 'كِتَاب', 'Buch')")
+            db.execSQL("INSERT INTO `cards` (`id`, `language_id`, `front`, `back`, `transcription`, `note`) VALUES (7, 1, 'كِتَاب', 'Buch', '', '')")
             db.execSQL("INSERT INTO `card_prompts` (`card_id`, `prompt_key`, `position`) VALUES (7, 'front', 0)")
         }
 
