@@ -15,11 +15,13 @@ import de.emilyshub.learningcore.SubquestionPlan
 import de.emilyshub.learningcore.SubquestionWorkload
 import de.emilyshub.learningcore.generator.GeneratorRegistry
 import de.emilyshub.learningcore.generator.GeneratorRule
+import de.emilyshub.vault.Vault
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.Serializable
 import java.time.Clock
@@ -98,6 +100,32 @@ sealed interface KeywordSaveResult {
     data object Duplicate : KeywordSaveResult
 }
 
+/** Current **Lernbild** storage usage against the combined ADR 0007 cap (≤ 500 images, ≤ 25 MB total, ≤ 512 KB each). */
+data class LearningImageStorage(
+    val count: Int,
+    val totalBytes: Long,
+    val maxCount: Int = Vault.MAX_LEARNING_IMAGES,
+    val maxTotalBytes: Long = Vault.MAX_LEARNING_IMAGES_TOTAL_BYTES,
+    val maxPerImageBytes: Long = Vault.MAX_LEARNING_IMAGE_BYTES,
+) {
+    /** Estimated worst-case footprint across 7 nightly single-file backups (ADR 0007). */
+    val estimatedBackupBytes: Long get() = totalBytes * LearningImageProcessor.NIGHTLY_BACKUP_COPIES
+
+    val countCapReached: Boolean get() = count >= maxCount
+    val bytesCapReached: Boolean get() = totalBytes >= maxTotalBytes
+    val canAddMore: Boolean get() = !countCapReached && !bytesCapReached
+}
+
+/** Result of importing a **Lernbild** into the encrypted Ablage (ADR 0007; #214). */
+sealed interface LearningImageImportResult {
+    data class Imported(val image: LearningImage, val deduplicated: Boolean) : LearningImageImportResult
+    data object Unreadable : LearningImageImportResult
+    data object PixelBomb : LearningImageImportResult
+    data object TooLarge : LearningImageImportResult
+    data object CountLimitReached : LearningImageImportResult
+    data object StorageLimitReached : LearningImageImportResult
+}
+
 /** Draft values for creating or editing a [LearningCard]. */
 data class LearningCardDraft(
     val subjectId: Long,
@@ -107,6 +135,8 @@ data class LearningCardDraft(
     val source: String = "",
     val edition: String = "",
     val keywordIds: Set<Long> = emptySet(),
+    val imageId: Long? = null,
+    val occlusions: List<OcclusionRect> = emptyList(),
 )
 
 /** Result of saving a [LearningCard]. */
@@ -246,6 +276,8 @@ data class LearningPrompt(
     val key: Long get() = subquestion.id
     val demand: Demand get() = subquestion.demand
     val isGenerator: Boolean get() = card.kind == LearningCard.KIND_GENERATOR
+    val isImageOcclusion: Boolean get() = card.kind == LearningCard.KIND_IMAGE_OCCLUSION
+    val occlusions: List<OcclusionRect> get() = OcclusionGeometry.decode(card.occlusionJson)
     val generatorRule: GeneratorRule? get() = if (isGenerator) GeneratorRegistry.byId(subquestion.subquestionKey) else null
     val promptText: String get() = ClozeText.prompt(card.text, subquestion.subquestionKey)
     val revealedSegments: List<ClozeSegment> get() = ClozeText.revealed(card.text, subquestion.subquestionKey)
@@ -310,16 +342,17 @@ data class LearningAnswerRecord(
 ) : Serializable
 
 /**
- * Domain module for **Lernen** under Sonstiges (CONTEXT.md; ADR 0005; ADR 0006; #197):
- * manages subjects (**Fächer**), topics (**Themen**), Lückentext cards with individually scheduled **Teilfragen**,
- * FSRS-6 practice rounds (sharing [de.emilyshub.learningcore]), Schontag awareness, and 1-step undo.
- * Completely isolated from Dokumentation and Tracking.
+ * Domain module for **Lernen** under Sonstiges (CONTEXT.md; ADR 0005; ADR 0006; ADR 0007; #197, #214):
+ * manages subjects (**Fächer**), topics (**Themen**), Lückentext and image-occlusion cards with individually scheduled
+ * **Teilfragen**, encrypted **Lernbilder** in the **Ablage**, FSRS-6 practice rounds (sharing [de.emilyshub.learningcore]),
+ * Schontag awareness, and 1-step undo. Completely isolated from Dokumentation and Tracking.
  */
 class Learning(
     private val database: () -> HubDatabase,
     private val clock: Clock,
     private val io: CoroutineContext = Dispatchers.IO,
     private val documents: LessonDocuments? = null,
+    private val vault: Vault? = null,
 ) {
 
     // --- Subjects (Fächer) ---
@@ -392,9 +425,10 @@ class Learning(
         database().learning().cardCount(subjectId)
     }
 
-    /** Deletes a **Fach** and all its topics, cards, Teilfragen, and review logs. */
+    /** Deletes a **Fach** and all its topics, cards, Teilfragen, review logs, and now-unreferenced Lernbilder. */
     suspend fun deleteSubject(id: Long) = withContext(io) {
         database().learning().deleteSubject(id)
+        cleanupOrphanImages()
     }
 
     // --- Topics (Themen) & Exams (Prüfungen) ---
@@ -715,8 +749,9 @@ class Learning(
     }
 
     /**
-     * Creates (`cardId == null`) or updates (`cardId != null`) a Lückentext card, reconciles its **Teilfragen**
-     * (`lern_teilfragen`), and updates its direct **Schlagwörter** (`lern_karte_schlagwoerter`).
+     * Creates (`cardId == null`) or updates (`cardId != null`) a Lückentext or image-occlusion card,
+     * reconciles its **Teilfragen** (`lern_teilfragen`), updates its direct **Schlagwörter** (`lern_karte_schlagwoerter`),
+     * and cleans up any Lernbild that became unreferenced.
      */
     suspend fun saveCard(cardId: Long?, draft: LearningCardDraft): CardSaveResult = withContext(io) {
         val rawText = draft.text.trim()
@@ -729,12 +764,26 @@ class Learning(
         if (rawSource.length > LearningCard.SOURCE_MAX) return@withContext CardSaveResult.SourceTooLong
         if (rawEdition.length > LearningCard.EDITION_MAX) return@withContext CardSaveResult.EditionTooLong
 
+        val isOcclusion = draft.imageId != null && draft.occlusions.isNotEmpty()
         val parsed = ClozeText.parse(rawText)
-        if (parsed.groups.isEmpty()) return@withContext CardSaveResult.NoCloze
+        val subquestionKeys: List<String> = if (isOcclusion) {
+            OcclusionGeometry.groups(draft.occlusions)
+        } else {
+            parsed.groups.map { it.key }
+        }
+        if (subquestionKeys.isEmpty()) return@withContext CardSaveResult.NoCloze
 
-        val searchText = ClozeText.searchText(rawText, rawNote, rawSource, rawEdition)
+        val occlusionLabels = draft.occlusions.mapNotNull { it.label.takeIf(String::isNotBlank) }.joinToString(" ")
+        val searchText = listOf(
+            ClozeText.searchText(rawText, rawNote, rawSource, rawEdition),
+            occlusionLabels,
+        ).filter { it.isNotBlank() }.joinToString(" ")
+        val kind = if (isOcclusion) LearningCard.KIND_IMAGE_OCCLUSION else LearningCard.KIND_CLOZE
+        val occlusionJson = if (isOcclusion) OcclusionGeometry.encode(draft.occlusions) else null
+
         val db = database()
         val dao = db.learning()
+        var previousImageId: Long? = null
 
         val savedId = db.withTransaction {
             val id: Long = if (cardId == null) {
@@ -742,40 +791,46 @@ class Learning(
                     LearningCard(
                         subjectId = draft.subjectId,
                         topicId = draft.topicId,
-                        kind = LearningCard.KIND_CLOZE,
+                        kind = kind,
                         text = rawText,
                         note = rawNote,
                         source = rawSource,
                         edition = rawEdition,
                         searchText = searchText,
                         createdAt = clock.instant(),
+                        imageId = draft.imageId,
+                        occlusionJson = occlusionJson,
                     ),
                 )
             } else {
                 val existing = dao.card(cardId) ?: return@withTransaction null
+                previousImageId = existing.imageId
                 dao.updateCard(
                     existing.copy(
                         topicId = draft.topicId,
+                        kind = kind,
                         text = rawText,
                         note = rawNote,
                         source = rawSource,
                         edition = rawEdition,
                         searchText = searchText,
+                        imageId = draft.imageId,
+                        occlusionJson = occlusionJson,
                     ),
                 )
                 cardId
             }
 
             val existingSubs = dao.subquestionsOfCard(id).associateBy { it.subquestionKey }
-            val newKeys = parsed.groups.map { it.key }.toSet()
+            val newKeys = subquestionKeys.toSet()
 
-            for (group in parsed.groups) {
-                val prev = existingSubs[group.key]
+            for (key in subquestionKeys) {
+                val prev = existingSubs[key]
                 if (prev == null) {
                     dao.insertSubquestion(
                         LearningSubquestion(
                             cardId = id,
-                            subquestionKey = group.key,
+                            subquestionKey = key,
                             demand = Demand.Medium,
                             active = true,
                         ),
@@ -800,12 +855,131 @@ class Learning(
             id
         } ?: return@withContext CardSaveResult.NoCloze
 
+        if (previousImageId != null && previousImageId != draft.imageId) {
+            cleanupOrphanImages()
+        }
         CardSaveResult.Saved(savedId)
     }
 
-    /** Deletes a card and cascades to its Teilfragen and review logs. */
+    /** Deletes a card, cascades its Teilfragen/review logs, and cleans up any now-unreferenced Lernbild. */
     suspend fun deleteCard(id: Long) = withContext(io) {
         database().learning().deleteCard(id)
+        cleanupOrphanImages()
+    }
+
+    // --- Lernbilder (ADR 0007; #214) ---
+
+    /** Live **Lernbild** storage usage against the combined cap (500 images / 25 MB total / 7× nightly backup estimate). */
+    fun observeImageStorage(): Flow<LearningImageStorage> =
+        database().learning().observeAllImages().map { images ->
+            LearningImageStorage(
+                count = images.size,
+                totalBytes = images.sumOf { it.bytes },
+            )
+        }.flowOn(io)
+
+    /** Snapshot of current **Lernbild** storage usage. */
+    suspend fun imageStorage(): LearningImageStorage = withContext(io) {
+        val images = database().learning().allImages()
+        LearningImageStorage(count = images.size, totalBytes = images.sumOf { it.bytes })
+    }
+
+    /** Metadata row for [imageId], or null if missing. */
+    suspend fun learningImage(imageId: Long): LearningImage? = withContext(io) {
+        database().learning().image(imageId)
+    }
+
+    /** Decrypted WebP bytes for [imageId] from the encrypted Ablage; null if missing or unreadable. */
+    suspend fun readLearningImageBytes(imageId: Long): ByteArray? = withContext(io) {
+        val image = database().learning().image(imageId) ?: return@withContext null
+        vault?.read(image.file)
+    }
+
+    /** Imports a **Lernbild** from SAF [address] through [LessonDocuments] into the encrypted Ablage. */
+    suspend fun importLearningImage(address: String): LearningImageImportResult = withContext(io) {
+        val picked = documents?.read(address, LearningImageProcessor.MAX_INPUT_BYTES + 1)
+            ?: return@withContext LearningImageImportResult.Unreadable
+        if (picked.bytes.size > LearningImageProcessor.MAX_INPUT_BYTES) {
+            return@withContext LearningImageImportResult.TooLarge
+        }
+        importLearningImageBytes(picked.bytes)
+    }
+
+    /**
+     * Imports raw image [rawBytes] into the encrypted Ablage (`Vault`, ADR 0007):
+     * deduplicates by source hash or normalized WebP SHA-256, guards against pixel bombs, flattens onto white,
+     * scales to ≤ 1 200 px, encodes as `WEBP_LOSSY` (≤ 512 KB), and enforces the combined 500-file / 25 MB cap.
+     */
+    suspend fun importLearningImageBytes(rawBytes: ByteArray): LearningImageImportResult = withContext(io) {
+        val activeVault = vault ?: return@withContext LearningImageImportResult.Unreadable
+        if (rawBytes.isEmpty()) return@withContext LearningImageImportResult.Unreadable
+        if (rawBytes.size > LearningImageProcessor.MAX_INPUT_BYTES) return@withContext LearningImageImportResult.TooLarge
+
+        val db = database()
+        val dao = db.learning()
+
+        // Fast-path source-hash deduplication before bitmap decoding.
+        val sourceSha256 = LearningImageProcessor.sha256Hex(rawBytes)
+        dao.imageBySourceSha256(sourceSha256)?.let { existing ->
+            if (activeVault.read(existing.file) != null) {
+                return@withContext LearningImageImportResult.Imported(existing, deduplicated = true)
+            }
+        }
+
+        val processed = withContext(Dispatchers.Default) { LearningImageProcessor.process(rawBytes) }
+        val ready = when (processed) {
+            is ProcessedLearningImage.Ready -> processed
+            ProcessedLearningImage.Unreadable -> return@withContext LearningImageImportResult.Unreadable
+            ProcessedLearningImage.PixelBomb -> return@withContext LearningImageImportResult.PixelBomb
+            ProcessedLearningImage.TooLargeAfterEncode -> return@withContext LearningImageImportResult.TooLarge
+        }
+
+        activeVault.changing(db) {
+            dao.imageBySha256(ready.sha256)?.let { existing ->
+                return@changing LearningImageImportResult.Imported(existing, deduplicated = true)
+            }
+            val current = dao.allImages()
+            if (current.size >= Vault.MAX_LEARNING_IMAGES) {
+                return@changing LearningImageImportResult.CountLimitReached
+            }
+            val usedBytes = current.sumOf { it.bytes }
+            if (usedBytes + ready.webpBytes.size.toLong() > Vault.MAX_LEARNING_IMAGES_TOTAL_BYTES) {
+                return@changing LearningImageImportResult.StorageLimitReached
+            }
+            val file = activeVault.keep(ready.webpBytes)
+            take(file)
+            val entity = LearningImage(
+                sha256 = ready.sha256,
+                sourceSha256 = ready.sourceSha256,
+                file = file,
+                bytes = ready.webpBytes.size.toLong(),
+                width = ready.width,
+                height = ready.height,
+                createdAt = clock.instant(),
+            )
+            val id = dao.insertImage(entity)
+            LearningImageImportResult.Imported(entity.copy(id = id), deduplicated = false)
+        }
+    }
+
+    /** Deletes any `lern_bilder` rows no longer referenced by any card and releases their encrypted Ablage files. */
+    suspend fun cleanupOrphanImages() = withContext(io) {
+        val db = database()
+        val dao = db.learning()
+        val activeVault = vault
+        if (activeVault != null) {
+            activeVault.changing(db) {
+                val orphans = dao.orphanImages()
+                for (orphan in orphans) {
+                    dao.deleteImage(orphan.id)
+                    release(orphan.file)
+                }
+            }
+        } else {
+            for (orphan in dao.orphanImages()) {
+                dao.deleteImage(orphan.id)
+            }
+        }
     }
 
     // --- Evaluation (Auswertung) ---

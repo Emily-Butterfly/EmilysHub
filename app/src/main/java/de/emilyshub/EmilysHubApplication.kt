@@ -363,7 +363,7 @@ open class EmilysHubApplication : Application(), Hub {
     }
 
     final override val learning: de.emilyshub.learning.Learning by lazy {
-        de.emilyshub.learning.Learning({ database }, clock, io, lessonDocuments)
+        de.emilyshub.learning.Learning({ database }, clock, io, lessonDocuments, lessonFiles.vault)
     }
 
     final override val search: Search by lazy { Search({ database }, io) }
