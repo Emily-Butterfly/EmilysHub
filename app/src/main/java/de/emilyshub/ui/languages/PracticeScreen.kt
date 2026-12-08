@@ -525,7 +525,7 @@ internal fun CardFace(
             } else {
                 val suggested = when (verdict) {
                     TypedAnswer.Right, TypedAnswer.RightButMarks -> Rating.Good
-                    TypedAnswer.Wrong -> Rating.Again
+                    TypedAnswer.WrongMarks, TypedAnswer.Wrong -> Rating.Again
                     null -> null
                 }
                 Answers(intervals, enabled, onAnswer, suggested)
@@ -578,7 +578,7 @@ private fun AnswerField(text: String, onChange: (String) -> Unit, locale: Locale
 
 /**
  * How the answer [typed] compared ([verdict]): "Richtig"; right but for the vowel marks, so said, with what was typed;
- * wrong, what was typed struck through, if anything was.
+ * wrong marks in strict mode, clearly marked as error with what was typed; wrong, what was typed struck through, if anything was.
  */
 @Composable
 private fun TypedVerdict(verdict: TypedAnswer, typed: String) {
@@ -589,6 +589,19 @@ private fun TypedVerdict(verdict: TypedAnswer, typed: String) {
         TypedAnswer.RightButMarks -> {
             Text(stringResource(R.string.practice_typed_marks), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center, modifier = center)
             Text(stringResource(R.string.practice_typed_was, InputText.singleLine(typed)), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = center)
+        }
+        TypedAnswer.WrongMarks -> {
+            val wrongMarks = stringResource(R.string.practice_typed_wrong_marks)
+            Text(wrongMarks, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center, modifier = center)
+            if (InputText.isVisible(typed)) {
+                Text(
+                    InputText.singleLine(typed),
+                    style = MaterialTheme.typography.titleMedium.copy(textDecoration = TextDecoration.LineThrough),
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                    modifier = center.semantics { stateDescription = wrongMarks },
+                )
+            }
         }
         TypedAnswer.Wrong -> if (InputText.isVisible(typed)) {
             // Struck through is not heard: TalkBack says it is wrong.

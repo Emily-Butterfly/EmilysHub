@@ -1659,6 +1659,7 @@
     <string name="practice_answer">Antwort</string>
     <string name="practice_typed_right">Richtig</string>
     <string name="practice_typed_marks">Richtig, bis auf die Vokalzeichen</string>
+    <string name="practice_typed_wrong_marks">Vokalzeichen oder Shadda falsch</string>
     <string name="practice_typed_was">Eingetippt: %1$s</string>
     <string name="practice_typed_wrong">falsch</string>
     <string name="practice_suggested">vorgeschlagen</string>
