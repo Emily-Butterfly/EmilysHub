@@ -410,7 +410,11 @@ private fun CardLine(row: CardRow, today: LocalDate, onClick: () -> Unit) {
         row.newAnyWay || next == null -> stringResource(R.string.card_new_mark)
         else -> stringResource(R.string.card_due_on, next.numericDate())
     }
-    val rest = listOfNotNull(stringResource(R.string.card_sure).takeIf { row.sure }, row.topic?.name)
+    val rest = listOfNotNull(
+        stringResource(R.string.card_cloze_mark).takeIf { card.kind == de.emilyshub.languages.CardKind.Cloze },
+        stringResource(R.string.card_sure).takeIf { row.sure },
+        row.topic?.name,
+    )
     val primary = MaterialTheme.colorScheme.primary
     val error = MaterialTheme.colorScheme.error
     val stuck = stringResource(R.string.card_stuck_mark)
@@ -424,10 +428,10 @@ private fun CardLine(row: CardRow, today: LocalDate, onClick: () -> Unit) {
     }
     ListItem(
         // Each side at the right if it is written right to left, as in the notes; the details in the app's direction.
-        headlineContent = { DirectedLine(card.front, maxLines = 2) },
+        headlineContent = { DirectedLine(card.displayFront, maxLines = 2) },
         supportingContent = {
             Column {
-                DirectedLine(card.back, maxLines = 1)
+                if (card.back.isNotEmpty()) DirectedLine(card.back, maxLines = 1)
                 Text(details, style = MaterialTheme.typography.labelMedium)
             }
         },

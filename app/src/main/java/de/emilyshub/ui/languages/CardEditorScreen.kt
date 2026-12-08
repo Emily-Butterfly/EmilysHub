@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,10 +44,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -56,11 +60,14 @@ import de.emilyshub.R
 import de.emilyshub.data.InputText
 import de.emilyshub.data.Saving
 import de.emilyshub.inbox.Inbox
+import de.emilyshub.languages.AnswerChips
 import de.emilyshub.languages.Card
 import de.emilyshub.languages.CardDraft
+import de.emilyshub.languages.CardKind
 import de.emilyshub.languages.CardProblem
 import de.emilyshub.languages.ExampleSentence
 import de.emilyshub.languages.Flashcards
+import de.emilyshub.learning.ClozeText
 import de.emilyshub.speech.Speech
 import de.emilyshub.ui.ChoiceChip
 import de.emilyshub.ui.DirectedBy
@@ -191,7 +198,11 @@ fun CardEditorScreen(
     }
     val showFailure = {
         showProblems = true
-        firstField.saveFailed(atField = draft.problems.any { it == CardProblem.FrontMissing || it == CardProblem.FrontTooLong })
+        firstField.saveFailed(
+            atField = draft.problems.any {
+                it == CardProblem.FrontMissing || it == CardProblem.FrontTooLong || it == CardProblem.ClozeBlanksMissing
+            },
+        )
     }
     val save = {
         if (draft.problems.isNotEmpty()) {
@@ -224,8 +235,14 @@ fun CardEditorScreen(
             scope.launchNow {
                 when (val saving = flashcards.create(language, saved)) {
                     is Saving.Saved -> {
-                        // The next card of the same list: its topic and ways as they were.
-                        val next = CardDraft(topicId = saved.topicId, bothWays = saved.bothWays)
+                        // The next card of the same list: its kind, topic, ways and grammar options as they were.
+                        val next = CardDraft(
+                            topicId = saved.topicId,
+                            bothWays = saved.bothWays,
+                            kind = saved.kind,
+                            strictMarks = saved.strictMarks,
+                            answerChips = saved.answerChips,
+                        )
                         draft = next
                         fresh = next
                         showProblems = false
@@ -233,7 +250,9 @@ fun CardEditorScreen(
                         scroll.scrollTo(0)
                         firstField.focus()
                         snackbar.currentSnackbarData?.dismiss()
-                        launch { snackbar.showSnackbar(resources.getString(R.string.card_made, saved.cleaned().front)) }
+                        val cleaned = saved.cleaned()
+                        val shownFront = if (cleaned.kind == CardKind.Cloze) ClozeText.parse(cleaned.front).plainText else cleaned.front
+                        launch { snackbar.showSnackbar(resources.getString(R.string.card_made, shownFront)) }
                     }
                     is Saving.Refused -> {
                         refused = saving.problems
@@ -295,33 +314,70 @@ fun CardEditorScreen(
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
+            val isCloze = draft.kind == CardKind.Cloze
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.card_kind), style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChoiceChip(stringResource(R.string.card_kind_vocab), chosen = !isCloze) {
+                        if (isCloze) change(draft.copy(kind = CardKind.Vocab))
+                    }
+                    ChoiceChip(stringResource(R.string.card_kind_cloze), chosen = isCloze) {
+                        if (!isCloze) change(draft.copy(kind = CardKind.Cloze, strictMarks = true))
+                    }
+                }
+            }
             val clean = draft.cleaned()
+            val parsedCloze = remember(draft.front, isCloze) { if (isCloze) ClozeText.parse(draft.front) else null }
+            val spokenFront = if (isCloze) ClozeText.parse(clean.front).plainText else clean.front
             val frontProblem = when {
                 showProblems && CardProblem.FrontMissing in problems -> stringResource(R.string.card_front_missing)
+                showProblems && CardProblem.ClozeBlanksMissing in problems -> stringResource(R.string.card_cloze_blanks_missing)
                 CardProblem.FrontTaken in problems || takenWhileTyping -> stringResource(R.string.card_front_taken)
                 else -> null
             }
-            DirectedBy(draft.front) {
-                OutlinedTextField(
-                    value = draft.front,
-                    onValueChange = { change(draft.copy(front = it)) },
-                    label = { Text(stringResource(R.string.card_front)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    isError = frontProblem != null || CardProblem.FrontTooLong in problems,
-                    supportingText = { if (frontProblem != null) Text(frontProblem) else LengthHint(InputText.lengthOf(clean.front), Card.FRONT_MAX) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(firstField.requester),
-                    trailingIcon = cardReadAloud?.takeIf { clean.front.isNotEmpty() }?.let { read -> { ReadAloudButton(read, clean.front) } },
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DirectedBy(draft.front) {
+                    OutlinedTextField(
+                        value = draft.front,
+                        onValueChange = { change(draft.copy(front = it)) },
+                        label = { Text(stringResource(if (isCloze) R.string.card_cloze_front else R.string.card_front)) },
+                        singleLine = !isCloze,
+                        minLines = if (isCloze) 3 else 1,
+                        keyboardOptions = if (isCloze) KeyboardOptions.Default else KeyboardOptions(imeAction = ImeAction.Next),
+                        isError = frontProblem != null || CardProblem.FrontTooLong in problems,
+                        supportingText = {
+                            when {
+                                frontProblem != null -> Text(frontProblem)
+                                CardProblem.FrontTooLong in problems -> LengthHint(InputText.lengthOf(clean.front), Card.frontMax(draft.kind))
+                                parsedCloze != null && parsedCloze.groups.size == 1 -> Text(stringResource(R.string.card_cloze_one_blank))
+                                parsedCloze != null && parsedCloze.groups.size > 1 -> Text(stringResource(R.string.card_cloze_blanks_count, parsedCloze.groups.size))
+                                else -> LengthHint(InputText.lengthOf(clean.front), Card.frontMax(draft.kind))
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(firstField.requester),
+                        trailingIcon = cardReadAloud?.takeIf { spokenFront.isNotEmpty() }?.let { read -> { ReadAloudButton(read, spokenFront) } },
+                    )
+                }
+                if (isCloze) {
+                    OutlinedButton(
+                        onClick = {
+                            val next = ClozeText.nextClozeNumber(draft.front)
+                            val prefix = if (draft.front.isEmpty() || draft.front.endsWith(" ") || draft.front.endsWith("\n")) "" else " "
+                            change(draft.copy(front = "${draft.front}$prefix{{c$next::}}"))
+                        },
+                    ) {
+                        Text(stringResource(R.string.card_cloze_insert))
+                    }
+                }
             }
             val backMissing = showProblems && CardProblem.BackMissing in problems
             DirectedBy(draft.back) {
                 OutlinedTextField(
                     value = draft.back,
                     onValueChange = { change(draft.copy(back = it)) },
-                    label = { Text(stringResource(R.string.card_back)) },
+                    label = { Text(stringResource(if (isCloze) R.string.card_cloze_back else R.string.card_back)) },
                     minLines = 2,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     isError = backMissing || CardProblem.BackTooLong in problems,
@@ -330,6 +386,51 @@ fun CardEditorScreen(
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+            if (isCloze) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(value = draft.strictMarks, role = Role.Checkbox) { change(draft.copy(strictMarks = it)) }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = draft.strictMarks, onCheckedChange = null)
+                        Text(stringResource(R.string.card_strict_marks), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 16.dp))
+                    }
+                    Text(
+                        stringResource(R.string.card_strict_marks_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DirectedBy(draft.answerChips) {
+                        OutlinedTextField(
+                            value = draft.answerChips,
+                            onValueChange = { change(draft.copy(answerChips = it)) },
+                            label = { Text(stringResource(R.string.card_answer_chips)) },
+                            singleLine = true,
+                            isError = CardProblem.ChipsTooLong in problems,
+                            supportingText = {
+                                if (CardProblem.ChipsTooLong in problems) {
+                                    LengthHint(InputText.lengthOf(clean.answerChips), Card.CHIPS_MAX)
+                                } else {
+                                    Text(stringResource(R.string.card_answer_chips_hint))
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(AnswerChips.CASE_ENDINGS_LATIN, AnswerChips.CASE_ENDINGS_ARABIC).forEach { preset ->
+                            ChoiceChip(preset, chosen = clean.answerChips == preset) {
+                                change(draft.copy(answerChips = if (clean.answerChips == preset) "" else preset))
+                            }
+                        }
+                    }
+                }
             }
             DirectedBy(draft.transcription) {
                 OutlinedTextField(
@@ -372,7 +473,7 @@ fun CardEditorScreen(
                 }
             }
             // Told only once both are there: a sentence without its front is no gap to fill.
-            val exampleWithoutFront = InputText.isVisible(clean.example) && InputText.isVisible(clean.front) &&
+            val exampleWithoutFront = !isCloze && InputText.isVisible(clean.example) && InputText.isVisible(clean.front) &&
                 ExampleSentence.wordIn(clean.example, clean.front) == null
             DirectedBy(draft.example) {
                 OutlinedTextField(
@@ -404,8 +505,10 @@ fun CardEditorScreen(
                     if (CardProblem.TopicNotOffered in problems) Problem(stringResource(R.string.card_topic_gone))
                 }
             }
-            BothWaysField(draft.bothWays) { ticked ->
-                if (!ticked && reverseAsked && original?.bothWays == true) untickingReverse = true else change(draft.copy(bothWays = ticked))
+            if (!isCloze) {
+                BothWaysField(draft.bothWays) { ticked ->
+                    if (!ticked && reverseAsked && original?.bothWays == true) untickingReverse = true else change(draft.copy(bothWays = ticked))
+                }
             }
         }
     }
@@ -426,10 +529,13 @@ fun CardEditorScreen(
     }
 
     if (deleting && cardId != null) {
+        val shownDelete = (original ?: draft).cleaned().let {
+            if (it.kind == CardKind.Cloze) ClozeText.parse(it.front).plainText else it.front
+        }
         AlertDialog(
             onDismissRequest = { deleting = false },
             title = { Text(stringResource(R.string.card_delete_title)) },
-            text = { Text(stringResource(R.string.card_delete_text, (original ?: draft).cleaned().front)) },
+            text = { Text(stringResource(R.string.card_delete_text, shownDelete)) },
             confirmButton = {
                 TextButton(onClick = {
                     deleting = false
