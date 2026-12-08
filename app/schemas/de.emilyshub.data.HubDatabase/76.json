@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 76,
-    "identityHash": "9f815e787f98d634d64a27bf342b1ae7",
+    "identityHash": "687008fc18051c573bed2263f6895d0b",
     "entities": [
       {
         "tableName": "settings",
@@ -2376,7 +2376,7 @@
       },
       {
         "tableName": "languages",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `archived` INTEGER NOT NULL DEFAULT 0, `new_cards_per_day` INTEGER NOT NULL DEFAULT 10, `voice` TEXT, `typed_answers` INTEGER NOT NULL DEFAULT 0, `vowel_marks_hidden` TEXT NOT NULL DEFAULT 'never', `daily_limit` INTEGER, `show_roots` INTEGER, `listening` INTEGER NOT NULL DEFAULT 0, `slower_percent` INTEGER NOT NULL DEFAULT 70)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `archived` INTEGER NOT NULL DEFAULT 0, `new_cards_per_day` INTEGER NOT NULL DEFAULT 10, `voice` TEXT, `typed_answers` INTEGER NOT NULL DEFAULT 0, `vowel_marks_hidden` TEXT NOT NULL DEFAULT 'never', `daily_limit` INTEGER, `show_roots` INTEGER, `listening` INTEGER NOT NULL DEFAULT 0, `slower_percent` INTEGER NOT NULL DEFAULT 70, `listening_target` INTEGER NOT NULL DEFAULT 0, `listening_strict_marks` INTEGER NOT NULL DEFAULT 0)",
         "fields": [
           {
             "fieldPath": "id",
@@ -2446,6 +2446,20 @@
             "affinity": "INTEGER",
             "notNull": true,
             "defaultValue": "70"
+          },
+          {
+            "fieldPath": "listeningTarget",
+            "columnName": "listening_target",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "listeningStrictMarks",
+            "columnName": "listening_strict_marks",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -3077,7 +3091,7 @@
       },
       {
         "tableName": "cards",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `language_id` INTEGER NOT NULL, `front` TEXT NOT NULL, `back` TEXT NOT NULL, `transcription` TEXT NOT NULL, `note` TEXT NOT NULL, `topic_id` INTEGER, `both_ways` INTEGER NOT NULL DEFAULT 0, `example` TEXT NOT NULL DEFAULT '', `vocab_key` TEXT, `root` TEXT NOT NULL DEFAULT '', FOREIGN KEY(`language_id`) REFERENCES `languages`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , FOREIGN KEY(`topic_id`) REFERENCES `topics`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `language_id` INTEGER NOT NULL, `front` TEXT NOT NULL, `back` TEXT NOT NULL, `transcription` TEXT NOT NULL, `note` TEXT NOT NULL, `topic_id` INTEGER, `both_ways` INTEGER NOT NULL DEFAULT 0, `example` TEXT NOT NULL DEFAULT '', `vocab_key` TEXT, `root` TEXT NOT NULL DEFAULT '', `kind` TEXT NOT NULL DEFAULT 'vocab', `strict_marks` INTEGER NOT NULL DEFAULT 0, `answer_chips` TEXT NOT NULL DEFAULT '', FOREIGN KEY(`language_id`) REFERENCES `languages`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , FOREIGN KEY(`topic_id`) REFERENCES `topics`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
         "fields": [
           {
             "fieldPath": "id",
@@ -3142,6 +3156,27 @@
           {
             "fieldPath": "root",
             "columnName": "root",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "'vocab'"
+          },
+          {
+            "fieldPath": "strictMarks",
+            "columnName": "strict_marks",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "answerChips",
+            "columnName": "answer_chips",
             "affinity": "TEXT",
             "notNull": true,
             "defaultValue": "''"
@@ -3653,87 +3688,8 @@
         }
       },
       {
-        "tableName": "lern_pruefungen",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `subject_id` INTEGER NOT NULL, `name` TEXT NOT NULL, `date` TEXT NOT NULL, `taken` INTEGER NOT NULL DEFAULT 0, `result` TEXT NOT NULL, `created_at` TEXT NOT NULL, FOREIGN KEY(`subject_id`) REFERENCES `lern_faecher`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "subjectId",
-            "columnName": "subject_id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "name",
-            "columnName": "name",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "date",
-            "columnName": "date",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "taken",
-            "columnName": "taken",
-            "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
-          },
-          {
-            "fieldPath": "result",
-            "columnName": "result",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "createdAt",
-            "columnName": "created_at",
-            "affinity": "TEXT",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_lern_pruefungen_subject_id",
-            "unique": false,
-            "columnNames": [
-              "subject_id"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_lern_pruefungen_subject_id` ON `${TABLE_NAME}` (`subject_id`)"
-          }
-        ],
-        "foreignKeys": [
-          {
-            "table": "lern_faecher",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "subject_id"
-            ],
-            "referencedColumns": [
-              "id"
-            ]
-          }
-        ]
-      },
-      {
         "tableName": "lern_themen",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `subject_id` INTEGER NOT NULL, `name` TEXT NOT NULL, `done` INTEGER NOT NULL, `created_at` TEXT NOT NULL, `exam_id` INTEGER, FOREIGN KEY(`subject_id`) REFERENCES `lern_faecher`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`exam_id`) REFERENCES `lern_pruefungen`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `subject_id` INTEGER NOT NULL, `name` TEXT NOT NULL, `done` INTEGER NOT NULL, `created_at` TEXT NOT NULL, FOREIGN KEY(`subject_id`) REFERENCES `lern_faecher`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -3764,11 +3720,6 @@
             "columnName": "created_at",
             "affinity": "TEXT",
             "notNull": true
-          },
-          {
-            "fieldPath": "examId",
-            "columnName": "exam_id",
-            "affinity": "INTEGER"
           }
         ],
         "primaryKey": {
@@ -3786,15 +3737,6 @@
             ],
             "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_lern_themen_subject_id` ON `${TABLE_NAME}` (`subject_id`)"
-          },
-          {
-            "name": "index_lern_themen_exam_id",
-            "unique": false,
-            "columnNames": [
-              "exam_id"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_lern_themen_exam_id` ON `${TABLE_NAME}` (`exam_id`)"
           }
         ],
         "foreignKeys": [
@@ -3804,17 +3746,6 @@
             "onUpdate": "NO ACTION",
             "columns": [
               "subject_id"
-            ],
-            "referencedColumns": [
-              "id"
-            ]
-          },
-          {
-            "table": "lern_pruefungen",
-            "onDelete": "SET NULL",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "exam_id"
             ],
             "referencedColumns": [
               "id"
@@ -4149,161 +4080,11 @@
             ]
           }
         ]
-      },
-      {
-        "tableName": "lern_schlagwoerter",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `created_at` TEXT NOT NULL)",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "name",
-            "columnName": "name",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "createdAt",
-            "columnName": "created_at",
-            "affinity": "TEXT",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        }
-      },
-      {
-        "tableName": "lern_thema_schlagwoerter",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`topic_id` INTEGER NOT NULL, `keyword_id` INTEGER NOT NULL, PRIMARY KEY(`topic_id`, `keyword_id`), FOREIGN KEY(`topic_id`) REFERENCES `lern_themen`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`keyword_id`) REFERENCES `lern_schlagwoerter`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
-        "fields": [
-          {
-            "fieldPath": "topicId",
-            "columnName": "topic_id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "keywordId",
-            "columnName": "keyword_id",
-            "affinity": "INTEGER",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "topic_id",
-            "keyword_id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_lern_thema_schlagwoerter_keyword_id",
-            "unique": false,
-            "columnNames": [
-              "keyword_id"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_lern_thema_schlagwoerter_keyword_id` ON `${TABLE_NAME}` (`keyword_id`)"
-          }
-        ],
-        "foreignKeys": [
-          {
-            "table": "lern_themen",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "topic_id"
-            ],
-            "referencedColumns": [
-              "id"
-            ]
-          },
-          {
-            "table": "lern_schlagwoerter",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "keyword_id"
-            ],
-            "referencedColumns": [
-              "id"
-            ]
-          }
-        ]
-      },
-      {
-        "tableName": "lern_karte_schlagwoerter",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`card_id` INTEGER NOT NULL, `keyword_id` INTEGER NOT NULL, PRIMARY KEY(`card_id`, `keyword_id`), FOREIGN KEY(`card_id`) REFERENCES `lern_karten`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`keyword_id`) REFERENCES `lern_schlagwoerter`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
-        "fields": [
-          {
-            "fieldPath": "cardId",
-            "columnName": "card_id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "keywordId",
-            "columnName": "keyword_id",
-            "affinity": "INTEGER",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "card_id",
-            "keyword_id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_lern_karte_schlagwoerter_keyword_id",
-            "unique": false,
-            "columnNames": [
-              "keyword_id"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_lern_karte_schlagwoerter_keyword_id` ON `${TABLE_NAME}` (`keyword_id`)"
-          }
-        ],
-        "foreignKeys": [
-          {
-            "table": "lern_karten",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "card_id"
-            ],
-            "referencedColumns": [
-              "id"
-            ]
-          },
-          {
-            "table": "lern_schlagwoerter",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "keyword_id"
-            ],
-            "referencedColumns": [
-              "id"
-            ]
-          }
-        ]
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9f815e787f98d634d64a27bf342b1ae7')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '687008fc18051c573bed2263f6895d0b')"
     ]
   }
 }

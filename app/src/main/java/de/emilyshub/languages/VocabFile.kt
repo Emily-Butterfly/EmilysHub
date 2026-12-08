@@ -1,16 +1,19 @@
 package de.emilyshub.languages
 
 import de.emilyshub.data.InputText
+import de.emilyshub.learning.ClozeText
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import org.json.JSONTokener
 
 /**
- * A vocable of a Vokabeldatei (SPEC.md §15, Abgleich; #165), as entry [entry] of it reads: its [key], by which it finds
- * its card again, its `id` if it has one, else its unvocalised writing ([plain]); and the card it makes: its [front],
- * [back], [note], its `wortart`, the name of its [topic], none for no `kategorie`, its Wurzel, [root] (#172), and
- * optionally the relative path of its audio file in the workspace folder, [audio] (e.g. `audio/v0039.mp3`). An empty
- * [note] or [root] leaves a card's as it is.
+ * An entry of a Vokabeldatei or Lerndatei (SPEC.md §15, Abgleich; #165, #203), as entry [entry] of it reads: its [key],
+ * by which it finds its card again, its `id` if it has one, else its unvocalised writing ([plain]); and the card it
+ * makes: its [front], [back], [note], its `wortart`, the name of its [topic], none for no `kategorie`/`thema`, its
+ * Wurzel, [root] (#172), optionally the relative path of its audio file in the workspace folder, [audio], and for
+ * grammar cloze cards (#203) its [kind], [strictMarks] (default true for clozes), and [answerChips]. An empty [note] or
+ * [root] leaves a card's as it is.
  */
 data class Vocab(
     val entry: Int,
@@ -22,6 +25,9 @@ data class Vocab(
     val topic: String? = null,
     val root: String = "",
     val audio: String? = null,
+    val kind: CardKind = CardKind.Vocab,
+    val strictMarks: Boolean = false,
+    val answerChips: String = "",
 ) {
     /** Whether it has an `id`, so that [plain] is a second way to find its card by. */
     val hasId: Boolean get() = key != plain
@@ -47,7 +53,7 @@ sealed interface VocabFile {
     /** Over [VocabFiles.MAX_VOCABS] entries. */
     data object TooMany : VocabFile
 
-    /** It is no JSON object with a list `vokabeln`, or cannot be read. */
+    /** It is no JSON object with a list `vokabeln` or `karten`, or cannot be read. */
     data object NotVocabFile : VocabFile
 
     /** A folder chosen for Abgleich has no `vokabeln.json`. */
@@ -55,16 +61,19 @@ sealed interface VocabFile {
 }
 
 /**
- * Vokabeldateien (SPEC.md §15, Abgleich; #165): a JSON object with a list `vokabeln`, each entry with its
- * `ar_unvokalisiert` and `bedeutung`, optionally an `id`, its `ar_vokalisiert`, `wortart` (the note), `wurzel` (the
- * Wurzel, #172), `kategorie` and `audio` (relative path to an audio file in the folder); all else in it is passed over.
+ * Vokabeldateien & Sprachen-Lerndateien (SPEC.md §15, Abgleich; #165, #203): a JSON object with a list `vokabeln`
+ * and/or `karten`. Vocab entries carry `ar_unvokalisiert` and `bedeutung` (optional `id`, `ar_vokalisiert`, `wortart`,
+ * `wurzel`, `kategorie`, `audio`). Grammar cloze entries carry `"typ": "lueckentext"` (or `"kind": "cloze"`), `text`
+ * (or `lueckentext`/`vorderseite`/`ar_vokalisiert`) with `{{c1::...}}` blanks, optional `regel` (or
+ * `rueckseite`/`bedeutung`/`erklaerung`), `vokalzeichen_streng`/`strict_marks` (default true), `chips` (array or
+ * string), `thema`/`kategorie`, `notiz`, `id`, `audio`.
  * Nothing read is cut short: a field too long leaves its entry unread.
  */
 object VocabFiles {
     /** The largest file read, in bytes. */
     const val MAX_BYTES = 3 * 1024 * 1024
 
-    /** The most vocables a file may have. */
+    /** The most entries a file may have. */
     const val MAX_VOCABS = 5_000
 
     /** The name of the file expected in a workspace folder. */
@@ -76,22 +85,33 @@ object VocabFiles {
     /** What a `wurzel` holds for none. */
     private val NO_ROOT = setOf("—", "–", "-")
 
-    /** The vocables of a file of [bytes], or why it is refused. */
+    /** The entries of a file of [bytes], or why it is refused. */
     fun read(bytes: ByteArray): VocabFile {
         if (bytes.size > MAX_BYTES) return VocabFile.TooLarge
         val text = utf8Text(bytes)?.takeUnless { '\u0000' in it } ?: return VocabFile.NotVocabFile
-        val entries = try {
-            (JSONTokener(text).nextValue() as? JSONObject)?.optJSONArray("vokabeln")
+        val root = try {
+            JSONTokener(text).nextValue() as? JSONObject
         } catch (_: JSONException) {
             null
         } ?: return VocabFile.NotVocabFile
-        if (entries.length() > MAX_VOCABS) return VocabFile.TooMany
+        val vokabeln = root.optJSONArray("vokabeln")
+        val karten = root.optJSONArray("karten")
+        if (vokabeln == null && karten == null) return VocabFile.NotVocabFile
+        val total = (vokabeln?.length() ?: 0) + (karten?.length() ?: 0)
+        if (total > MAX_VOCABS) return VocabFile.TooMany
         val read = mutableListOf<Vocab>()
         val unreadable = mutableListOf<Int>()
-        for (index in 0 until entries.length()) {
-            val vocab = entries.optJSONObject(index)?.let { vocabOf(index + 1, it) }
-            if (vocab == null) unreadable += index + 1 else read += vocab
+        var entryIndex = 0
+        fun consume(array: JSONArray?) {
+            if (array == null) return
+            for (index in 0 until array.length()) {
+                entryIndex++
+                val vocab = array.optJSONObject(index)?.let { vocabOf(entryIndex, it) }
+                if (vocab == null) unreadable += entryIndex else read += vocab
+            }
         }
+        consume(vokabeln)
+        consume(karten)
         val counts = read.groupingBy { InputText.comparable(it.key) }.eachCount()
         val (vocabs, duplicate) = read.partition { counts.getValue(InputText.comparable(it.key)) == 1 }
         return VocabFile.Read(vocabs, unreadable, duplicate.map { it.entry })
@@ -112,8 +132,14 @@ object VocabFiles {
         return segments.joinToString("/")
     }
 
-    /** Entry [entry] of a file, [json], as a vocable; none if it lacks what it needs or has a field too long. */
+    /** Entry [entry] of a file, [json], as a [Vocab]; none if it lacks what it needs or has a field too long. */
     private fun vocabOf(entry: Int, json: JSONObject): Vocab? {
+        val typeTag = InputText.singleLine(firstText(json, "typ", "kind")).lowercase()
+        val isCloze = typeTag == "lueckentext" || typeTag == "lückentext" || typeTag == "cloze"
+        return if (isCloze) clozeOf(entry, json) else standardVocabOf(entry, json)
+    }
+
+    private fun standardVocabOf(entry: Int, json: JSONObject): Vocab? {
         val plain = InputText.singleLine(text(json, "ar_unvokalisiert"))
         val id = InputText.singleLine(text(json, "id"))
         val front = InputText.singleLine(text(json, "ar_vokalisiert")).takeIf(InputText::isVisible) ?: plain
@@ -121,7 +147,7 @@ object VocabFiles {
         val kind = InputText.singleLine(text(json, "wortart"))
         val root = InputText.singleLine(text(json, "wurzel")).takeUnless { it in NO_ROOT }.orEmpty()
         val note = kind.takeIf(InputText::isVisible).orEmpty()
-        val topic = InputText.singleLine(text(json, "kategorie")).takeIf(InputText::isVisible)
+        val topic = InputText.singleLine(firstText(json, "kategorie", "thema")).takeIf(InputText::isVisible)
         val audio = (json.opt("audio") as? String)?.let(::audioPath)
         if (!InputText.isVisible(plain) || InputText.lengthOf(plain) > Card.FRONT_MAX) return null
         if (InputText.lengthOf(id) > Card.FRONT_MAX) return null
@@ -134,6 +160,61 @@ object VocabFiles {
         )
     }
 
+    private fun clozeOf(entry: Int, json: JSONObject): Vocab? {
+        val id = InputText.singleLine(text(json, "id"))
+        val front = InputText.multiLine(firstText(json, "text", "lueckentext", "vorderseite", "ar_vokalisiert")).trim()
+        val parsed = ClozeText.parse(front)
+        if (!InputText.isVisible(front) || parsed.groups.isEmpty()) return null
+        val plain = InputText.singleLine(parsed.plainText)
+        val back = InputText.multiLine(firstText(json, "regel", "rueckseite", "erklaerung", "bedeutung")).trim()
+        val note = InputText.multiLine(firstText(json, "notiz", "wortart")).trim()
+        val topic = InputText.singleLine(firstText(json, "thema", "kategorie")).takeIf(InputText::isVisible)
+        val audio = (json.opt("audio") as? String)?.let(::audioPath)
+        val strictMarks = when {
+            json.has("vokalzeichen_streng") -> json.optBoolean("vokalzeichen_streng", true)
+            json.has("strict_marks") -> json.optBoolean("strict_marks", true)
+            else -> true
+        }
+        val chips = when (val rawChips = json.opt("chips")) {
+            is JSONArray -> AnswerChips.format((0 until rawChips.length()).mapNotNull { rawChips.opt(it) as? String })
+            is String -> AnswerChips.format(AnswerChips.parse(rawChips))
+            else -> ""
+        }
+        if (InputText.lengthOf(id) > Card.FRONT_MAX) return null
+        if (topic != null && InputText.lengthOf(topic) > Topic.NAME_MAX) return null
+        val draft = CardDraft(
+            front = front,
+            back = back,
+            note = note,
+            kind = CardKind.Cloze,
+            strictMarks = strictMarks,
+            answerChips = chips,
+        )
+        if (draft.problems.isNotEmpty()) return null
+        val key = id.takeIf(InputText::isVisible) ?: plain
+        return Vocab(
+            entry = entry,
+            key = key,
+            plain = plain,
+            front = front,
+            back = back,
+            note = note,
+            topic = topic,
+            audio = audio,
+            kind = CardKind.Cloze,
+            strictMarks = strictMarks,
+            answerChips = chips,
+        )
+    }
+
+    private fun firstText(json: JSONObject, vararg names: String): String {
+        for (name in names) {
+            val value = text(json, name)
+            if (InputText.isVisible(value)) return value
+        }
+        return ""
+    }
+
     /** The field [name] of [json] as text: a text as it is, a number as written; empty for none or anything else. */
     private fun text(json: JSONObject, name: String): String = when (val value = json.opt(name)) {
         is String -> value
@@ -142,8 +223,8 @@ object VocabFiles {
     }
 }
 
-/** A field of a card a vocable sets. */
-enum class VocabField { Front, Back, Note, Topic, Root, Audio }
+/** A field of a card a vocable or grammar entry sets. */
+enum class VocabField { Front, Back, Note, Topic, Root, Audio, StrictMarks, Chips }
 
 /** What a folder Abgleich found for one vocable's audio file. */
 sealed interface AudioSync {
@@ -257,10 +338,17 @@ data class Reconciliation(
                         ?.takeIf { !InputText.readTheSame(it, oldTopic) }
                         ?.let { FieldChange(VocabField.Topic, oldTopic, it) },
                     FieldChange(VocabField.Root, card.root, vocab.root).takeIf { vocab.root.isNotEmpty() && card.root != vocab.root },
+                    FieldChange(
+                        VocabField.StrictMarks,
+                        if (card.strictMarks) "an" else "aus",
+                        if (vocab.strictMarks) "an" else "aus",
+                    ).takeIf { vocab.kind == CardKind.Cloze && card.strictMarks != vocab.strictMarks },
+                    FieldChange(VocabField.Chips, card.answerChips, vocab.answerChips)
+                        .takeIf { vocab.kind == CardKind.Cloze && card.answerChips != vocab.answerChips },
                     audioChange,
                 )
                 val handMadeCard = card.vocabKey == null
-                if (fields.isEmpty() && card.vocabKey == vocab.key) unchanged++ else changed += VocabChange(card, vocab, fields, handMadeCard)
+                if (fields.isEmpty() && card.vocabKey == vocab.key && card.kind == vocab.kind) unchanged++ else changed += VocabChange(card, vocab, fields, handMadeCard)
             }
             val newTopics = (added.mapNotNull { it.topic } + changed.mapNotNull { change -> change.fields.find { it.field == VocabField.Topic }?.new })
                 .filter { InputText.comparable(it) !in topicNames }
@@ -311,8 +399,11 @@ class VocabCardMatch(cards: List<Card>, vocabs: List<Vocab> = emptyList()) {
 
     /** Whether this card's front without its vowel marks reads as the writing of [vocab] either way does. */
     private fun Card.isMadeFor(vocab: Vocab): Boolean {
-        val front = InputText.searchable(front)
-        return front == InputText.searchable(vocab.plain) || front == InputText.searchable(vocab.front)
+        val frontSearch = InputText.searchable(front)
+        val displaySearch = InputText.searchable(displayFront)
+        val plainSearch = InputText.searchable(vocab.plain)
+        val vocabFrontSearch = InputText.searchable(vocab.front)
+        return frontSearch == plainSearch || frontSearch == vocabFrontSearch || displaySearch == plainSearch
     }
 }
 

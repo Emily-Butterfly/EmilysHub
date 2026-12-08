@@ -51,6 +51,10 @@ data class Language(
     @ColumnInfo(name = "listening", defaultValue = "0") val listening: Boolean = false,
     /** The rate "Langsamer" reads at in the Hör-Abfrage, in percent of the usual one, of [Listening.SLOWER] (#175). */
     @ColumnInfo(name = "slower_percent", defaultValue = "70") val slowerPercent: Int = Listening.SLOWER_DEFAULT,
+    /** Whether the Hör-Abfrage asks for the heard target language typed instead of the German meaning (#203). */
+    @ColumnInfo(name = "listening_target", defaultValue = "0") val listeningTarget: Boolean = false,
+    /** Whether Arabic vowel marks & Shadda count strictly when typing the heard target language (#203). */
+    @ColumnInfo(name = "listening_strict_marks", defaultValue = "0") val listeningStrictMarks: Boolean = false,
 ) {
     /** Whether its cards show their Wurzel (#172): as chosen, else for Arabic only. */
     val rootsShown: Boolean get() = showRoots ?: Roots.shownByDefault(name)

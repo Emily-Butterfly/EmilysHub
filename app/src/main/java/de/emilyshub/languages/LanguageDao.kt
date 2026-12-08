@@ -113,6 +113,10 @@ interface LanguageDao {
     @Query("UPDATE languages SET slower_percent = :percent WHERE id = :languageId")
     suspend fun setSlowerPercent(languageId: Long, percent: Int)
 
+    /** Whether the Hör-Abfrage asks for the heard target language typed instead of the meaning (#203). */
+    @Query("UPDATE languages SET listening_target = :target, listening_strict_marks = :strictMarks WHERE id = :languageId")
+    suspend fun setListeningInput(languageId: Long, target: Boolean, strictMarks: Boolean)
+
     /** Whether the practice of the language's cards asks for the answer typed (SPEC.md §15; #153). */
     @Query("UPDATE languages SET typed_answers = :typed WHERE id = :languageId")
     suspend fun setTypedAnswers(languageId: Long, typed: Boolean)

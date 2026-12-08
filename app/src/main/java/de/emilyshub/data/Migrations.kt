@@ -1139,11 +1139,25 @@ val MIGRATION_74_75 = object : Migration(74, 75) {
 }
 
 /**
- * 75 → 76: Lernen Prüfungen & bereichsinterne Schlagwörter (CONTEXT.md; ADR 0005; #198):
+ * 75 → 76: Grammar cloze cards (kind, strict vowel marks & Shadda, ending/pattern chips) and optional target-language
+ * typing in the Hör-Abfrage (#203).
+ */
+val MIGRATION_75_76 = object : Migration(75, 76) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `cards` ADD COLUMN `kind` TEXT NOT NULL DEFAULT 'vocab'")
+        db.execSQL("ALTER TABLE `cards` ADD COLUMN `strict_marks` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `cards` ADD COLUMN `answer_chips` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `languages` ADD COLUMN `listening_target` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `languages` ADD COLUMN `listening_strict_marks` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/**
+ * 76 → 77: Lernen Prüfungen & bereichsinterne Schlagwörter (CONTEXT.md; ADR 0005; #198):
  * exams (`lern_pruefungen`), optional topic exam link (`lern_themen.exam_id`), and cross-subject keywords
  * (`lern_schlagwoerter`, `lern_thema_schlagwoerter`, `lern_karte_schlagwoerter`) strictly separate from `tags`.
  */
-val MIGRATION_75_76 = object : Migration(75, 76) {
+val MIGRATION_76_77 = object : Migration(76, 77) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS `lern_pruefungen` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +

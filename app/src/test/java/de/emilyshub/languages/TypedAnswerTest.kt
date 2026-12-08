@@ -49,5 +49,55 @@ class TypedAnswerTest {
     fun `the stretching tatweel is no vowel mark, and does not count`() {
         assertEquals(TypedAnswer.Right, TypedAnswer.check("كتـاب", "كتاب"))
         assertEquals(TypedAnswer.RightButMarks, TypedAnswer.check("كتـاب", "كِتَاب"))
+        assertEquals(TypedAnswer.Right, TypedAnswer.check("كتـابٌ", "كتابٌ", strictMarks = true))
+        assertEquals(TypedAnswer.Right, TypedAnswer.check("ـُ", "\u064F", strictMarks = true))
+    }
+
+    @Test
+    fun `strict marks requires exact Harakat and Shadda and flags missing or wrong marks as error`() {
+        // Exact match with Harakāt and Shadda
+        assertEquals(TypedAnswer.Right, TypedAnswer.check("الكِتَابُ", "الكِتَابُ", strictMarks = true))
+        assertEquals(TypedAnswer.Right, TypedAnswer.check("دَرَّسَ", "دَرَّسَ", strictMarks = true))
+        assertEquals(TypedAnswer.Right, TypedAnswer.check("مُدَرِّسٌ", "مُدَرِّسٌ", strictMarks = true))
+
+        // Missing Harakāt -> WrongMarks (not RightButMarks)
+        assertEquals(TypedAnswer.WrongMarks, TypedAnswer.check("الكتاب", "الكِتَابُ", strictMarks = true))
+        assertEquals(TypedAnswer.WrongMarks, TypedAnswer.check("الكِتَاب", "الكِتَابُ", strictMarks = true))
+        assertEquals(TypedAnswer.WrongMarks, TypedAnswer.check("مُدَرِّس", "مُدَرِّسٌ", strictMarks = true))
+
+        // Wrong case ending / Haraka (Akkusativ instead of Nominativ) -> WrongMarks
+        assertEquals(TypedAnswer.WrongMarks, TypedAnswer.check("الكِتَابَ", "الكِتَابُ", strictMarks = true))
+        assertEquals(TypedAnswer.WrongMarks, TypedAnswer.check("الكِتَابِ", "الكِتَابُ", strictMarks = true))
+
+        // Missing or extra Shadda (Form I vs Form II) -> WrongMarks
+        assertEquals(TypedAnswer.WrongMarks, TypedAnswer.check("دَرَسَ", "دَرَّسَ", strictMarks = true))
+        assertEquals(TypedAnswer.WrongMarks, TypedAnswer.check("دَرَّسَ", "دَرَسَ", strictMarks = true))
+
+        // Wrong consonant -> Wrong
+        assertEquals(TypedAnswer.Wrong, TypedAnswer.check("المَكْتَبُ", "الكِتَابُ", strictMarks = true))
+    }
+
+    @Test
+    fun `strict marks treats Shadda and vowel mark in either typing order as identical`() {
+        val shaddaThenFatha = "دَر\u0651\u064Eسَ"
+        val fathaThenShadda = "دَر\u064E\u0651سَ"
+        assertEquals(TypedAnswer.Right, TypedAnswer.check(shaddaThenFatha, fathaThenShadda, strictMarks = true))
+        assertEquals(TypedAnswer.Right, TypedAnswer.check(fathaThenShadda, shaddaThenFatha, strictMarks = true))
+    }
+
+    @Test
+    fun `strict marks works for Latin ending chips as well`() {
+        assertEquals(TypedAnswer.Right, TypedAnswer.check("-u", "-u", strictMarks = true))
+        assertEquals(TypedAnswer.Wrong, TypedAnswer.check("-a", "-u", strictMarks = true))
+    }
+
+    @Test
+    fun `checkAll checks single and multi-blank cloze answers with strictMarks`() {
+        assertEquals(TypedAnswer.Right, TypedAnswer.checkAll("الكِتَابَ", listOf("الكِتَابَ"), strictMarks = true))
+        assertEquals(TypedAnswer.WrongMarks, TypedAnswer.checkAll("الكتاب", listOf("الكِتَابَ"), strictMarks = true))
+        assertEquals(TypedAnswer.Right, TypedAnswer.checkAll("فِي البَيْتِ", listOf("فِي", "البَيْتِ"), strictMarks = true))
+        assertEquals(TypedAnswer.Right, TypedAnswer.checkAll("فِي, البَيْتِ", listOf("فِي", "البَيْتِ"), strictMarks = true))
+        assertEquals(TypedAnswer.WrongMarks, TypedAnswer.checkAll("في البيت", listOf("فِي", "البَيْتِ"), strictMarks = true))
+        assertEquals(TypedAnswer.Wrong, TypedAnswer.checkAll("", listOf("الكِتَابَ"), strictMarks = true))
     }
 }

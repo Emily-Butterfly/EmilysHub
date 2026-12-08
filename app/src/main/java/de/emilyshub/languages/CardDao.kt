@@ -57,11 +57,11 @@ interface CardDao {
     @Insert
     suspend fun insertPrompts(prompts: List<CardPrompt>)
 
-    /** Inserts [card] together with its initial vocab Teilfragen (front, and back if [Card.bothWays]). */
+    /** Inserts [card] together with its initial Teilfragen (vocab directions or cloze blanks, #202, #203). */
     @Transaction
     suspend fun insert(card: Card): Long {
         val id = insertCard(card)
-        insertPrompts(CardPrompt.initialFor(id, card.bothWays))
+        insertPrompts(CardPrompt.initialFor(id, card))
         return id
     }
 

@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 /** The list of "Sonstiges" (SPEC.md §1): an entry each of what it holds, large to tap, opening it in the tab ([onOpen]). */
 @Composable
 fun MoreScreen(contentPadding: PaddingValues, onOpen: (MoreEntry) -> Unit) {
-    LazyColumn(contentPadding = contentPadding) {
+    LazyColumn(modifier = Modifier.padding(contentPadding)) {
         items(MoreEntry.entries) { entry ->
             ListItem(
                 leadingContent = {
