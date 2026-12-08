@@ -15,6 +15,9 @@ enum class WishProblem {
 
     /** A Karten-Ziel's number of sure cards is not one of [CardGoal.COUNTS]. */
     CardCountOutOfRange,
+
+    /** A Lernen sure-subquestions target is not one of [CardGoal.COUNTS] (#199). */
+    LearningCardCountOutOfRange,
 }
 
 /**
@@ -40,6 +43,12 @@ data class WishDraft(
     val cardLanguageId: Long? = null,
     /** How many sure cards its Karten-Ziel asks for, as typed. */
     val cardCount: String = "",
+    /** Optional Lernen exam linked to this goal (#199). */
+    val learningExamId: Long? = null,
+    /** Optional Lernen subject for a "N sichere Teilfragen" target (#199). */
+    val learningCardsSubjectId: Long? = null,
+    /** How many sure Teilfragen the Lernen target asks for, as typed (#199). */
+    val learningCardsCount: String = "",
 ) : Serializable {
 
     val problems: Set<WishProblem>
@@ -51,18 +60,23 @@ data class WishDraft(
                 if (InputText.lengthOf(period) > PERIOD_MAX) add(WishProblem.PeriodTooLong)
                 if (manualProgress != null && manualProgress !in 0..PROGRESS_MAX) add(WishProblem.ProgressOutOfRange)
                 if (cardLanguageId != null && cardGoalCount == null) add(WishProblem.CardCountOutOfRange)
+                if (learningCardsSubjectId != null && learningCardsTarget == null) add(WishProblem.LearningCardCountOutOfRange)
             }
         }
 
     /** How many sure cards its Karten-Ziel asks for; none without one, or if what is typed is no such number. */
     val cardGoalCount: Int? get() = cardCount.trim().toIntOrNull()?.takeIf { it in CardGoal.COUNTS }
 
-    /** Without surrounding spaces; the title and the period on a single line; without a language, no number of cards. */
+    /** How many sure Teilfragen its Lernen target asks for; none without one or if invalid (#199). */
+    val learningCardsTarget: Int? get() = learningCardsCount.trim().toIntOrNull()?.takeIf { it in CardGoal.COUNTS }
+
+    /** Without surrounding spaces; the title and the period on a single line; without a language/subject, no count. */
     fun cleaned() = copy(
         title = InputText.singleLine(title),
         description = InputText.multiLine(description).trimStart(),
         period = InputText.singleLine(period),
         cardCount = if (cardLanguageId == null) "" else cardCount.trim(),
+        learningCardsCount = if (learningCardsSubjectId == null) "" else learningCardsCount.trim(),
     )
 
     /**
@@ -73,8 +87,19 @@ data class WishDraft(
         if (status == WishStatus.Done) minOf(doneOn ?: today, today) else null
 
     /** The wish this draft makes as of [today], [id] if saved already. */
-    fun toWish(today: LocalDate, id: Long = 0) =
-        Wish(id, title, description, period, status, cameTrueOn(today), parentId, manualProgress)
+    fun toWish(today: LocalDate, id: Long = 0) = Wish(
+        id = id,
+        title = title,
+        description = description,
+        period = period,
+        status = status,
+        doneOn = cameTrueOn(today),
+        parentId = parentId,
+        manualProgress = manualProgress,
+        learningExamId = learningExamId,
+        learningCardsSubjectId = learningCardsSubjectId,
+        learningCardsTarget = if (learningCardsSubjectId == null) null else learningCardsTarget,
+    )
 
     companion object {
         const val TITLE_MAX = 80
@@ -90,5 +115,17 @@ data class WishDraft(
 
 /** The wish with its [tagIds] and its Karten-Ziel [cards], if it has one, as the editor starts out with it. */
 fun Wish.toDraft(tagIds: Set<Long>, cards: CardGoal? = null) = WishDraft(
-    title, description, period, status, doneOn, tagIds, parentId, manualProgress, cards?.languageId, cards?.count?.toString().orEmpty(),
+    title = title,
+    description = description,
+    period = period,
+    status = status,
+    doneOn = doneOn,
+    tagIds = tagIds,
+    parentId = parentId,
+    manualProgress = manualProgress,
+    cardLanguageId = cards?.languageId,
+    cardCount = cards?.count?.toString().orEmpty(),
+    learningExamId = learningExamId,
+    learningCardsSubjectId = learningCardsSubjectId,
+    learningCardsCount = if (learningCardsSubjectId == null) "" else learningCardsTarget?.toString().orEmpty(),
 )

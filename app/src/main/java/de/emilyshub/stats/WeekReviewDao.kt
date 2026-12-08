@@ -65,6 +65,21 @@ interface WeekReviewDao {
     @Query("SELECT card_id AS cardId, prompt_key AS promptKey, at FROM card_reviews WHERE card_id IN (:ids)")
     suspend fun answersTo(ids: Collection<Long>): List<CardAnswer>
 
+    /** When Lernen Teilfragen were answered from [from] to before [until] (#199). */
+    @Query("SELECT at FROM lern_protokoll WHERE at >= :from AND at < :until")
+    suspend fun learningAnswered(from: Instant, until: Instant): List<Instant>
+
+    /** Active Lernen Teilfragen of non-archived cards answered last from [from] to [to] (#199). */
+    @Query(
+        "SELECT tf.* FROM lern_teilfragen tf INNER JOIN lern_karten k ON k.id = tf.card_id " +
+            "WHERE k.archived = 0 AND tf.active = 1 AND tf.last_review BETWEEN :from AND :to",
+    )
+    suspend fun learningSubquestionsAnsweredLast(from: LocalDate, to: LocalDate): List<de.emilyshub.learning.LearningSubquestion>
+
+    /** Every answer to Lernen Teilfragen [ids] (#199). */
+    @Query("SELECT teilfrage_id AS subquestionId, at FROM lern_protokoll WHERE teilfrage_id IN (:ids)")
+    suspend fun learningAnswersTo(ids: Collection<Long>): List<LearningAnswer>
+
     /** What the expenses from [from] to [to] come to, in cents. */
     @Query(
         """

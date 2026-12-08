@@ -105,6 +105,9 @@ data class WeekReview(val week: ReviewWeek, val done: DoneInWeek, val coming: Co
             todosDue: List<String>,
             subscriptions: List<Dated>,
             exams: List<Dated>,
+            learningPractised: List<Instant> = emptyList(),
+            learningSubquestions: List<de.emilyshub.learning.LearningSubquestion> = emptyList(),
+            learningReviews: List<LearningAnswer> = emptyList(),
         ): WeekReview {
             val inWeek = outcomes.filter { it.date in week }
             val due = inWeek.count { it.status in DUE }
@@ -114,6 +117,8 @@ data class WeekReview(val week: ReviewWeek, val done: DoneInWeek, val coming: Co
             val streak = longestStreak(outcomes.filter { !it.date.isAfter(week.sunday) }, inWeek.map { it.routineId }.toSet(), names)
             val days = practised.map { it.atZone(zone).toLocalDate() }.filter { it in week }.toSet().size
             val languages = LanguagesInWeek(lessonMinutes, days, newlySure(week, prompts, cardReviews, zone))
+            val learningDays = learningPractised.map { it.atZone(zone).toLocalDate() }.filter { it in week }.toSet().size
+            val learning = LearningInWeek(learningDays, newlySureLearning(week, learningSubquestions, learningReviews, zone))
             return WeekReview(
                 week,
                 DoneInWeek(
@@ -123,6 +128,7 @@ data class WeekReview(val week: ReviewWeek, val done: DoneInWeek, val coming: Co
                     energy = energy,
                     goals = goalsReached,
                     languages = languages.takeIf { !it.isEmpty },
+                    learning = learning.takeIf { !it.isEmpty },
                     expensesCents = expensesCents.takeIf { it > 0 },
                     restDays = restDays,
                 ),
@@ -164,6 +170,28 @@ data class WeekReview(val week: ReviewWeek, val done: DoneInWeek, val coming: Co
                 sure && last in week && (before == null || ChronoUnit.DAYS.between(before, last) < Card.SURE_DAYS)
             }
         }
+
+        /**
+         * How many Lernen Teilfragen ([subquestions]) became sure in [week] (#199): sure now, answered last in [week],
+         * and previously answered less than [de.emilyshub.learningcore.SubquestionPlan.SURE_DAYS] earlier (or never).
+         */
+        internal fun newlySureLearning(
+            week: ReviewWeek,
+            subquestions: List<de.emilyshub.learning.LearningSubquestion>,
+            answers: List<LearningAnswer>,
+            zone: ZoneId,
+        ): Int {
+            val bySub = answers.groupBy { it.subquestionId }
+            return subquestions.count { sub ->
+                val last = sub.lastReview ?: return@count false
+                val sure = sub.plan.isSure
+                val before = bySub[sub.id].orEmpty()
+                    .map { it.at.atZone(zone).toLocalDate() }
+                    .filter { it.isBefore(last) }
+                    .maxOrNull()
+                sure && last in week && (before == null || ChronoUnit.DAYS.between(before, last) < de.emilyshub.learningcore.SubquestionPlan.SURE_DAYS)
+            }
+        }
     }
 }
 
@@ -172,12 +200,15 @@ data class CardAnswer(val cardId: Long, val promptKey: String, val at: Instant) 
     constructor(cardId: Long, reverse: Boolean, at: Instant) : this(cardId, CardPrompt.vocabKey(reverse), at)
 }
 
+/** An answer to a Lernen Teilfrage, when it was given: what [WeekReview.newlySureLearning] needs of it (#199). */
+data class LearningAnswer(val subquestionId: Long, val at: Instant)
+
 /**
  * What was done in the week: the routines' occurrences done of those due ([routines]), the longest streak running at
  * its end ([longestStreak]), the to-dos ticked off, the [energy] of the routines done and the to-dos ticked off
  * ("Energie erledigt", #184; what was skipped or rested asks nothing, and there is no budget or week before to compare
- * with), the goals reached, the languages, the expenses of the household book, and the Schontage, each none or empty
- * when there was nothing.
+ * with), the goals reached, the languages, learning (#199), the expenses of the household book, and the Schontage,
+ * each none or empty when there was nothing.
  */
 data class DoneInWeek(
     val routines: RoutinesDone? = null,
@@ -186,12 +217,13 @@ data class DoneInWeek(
     val energy: Int? = null,
     val goals: List<String> = emptyList(),
     val languages: LanguagesInWeek? = null,
+    val learning: LearningInWeek? = null,
     val expensesCents: Long? = null,
     val restDays: Int = 0,
 ) {
     val isEmpty: Boolean
-        get() = routines == null && longestStreak == null && todos == null && energy == null && goals.isEmpty() && languages == null &&
-            expensesCents == null && restDays == 0
+        get() = routines == null && longestStreak == null && todos == null && energy == null && goals.isEmpty() &&
+            languages == null && learning == null && expensesCents == null && restDays == 0
 }
 
 /** What comes in the next week: the to-dos due, the Abos to cancel by a day in it, and the exams. */
@@ -219,4 +251,9 @@ data class Titled(val count: Int, val titles: List<String>) {
 /** The languages in the week: the [lessonMinutes] taught, the [daysPractised] with cards, and the ways [newlySure]. */
 data class LanguagesInWeek(val lessonMinutes: Long, val daysPractised: Int, val newlySure: Int) {
     val isEmpty: Boolean get() = lessonMinutes == 0L && daysPractised == 0 && newlySure == 0
+}
+
+/** Lernen in the week (#199): [daysPractised] and [newlySure] Teilfragen; omitted when both are 0. */
+data class LearningInWeek(val daysPractised: Int, val newlySure: Int) {
+    val isEmpty: Boolean get() = daysPractised == 0 && newlySure == 0
 }

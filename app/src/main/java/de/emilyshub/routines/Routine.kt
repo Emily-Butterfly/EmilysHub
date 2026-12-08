@@ -282,12 +282,16 @@ data class DueRoutine(
      * was done with.
      */
     val energy: Energy? = null,
-    /**
-     * The day it is the occurrence of, which Heute's "Energie heute" counts it for (SPEC.md §1; #183): one of the day
+    /** The day it is the occurrence of, which Heute's "Energie heute" counts it for (SPEC.md §1; #183): one of the day
      * before still in its time window counts for that day, not again for today.
      */
     val date: LocalDate = dueAt.toLocalDate(),
+    /** The Lernen subject whose day's workload does this routine, if any (#199). */
+    val learning: LearningSubjectLink? = null,
 )
 
 /** The language a routine is done by, its cards' workload done (SPEC.md §15; #106): by its id and [name]. */
 data class VocabularyLanguage(val languageId: Long, val name: String)
+
+/** The Lernen subject a routine is done by once its Tagespensum is complete (#199): by its [subjectId] and [name]. */
+data class LearningSubjectLink(val subjectId: Long, val name: String)

@@ -64,6 +64,42 @@ data class GoalCards(
 }
 
 /**
+ * An exam of Lernen hanging at a goal (#199), as far as the goal's progress goes: of [subject], with [ticked] of its
+ * [topics] done; done itself once [taken].
+ */
+data class GoalLearningExam(
+    val id: Long,
+    val name: String,
+    @ColumnInfo(name = "subject_id") val subjectId: Long,
+    val subject: String,
+    @ColumnInfo(name = "goal_id") val goalId: Long,
+    val taken: Boolean,
+    val topics: Int = 0,
+    val ticked: Int = 0,
+) {
+    /** From 0 to 1: all of it once taken, else the share of its topics done; nothing without topics. */
+    val progress: Double get() = if (taken) 1.0 else if (topics > 0) ticked.toDouble() / topics else 0.0
+
+    /** How it is called at its goal: by its subject and its name, avoiding repetition when the name starts with it. */
+    val title: String get() = if (name.startsWith(subject, ignoreCase = true)) name else "$subject $name"
+}
+
+/**
+ * A goal's Lernen target (#199): [count] sure Teilfragen of [subject], of which [sure] are sure now.
+ */
+data class GoalLearningCards(
+    @ColumnInfo(name = "goal_id") val goalId: Long,
+    @ColumnInfo(name = "subject_id") val subjectId: Long,
+    val subject: String,
+    val count: Int,
+    val sure: Int,
+) {
+    val reached: Boolean get() = sure >= count
+
+    val progress: Double get() = (sure.toDouble() / count).coerceAtMost(1.0)
+}
+
+/**
  * A routine hanging at a goal (SPEC.md §2, §6), with what it aims at, its [target], if any, and how far its history has
  * come towards that; paused or archived, as its [status] says, it counts all the same. Without a target it only shows
  * with the goal and counts towards nothing.
@@ -105,9 +141,10 @@ class GoalRoutine(
 }
 
 /**
- * A goal (SPEC.md §6): a wish with the [subgoals], [todos], [routines], [exams] and its Karten-Ziel ([cards]) hanging
- * under it, its parts. How far it has come, its [progress], is worked out from them, all the way down, unless set by
- * hand ([Wish.manualProgress]); a goal done has come all the way. A routine counts only with a target.
+ * A goal (SPEC.md §6): a wish with the [subgoals], [todos], [routines], [exams], its Karten-Ziel ([cards]),
+ * and optional Lernen parts ([learningExam], [learningCards]) hanging under it. How far it has come, its [progress],
+ * is worked out from them, all the way down, unless set by hand ([Wish.manualProgress]); a goal done has come all the way.
+ * A routine counts only with a target.
  */
 class Goal(
     private val withTags: WishWithTags,
@@ -116,6 +153,8 @@ class Goal(
     val routines: List<GoalRoutine>,
     val exams: List<GoalExam> = emptyList(),
     val cards: GoalCards? = null,
+    val learningExam: GoalLearningExam? = null,
+    val learningCards: GoalLearningCards? = null,
 ) {
 
     val wish: Wish get() = withTags.wish
@@ -124,14 +163,15 @@ class Goal(
 
     /** Whether anything hangs under it, to show below it. */
     val hasParts: Boolean
-        get() = subgoals.isNotEmpty() || todos.isNotEmpty() || routines.isNotEmpty() || exams.isNotEmpty() || cards != null
+        get() = subgoals.isNotEmpty() || todos.isNotEmpty() || routines.isNotEmpty() || exams.isNotEmpty() ||
+            cards != null || learningExam != null || learningCards != null
 
     /** Whether anything under it counts towards its progress: all but routines without a target. */
     val hasCountingParts: Boolean get() = countingProgress.isNotEmpty()
 
     private val countingProgress: List<Double> by lazy {
         subgoals.map { it.progress } + todos.map { it.progress } + routines.mapNotNull { it.progress } + exams.map { it.progress } +
-            listOfNotNull(cards?.progress)
+            listOfNotNull(cards?.progress, learningExam?.progress, learningCards?.progress)
     }
 
     /** From 0 to 1, the mean of the progress of the parts that count; nothing without such. */
@@ -167,8 +207,8 @@ object GoalTree {
 
     /**
      * The goals at the top, each with its parts below it, subgoals by title, then to-dos by title, then routines by name,
-     * then exams by title, and its Karten-Ziel. A goal whose parent is gone, or that is caught in a cycle, which the app
-     * never makes, is at the top too, so that each shows once.
+     * then exams by title, its Karten-Ziel, and its Lernen parts. A goal whose parent is gone, or that is caught in a cycle,
+     * which the app never makes, is at the top too, so that each shows once.
      */
     fun build(
         wishes: List<WishWithTags>,
@@ -176,6 +216,8 @@ object GoalTree {
         routines: List<GoalRoutine>,
         exams: List<GoalExam> = emptyList(),
         cards: List<GoalCards> = emptyList(),
+        learningExams: List<GoalLearningExam> = emptyList(),
+        learningCards: List<GoalLearningCards> = emptyList(),
     ): List<Goal> {
         val byId = wishes.associateBy { it.wish.id }
         val subgoalsOf = wishes.groupBy { it.wish.parentId }
@@ -183,6 +225,8 @@ object GoalTree {
         val routinesOf = routines.groupBy { it.goalId }
         val examsOf = exams.groupBy { it.goalId }
         val cardsOf = cards.associateBy { it.goalId }
+        val learningExamOf = learningExams.associateBy { it.goalId }
+        val learningCardsOf = learningCards.associateBy { it.goalId }
         val placed = mutableSetOf<Long>()
 
         fun goal(details: WishWithTags): Goal {
@@ -194,7 +238,16 @@ object GoalTree {
             val todos = todosOf[details.wish.id].orEmpty().sortedWith(compareBy(InputText.byName) { it.title })
             val routines = routinesOf[details.wish.id].orEmpty().sortedWith(compareBy(InputText.byName) { it.name })
             val examParts = examsOf[details.wish.id].orEmpty().sortedWith(compareBy(InputText.byName) { it.title })
-            return Goal(details, subgoals, todos, routines, examParts, cardsOf[details.wish.id])
+            return Goal(
+                details,
+                subgoals,
+                todos,
+                routines,
+                examParts,
+                cardsOf[details.wish.id],
+                learningExamOf[details.wish.id],
+                learningCardsOf[details.wish.id],
+            )
         }
 
         val tops = wishes.filter { it.wish.parentId == null || it.wish.parentId !in byId }.map(::goal)

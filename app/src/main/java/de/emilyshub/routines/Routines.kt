@@ -287,6 +287,7 @@ class Routines(
             val now = now()
             // Those not archived, which alone do a routine.
             val vocabulary = database().languages().languages().filter { !it.archived }.associate { it.id to VocabularyLanguage(it.id, it.name) }
+            val learningSubjects = database().learning().allSubjects().filter { !it.archived }.associate { it.id to LearningSubjectLink(it.id, it.name) }
             // One done that skipped others is due the same day, so it is among them.
             val names = all.associate { it.occurrence.id to it.routine.name }
             val catchingUp = today(now, clock.zone) == date
@@ -307,6 +308,7 @@ class Routines(
                         opensTracking = routine.opensTracking,
                         energy = if (occurrence.status == OccurrenceStatus.Done) occurrence.energy else routine.energy,
                         date = occurrence.date,
+                        learning = routine.learningSubjectId?.let(learningSubjects::get),
                     )
                 }
                 .sortedWith(compareBy<DueRoutine> { it.dueAt.toInstant() }.thenBy(InputText.byName) { it.name })
@@ -358,6 +360,23 @@ class Routines(
             val today = today()
             plan(today)
             dao.withStatus(RoutineStatus.Active).filter { it.vocabularyLanguageId == languageId }.mapNotNull { routine ->
+                val todays = dao.occurrencesOn(routine.id, today)
+                if (todays.any { it.status == OccurrenceStatus.Done }) return@mapNotNull null
+                todays.filter { it.status == OccurrenceStatus.Open }.minByOrNull { it.time }?.id
+            }
+        }
+        open.forEach { markDone(it) }
+    }
+
+    /**
+     * The Tagespensum of the Lernen subject [subjectId] is complete (#199): each active routine done by it is marked
+     * done today (its earliest open occurrence), at most once per day while none of today's occurrences is done already.
+     */
+    suspend fun doneByLearning(subjectId: Long) {
+        val open = withContext(io) {
+            val today = today()
+            plan(today)
+            dao.withStatus(RoutineStatus.Active).filter { it.learningSubjectId == subjectId }.mapNotNull { routine ->
                 val todays = dao.occurrencesOn(routine.id, today)
                 if (todays.any { it.status == OccurrenceStatus.Done }) return@mapNotNull null
                 todays.filter { it.status == OccurrenceStatus.Open }.minByOrNull { it.time }?.id

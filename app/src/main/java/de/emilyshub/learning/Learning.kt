@@ -16,9 +16,14 @@ import de.emilyshub.learningcore.SubquestionWorkload
 import de.emilyshub.learningcore.generator.GeneratorRegistry
 import de.emilyshub.learningcore.generator.GeneratorRule
 import de.emilyshub.vault.Vault
+import de.emilyshub.wishes.watchingGoals
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -302,6 +307,22 @@ sealed interface LearningSelection : Serializable {
     data object Missed : LearningSelection
 }
 
+/** An active Lernen subject with open Teilfragen today (#199), ordered by most open first. */
+data class OpenSubject(val id: Long, val name: String, val open: Int)
+
+/** A Lernen exam offered in the Wish editor (#199), with its subject name. */
+data class LearningExamChoice(
+    val examId: Long,
+    val subjectId: Long,
+    val subjectName: String,
+    val examName: String,
+    val date: LocalDate,
+    val taken: Boolean,
+) {
+    val label: String
+        get() = if (examName.startsWith(subjectName, ignoreCase = true)) examName else "$subjectName · $examName"
+}
+
 /** Snapshot of an active [Subject]'s daily workload for the Lernen home screen. */
 data class SubjectWorkload(
     val subject: Subject,
@@ -311,6 +332,8 @@ data class SubjectWorkload(
     val totalCards: Int,
     val totalSubquestions: Int,
     val isRestDay: Boolean,
+    val waiting: Int = 0,
+    val effectiveLimit: Int? = null,
 ) {
     /** Number of due (previously reviewed) Teilfragen still open today. */
     val dueCount: Int get() = remaining.count { !it.subquestion.plan.isNew }
@@ -331,6 +354,7 @@ data class LearningRoundData(
     val balance: RoundBalance,
     val missedOpenCount: Int,
     val isRestDay: Boolean,
+    val waiting: Int = 0,
 )
 
 /** Snapshot returned by [Learning.answer] so 1-step undo ([Learning.undoAnswer]) can restore exact state. */
@@ -353,6 +377,7 @@ class Learning(
     private val io: CoroutineContext = Dispatchers.IO,
     private val documents: LessonDocuments? = null,
     private val vault: Vault? = null,
+    private val onWorkloadDone: suspend (subjectId: Long) -> Unit = {},
 ) {
 
     // --- Subjects (Fächer) ---
@@ -407,17 +432,67 @@ class Learning(
     }
 
     /** Sets how many new Teilfragen per day [subjectId] adds to its Tagespensum. */
-    suspend fun setSubjectNewPerDay(subjectId: Long, newPerDay: Int) = withContext(io) {
+    suspend fun setSubjectNewPerDay(subjectId: Long, newPerDay: Int) = withContext(io + NonCancellable) {
         val dao = database().learning()
         val existing = dao.subject(subjectId) ?: return@withContext
-        dao.updateSubject(existing.copy(newPerDay = newPerDay.coerceIn(Subject.MIN_NEW_PER_DAY, Subject.MAX_NEW_PER_DAY)))
+        changingWorkloads {
+            dao.updateSubject(existing.copy(newPerDay = newPerDay.coerceIn(Subject.MIN_NEW_PER_DAY, Subject.MAX_NEW_PER_DAY)))
+        }
+    }
+
+    /** Sets the per-subject daily backlog limit for [subjectId] (20–500 in steps of 10, or null for no limit; #199). */
+    suspend fun setSubjectDailyLimit(subjectId: Long, limit: Int?) = withContext(io + NonCancellable) {
+        require(LearningDailyLimits.isValidPerSubject(limit)) { "Invalid per-subject daily limit: $limit" }
+        val dao = database().learning()
+        val existing = dao.subject(subjectId) ?: return@withContext
+        changingWorkloads {
+            dao.updateSubject(existing.copy(dailyLimit = limit))
+        }
+    }
+
+    /** Observes the overall Lernen daily backlog limit across all active subjects (null = no limit; #199). */
+    fun observeOverallLimit(): Flow<Int?> =
+        database().learning().observeSettings().map { it?.dailyLimit }.flowOn(io)
+
+    /** Sets the overall Lernen daily backlog limit (20–1000 in steps of 10, or null for no limit; #199). */
+    suspend fun setOverallLimit(limit: Int?) = withContext(io + NonCancellable) {
+        require(LearningDailyLimits.isValidOverall(limit)) { "Invalid overall daily limit: $limit" }
+        val dao = database().learning()
+        changingWorkloads {
+            dao.setSettings(LearningSettings(dailyLimit = limit))
+        }
+    }
+
+    /** Observes all exams of active subjects for selection in the Wish editor (#199). */
+    fun observeAllExamChoices(): Flow<List<LearningExamChoice>> {
+        val dao = database().learning()
+        return combine(dao.observeSubjects(), dao.observeAllExams()) { subjects, exams ->
+            val activeById = subjects.filterNot { it.archived }.associateBy { it.id }
+            exams.mapNotNull { exam ->
+                val subject = activeById[exam.subjectId] ?: return@mapNotNull null
+                LearningExamChoice(
+                    examId = exam.id,
+                    subjectId = subject.id,
+                    subjectName = subject.name,
+                    examName = exam.name,
+                    date = exam.date,
+                    taken = exam.taken,
+                )
+            }.sortedWith(compareBy<LearningExamChoice> { it.taken }.thenBy { it.date }.thenBy(InputText.byName) { it.label })
+        }.flowOn(io)
     }
 
     /** Archives or unarchives a **Fach**: archived subjects retain all data but are not practised. */
-    suspend fun setSubjectArchived(id: Long, archived: Boolean) = withContext(io) {
-        val dao = database().learning()
+    suspend fun setSubjectArchived(id: Long, archived: Boolean) = withContext(io + NonCancellable) {
+        val db = database()
+        val dao = db.learning()
         val existing = dao.subject(id) ?: return@withContext
-        dao.updateSubject(existing.copy(archived = archived))
+        changingWorkloads {
+            db.withTransaction {
+                dao.updateSubject(existing.copy(archived = archived))
+                if (archived) dao.unlinkRoutines(id)
+            }
+        }
     }
 
     /** Number of cards currently in [subjectId] (used to decide whether deletion requires explicit confirmation). */
@@ -426,8 +501,22 @@ class Learning(
     }
 
     /** Deletes a **Fach** and all its topics, cards, Teilfragen, review logs, and now-unreferenced Lernbilder. */
-    suspend fun deleteSubject(id: Long) = withContext(io) {
-        database().learning().deleteSubject(id)
+    suspend fun deleteSubject(id: Long) = withContext(io + NonCancellable) {
+        val db = database()
+        val dao = db.learning()
+        val today = LocalDate.now(clock)
+        changingWorkloads {
+            db.withTransaction {
+                db.watchingGoals(today) { watch ->
+                    dao.wishIdsForCardsSubject(id).forEach { watch.learningCards(it) }
+                    dao.examsOf(id).forEach { exam ->
+                        dao.wishIdsForExam(exam.id).forEach { watch.learningExam(it) }
+                    }
+                    dao.unlinkRoutines(id)
+                    dao.deleteSubject(id)
+                }
+            }
+        }
         cleanupOrphanImages()
     }
 
@@ -616,16 +705,31 @@ class Learning(
     }
 
     /** Marks a **Prüfung** [examId] as taken (with optional free-text [result]) or reopens it. */
-    suspend fun setExamTaken(examId: Long, taken: Boolean, result: String = "") = withContext(io) {
-        val dao = database().learning()
+    suspend fun setExamTaken(examId: Long, taken: Boolean, result: String = "") = withContext(io + NonCancellable) {
+        val db = database()
+        val dao = db.learning()
         val existing = dao.exam(examId) ?: return@withContext
         val cleanResult = if (taken) result.trim().take(LearningExam.RESULT_MAX) else ""
-        dao.updateExam(existing.copy(taken = taken, result = cleanResult))
+        val today = LocalDate.now(clock)
+        db.withTransaction {
+            db.watchingGoals(today) { watch ->
+                dao.wishIdsForExam(examId).forEach { watch.learningExam(it) }
+                dao.updateExam(existing.copy(taken = taken, result = cleanResult))
+            }
+        }
     }
 
     /** Deletes a **Prüfung**; its topics stay intact with `examId = null` (`ON DELETE SET NULL`). */
-    suspend fun deleteExam(examId: Long) = withContext(io) {
-        database().learning().deleteExam(examId)
+    suspend fun deleteExam(examId: Long) = withContext(io + NonCancellable) {
+        val db = database()
+        val dao = db.learning()
+        val today = LocalDate.now(clock)
+        db.withTransaction {
+            db.watchingGoals(today) { watch ->
+                dao.wishIdsForExam(examId).forEach { watch.learningExam(it) }
+                dao.deleteExam(examId)
+            }
+        }
     }
 
     // --- Keywords (bereichsinterne Schlagwörter) ---
@@ -1022,20 +1126,45 @@ class Learning(
     // --- Workloads & Practice (Runde) ---
 
     /**
-     * Observes today's workloads for all **active** (non-archived) subjects, showing due and new Teilfragen separately
-     * and respecting Schontag (0 new Teilfragen while due ones remain).
+     * Observes today's workloads for all **active** (non-archived) subjects, applying per-subject and overall Lernen
+     * backlog limits (#199) and respecting Schontag (0 new Teilfragen while due ones remain).
      */
     fun observeHomeWorkloads(today: LocalDate): Flow<List<SubjectWorkload>> {
         val db = database()
         val dao = db.learning()
-        val startOfDay = today.atStartOfDay(clock.zone).toInstant()
+        val since = sinceBefore(today)
         return combine(
             dao.observeSubjects(),
             dao.observeAllCards(),
             dao.observeAllSubquestions(),
-            dao.observeReviewsSince(startOfDay),
+            dao.observeReviewsSince(since),
+            dao.observeSettings(),
             db.routines().observeIsRestDay(today),
-        ) { subjects, cards, subquestions, reviews, isRestDay ->
+        ) { values ->
+            @Suppress("UNCHECKED_CAST")
+            val subjects = values[0] as List<Subject>
+            @Suppress("UNCHECKED_CAST")
+            val cards = values[1] as List<LearningCard>
+            @Suppress("UNCHECKED_CAST")
+            val subquestions = values[2] as List<LearningSubquestion>
+            @Suppress("UNCHECKED_CAST")
+            val reviews = values[3] as List<LearningReview>
+            val settings = values[4] as LearningSettings?
+            val isRestDay = values[5] as Boolean
+
+            val planned = LearningDailyLimits.workloads(
+                subjects = subjects,
+                cards = cards,
+                subquestions = subquestions,
+                reviews = reviews,
+                overall = settings?.dailyLimit,
+                today = today,
+                zone = clock.zone,
+                restDay = isRestDay,
+                dueOrder = DUE_ORDER,
+                newOrder = NEW_ORDER,
+            )
+
             val allCardsById = cards.associateBy { it.id }
             val activeCards = cards.filter { !it.archived }
             val cardsById = activeCards.associateBy { it.id }
@@ -1053,16 +1182,8 @@ class Learning(
                     val subjectSubs = activeSubsBySubject[subject.id].orEmpty()
                     val subjectReviews = reviewsBySubject[subject.id].orEmpty().map { it.toCore() }
                     val coreItems = subjectSubs.map { it.toCore() }
-                    val asked = AskedToday.of(subjectReviews, today, clock.zone)
-                    val workload = SubquestionWorkload.of(
-                        items = coreItems,
-                        newPerDay = subject.newPerDay,
-                        today = today,
-                        asked = asked,
-                        restDay = isRestDay,
-                        dueOrder = DUE_ORDER,
-                        newOrder = NEW_ORDER,
-                    )
+                    val plannedSubject = planned.getValue(subject.id)
+                    val workload = plannedSubject.workload
                     val missed = MissedSubquestions.of(coreItems, subjectReviews, today, clock.zone)
                     val subById = subjectSubs.associateBy { it.id }
                     fun toPrompts(list: List<Subquestion<Long>>): List<LearningPrompt> = list.mapNotNull { item ->
@@ -1078,15 +1199,72 @@ class Learning(
                         totalCards = subjectCards.size,
                         totalSubquestions = subjectSubs.size,
                         isRestDay = isRestDay,
+                        waiting = workload.waiting,
+                        effectiveLimit = plannedSubject.effectiveLimit,
                     )
                 }
         }.flowOn(io)
     }
 
     /**
+     * Active subjects with open Teilfragen on [today] (excluding [except]), sorted by most open first, then by name.
+     * Powers the Heute top bar Lernen icon (#199).
+     */
+    fun observeOpenSubjects(today: LocalDate, except: Long? = null): Flow<List<OpenSubject>> =
+        observeHomeWorkloads(today).map { list ->
+            list.filter { it.subject.id != except && it.remaining.isNotEmpty() }
+                .map { OpenSubject(it.subject.id, it.subject.name, it.remaining.size) }
+                .sortedWith(compareByDescending(OpenSubject::open).then(compareBy(InputText.byName, OpenSubject::name)))
+        }
+
+    /**
+     * While collected, on each day in [days]: notifies [onWorkloadDone] for any active subject whose Tagespensum
+     * is complete at its daily limit with more due Teilfragen waiting beyond it (#199).
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun tellDoneAtLimit(days: Flow<LocalDate>) {
+        days.flatMapLatest { today ->
+            observeHomeWorkloads(today)
+                .map { list -> list.filter { it.done && it.waiting > 0 }.mapTo(mutableSetOf()) { it.subject.id } }
+                .distinctUntilChanged()
+        }.collect { doneSubjects -> doneSubjects.forEach { onWorkloadDone(it) } }
+    }
+
+    private fun sinceBefore(today: LocalDate): java.time.Instant =
+        today.minusDays(1).atStartOfDay(clock.zone).toInstant()
+
+    private suspend fun currentWorkloads(today: LocalDate): Map<Long, LearningDailyLimits.PlannedSubject> {
+        val db = database()
+        val dao = db.learning()
+        return LearningDailyLimits.workloads(
+            subjects = dao.allSubjects(),
+            cards = dao.allCards(),
+            subquestions = dao.allSubquestions(),
+            reviews = dao.reviewsSince(sinceBefore(today)),
+            overall = dao.settings()?.dailyLimit,
+            today = today,
+            zone = clock.zone,
+            restDay = db.routines().isRestDay(today),
+            dueOrder = DUE_ORDER,
+            newOrder = NEW_ORDER,
+        )
+    }
+
+    private suspend fun <T> changingWorkloads(change: suspend () -> T): T {
+        val today = LocalDate.now(clock)
+        val before = currentWorkloads(today)
+        val result = change()
+        val after = currentWorkloads(today)
+        after.filter { (id, planned) -> planned.workload.done && before[id]?.workload?.done == false }
+            .keys
+            .forEach { onWorkloadDone(it) }
+        return result
+    }
+
+    /**
      * Observes the live round data for [subjectId] (or cross-subject when `subjectId == null` with
      * [LearningSelection.Keyword]) and optional [selection]:
-     * - `null`: daily Tagespensum of [subjectId]
+     * - `null`: daily Tagespensum of [subjectId] (respecting per-subject and overall Lernen daily limits)
      * - [LearningSelection.Topic]: Thema üben (outside Tagespensum)
      * - [LearningSelection.Exam]: Prüfung üben (all topics of that exam, outside Tagespensum)
      * - [LearningSelection.Keyword]: Schlagwort üben (across all active subjects when `subjectId == null`, outside Tagespensum)
@@ -1112,6 +1290,34 @@ class Learning(
                 isRestDay = false,
             ),
         )
+        if (selection == null) {
+            val dao = database().learning()
+            val since = sinceBefore(today)
+            return combine(
+                observeHomeWorkloads(today),
+                dao.observeCards(sid),
+                dao.observeReviewsSince(since),
+            ) { workloads, cards, reviews ->
+                val sw = workloads.firstOrNull { it.subject.id == sid }
+                val cardIds = cards.mapTo(mutableSetOf()) { it.id }
+                val subjectReviews = reviews.filter { it.cardId in cardIds }.map { it.toCore() }
+                val balanceKeys = if (askedInRound.isNotEmpty()) {
+                    askedInRound
+                } else {
+                    sw?.doneToday.orEmpty().map { it.key }
+                }
+                LearningRoundData(
+                    subject = sw?.subject,
+                    selectionTitle = null,
+                    remaining = sw?.remaining.orEmpty(),
+                    doneToday = sw?.doneToday.orEmpty(),
+                    balance = RoundBalance.of(balanceKeys, subjectReviews, today, clock.zone),
+                    missedOpenCount = sw?.missedOpenCount ?: 0,
+                    isRestDay = sw?.isRestDay ?: false,
+                    waiting = sw?.waiting ?: 0,
+                )
+            }.flowOn(io)
+        }
         val db = database()
         val dao = db.learning()
         val startOfDay = today.atStartOfDay(clock.zone).toInstant()
@@ -1347,14 +1553,16 @@ class Learning(
         subquestionId: Long,
         rating: Rating,
         inWorkload: Boolean = true,
-    ): LearningAnswerRecord? = withContext(io) {
+    ): LearningAnswerRecord? = withContext(io + NonCancellable) {
         val db = database()
         val dao = db.learning()
         val now = clock.instant()
         val today = now.atZone(clock.zone).toLocalDate()
-        db.withTransaction {
+        var answeredSubjectId: Long? = null
+        val record = db.withTransaction {
             val sub = dao.subquestion(subquestionId) ?: return@withTransaction null
             val card = dao.card(sub.cardId)
+            answeredSubjectId = card?.subjectId
             val origin = if (card?.kind == LearningCard.KIND_GENERATOR) {
                 LearningReview.ORIGIN_GENERATOR
             } else {
@@ -1363,35 +1571,54 @@ class Learning(
             val previousPlan = sub.plan
             val wasDue = previousPlan.dueOn(today)
             val nextPlan = previousPlan.answered(rating, today, countsAsNew = inWorkload)
-            dao.updateSubquestion(sub.withPlan(nextPlan))
-            val reviewId = dao.insertReview(
-                LearningReview(
+            db.watchingGoals(today) { watch ->
+                if (card != null) {
+                    dao.wishIdsForCardsSubject(card.subjectId).forEach { watch.learningCards(it) }
+                }
+                dao.updateSubquestion(sub.withPlan(nextPlan))
+                val reviewId = dao.insertReview(
+                    LearningReview(
+                        subquestionId = sub.id,
+                        cardId = sub.cardId,
+                        at = now,
+                        grade = rating.grade,
+                        wasDue = wasDue,
+                        inWorkload = inWorkload,
+                        origin = origin,
+                    ),
+                )
+                LearningAnswerRecord(
                     subquestionId = sub.id,
                     cardId = sub.cardId,
-                    at = now,
-                    grade = rating.grade,
-                    wasDue = wasDue,
-                    inWorkload = inWorkload,
-                    origin = origin,
-                ),
-            )
-            LearningAnswerRecord(
-                subquestionId = sub.id,
-                cardId = sub.cardId,
-                previousPlan = previousPlan,
-                reviewId = reviewId,
-            )
+                    previousPlan = previousPlan,
+                    reviewId = reviewId,
+                )
+            }
         }
+        val sid = answeredSubjectId
+        if (record != null && inWorkload && sid != null) {
+            if (currentWorkloads(today)[sid]?.workload?.done == true) {
+                onWorkloadDone(sid)
+            }
+        }
+        record
     }
 
     /** Undoes the last persisted answer [record]: restores the previous FSRS-6 plan and removes the log row. */
-    suspend fun undoAnswer(record: LearningAnswerRecord) = withContext(io) {
+    suspend fun undoAnswer(record: LearningAnswerRecord) = withContext(io + NonCancellable) {
         val db = database()
         val dao = db.learning()
+        val today = LocalDate.now(clock)
         db.withTransaction {
             val sub = dao.subquestion(record.subquestionId) ?: return@withTransaction
-            dao.updateSubquestion(sub.withPlan(record.previousPlan))
-            dao.deleteReview(record.reviewId)
+            val card = dao.card(record.cardId)
+            db.watchingGoals(today) { watch ->
+                if (card != null) {
+                    dao.wishIdsForCardsSubject(card.subjectId).forEach { watch.learningCards(it) }
+                }
+                dao.updateSubquestion(sub.withPlan(record.previousPlan))
+                dao.deleteReview(record.reviewId)
+            }
         }
     }
 

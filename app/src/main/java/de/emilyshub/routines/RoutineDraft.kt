@@ -73,6 +73,8 @@ data class RoutineDraft(
     val opensTracking: OpensTracking? = null,
     /** "Energie" (SPEC.md §2; #183): how much each occurrence asks of the day; none: "keine". */
     val energy: Energy? = null,
+    /** "Erledigt durch Lernen" (#199): the Lernen subject whose day's workload done completes it; none: "Nein". */
+    val learningSubjectId: Long? = null,
 ) : Serializable {
 
     /** What keeps it from being saved, whenever it is; [Routines.problems] adds what depends on the day. */
@@ -121,6 +123,7 @@ data class RoutineDraft(
         Routine(
             id, name, description, times, repetition, plannedFrom, followUps, style, window, priority, status, goalId, target, endsOn,
             vocabularyLanguageId = vocabularyLanguageId, onRestDays = onRestDays, opensTracking = opensTracking, energy = energy,
+            learningSubjectId = learningSubjectId,
         )
 
     companion object {
@@ -156,5 +159,5 @@ fun Routine.toDraft(
 ) = RoutineDraft(
     name, description, times, repetition, followUps, style, window, priority,
     checklist.map { ChecklistDraftItem(it.id, it.text, it.minutes) }, tagIds, placeIds, goalId, target, endsOn, coupledWith,
-    vocabularyLanguageId, onRestDays, opensTracking, energy,
+    vocabularyLanguageId, onRestDays, opensTracking, energy, learningSubjectId,
 )

@@ -25,6 +25,7 @@ class WeekReviews(private val database: () -> HubDatabase, private val clock: Cl
         val (from, to) = week.monday to week.sunday
         val coming = week.next
         val prompts = dao.promptsAnsweredLast(from, to)
+        val learningSubs = dao.learningSubquestionsAnsweredLast(from, to)
         WeekReview.of(
             week = week,
             zone = zone,
@@ -47,6 +48,9 @@ class WeekReviews(private val database: () -> HubDatabase, private val clock: Cl
                 Dated(subscription.name, status.lastDay).takeIf { status.lastDay in coming }
             }.sortedWith(compareBy<Dated> { it.date }.thenBy(InputText.byName) { it.name }),
             exams = dao.exams(coming.monday, coming.sunday).map { Dated("${it.name} · ${it.language}", it.date) },
+            learningPractised = dao.learningAnswered(week.start(zone), week.end(zone)),
+            learningSubquestions = learningSubs,
+            learningReviews = if (learningSubs.isEmpty()) emptyList() else dao.learningAnswersTo(learningSubs.map { it.id }.distinct()),
         )
     }
 }

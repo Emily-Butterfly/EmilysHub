@@ -55,17 +55,42 @@ interface WishDao {
     )
     fun observeGoalCards(): Flow<List<GoalCards>>
 
+    /** The Lernen exams linked to goals, each with its subject and how many of its topics are done (#199). */
+    @Query(
+        "SELECT e.id, e.name, e.subject_id, s.name AS subject, w.id AS goal_id, e.taken, " +
+            "(SELECT COUNT(*) FROM lern_themen t WHERE t.exam_id = e.id) AS topics, " +
+            "(SELECT COUNT(*) FROM lern_themen t WHERE t.exam_id = e.id AND t.done) AS ticked " +
+            "FROM wishes w JOIN lern_pruefungen e ON e.id = w.learning_exam_id JOIN lern_faecher s ON s.id = e.subject_id",
+    )
+    fun observeGoalLearningExams(): Flow<List<GoalLearningExam>>
+
+    /** The Lernen sure-subquestions targets of goals, each with its subject and current sure count (#199). */
+    @Query(
+        "SELECT w.id AS goal_id, w.learning_cards_subject_id AS subject_id, s.name AS subject, " +
+            "w.learning_cards_target AS count, " +
+            "(SELECT COUNT(*) FROM lern_teilfragen tf INNER JOIN lern_karten k ON k.id = tf.card_id " +
+            "WHERE k.subject_id = w.learning_cards_subject_id AND k.archived = 0 AND tf.active = 1 " +
+            "AND tf.interval >= ${de.emilyshub.learningcore.SubquestionPlan.SURE_DAYS}) AS sure " +
+            "FROM wishes w JOIN lern_faecher s ON s.id = w.learning_cards_subject_id " +
+            "WHERE w.learning_cards_subject_id IS NOT NULL AND w.learning_cards_target IS NOT NULL",
+    )
+    fun observeGoalLearningCards(): Flow<List<GoalLearningCards>>
+
     /**
-     * Whether each subgoal, to-do and exam of the goal is done: its subgoals, then its to-dos, as [observeGoalTodos] has
-     * them, then its exams, done once taken, then its Karten-Ziel, done once reached. Its routines are for the routines to
-     * tell.
+     * Whether each subgoal, to-do, exam, Karten-Ziel, and Lernen part of the goal is done.
+     * Its routines are for the routines to tell.
      */
     @Query(
         "SELECT status = :done FROM wishes WHERE parent_id = :goalId " +
             "UNION ALL SELECT done_at IS NOT NULL FROM todos WHERE goal_id = :goalId AND next_id IS NULL " +
             "UNION ALL SELECT taken FROM exams WHERE goal_id = :goalId " +
             "UNION ALL SELECT (SELECT COUNT(*) FROM cards c WHERE c.language_id = g.language_id AND ${Card.SURE_SQL}) " +
-            ">= g.count FROM card_goals g WHERE g.goal_id = :goalId",
+            ">= g.count FROM card_goals g WHERE g.goal_id = :goalId " +
+            "UNION ALL SELECT e.taken FROM wishes w JOIN lern_pruefungen e ON e.id = w.learning_exam_id WHERE w.id = :goalId " +
+            "UNION ALL SELECT (SELECT COUNT(*) FROM lern_teilfragen tf INNER JOIN lern_karten k ON k.id = tf.card_id " +
+            "WHERE k.subject_id = w.learning_cards_subject_id AND k.archived = 0 AND tf.active = 1 " +
+            "AND tf.interval >= ${de.emilyshub.learningcore.SubquestionPlan.SURE_DAYS}) >= w.learning_cards_target " +
+            "FROM wishes w WHERE w.id = :goalId AND w.learning_cards_subject_id IS NOT NULL AND w.learning_cards_target IS NOT NULL",
     )
     suspend fun partsBesideRoutinesDone(goalId: Long, done: WishStatus = WishStatus.Done): List<Boolean>
 

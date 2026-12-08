@@ -97,7 +97,14 @@ class Wishes(
         database().withTransaction {
             database().watchingGoals(today()) { watch ->
                 val parentId = dao.stillThere(cleaned.parentId)
-                val id = dao.insert(cleaned.copy(parentId = parentId).toWish(today()))
+                val learningExamId = cleaned.learningExamId?.takeIf { database().learning().exam(it) != null }
+                val learningSubjectId = cleaned.learningCardsSubjectId?.takeIf { database().learning().subject(it) != null }
+                val resolved = cleaned.copy(
+                    parentId = parentId,
+                    learningExamId = learningExamId,
+                    learningCardsSubjectId = learningSubjectId,
+                )
+                val id = dao.insert(resolved.toWish(today()))
                 watch.goalAdded(id)
                 saveTags(id, cleaned.tagIds)
                 watch.cardGoal(id)
@@ -120,10 +127,19 @@ class Wishes(
                 val parents = dao.all().associate { it.id to it.parentId }
                 require(GoalTree.canHangUnder(id, parentId, parents::get)) { "A goal cannot hang under itself" }
             }
+            val learningExamId = cleaned.learningExamId?.takeIf { database().learning().exam(it) != null }
+            val learningSubjectId = cleaned.learningCardsSubjectId?.takeIf { database().learning().subject(it) != null }
+            val resolved = cleaned.copy(
+                parentId = parentId,
+                learningExamId = learningExamId,
+                learningCardsSubjectId = learningSubjectId,
+            )
             database().watchingGoals(today()) { watch ->
                 watch.goal(id)
                 watch.cardGoal(id)
-                dao.update(cleaned.copy(parentId = parentId).toWish(today(), id))
+                watch.learningExam(id)
+                watch.learningCards(id)
+                dao.update(resolved.toWish(today(), id))
                 saveTags(id, cleaned.tagIds)
                 saveCardGoal(id, cleaned)
             }
@@ -169,7 +185,27 @@ class Wishes(
 
     private fun tree(): Flow<List<Goal>> =
         flow {
-            emitAll(combine(dao.observeAll(), dao.observeGoalTodos(), goalRoutines(), dao.observeGoalExams(), dao.observeGoalCards(), GoalTree::build))
+            val combined = combine(
+                dao.observeAll(),
+                dao.observeGoalTodos(),
+                goalRoutines(),
+                dao.observeGoalExams(),
+                dao.observeGoalCards(),
+                dao.observeGoalLearningExams(),
+                dao.observeGoalLearningCards(),
+            ) { values ->
+                @Suppress("UNCHECKED_CAST")
+                GoalTree.build(
+                    wishes = values[0] as List<WishWithTags>,
+                    todos = values[1] as List<GoalTodo>,
+                    routines = values[2] as List<GoalRoutine>,
+                    exams = values[3] as List<GoalExam>,
+                    cards = values[4] as List<GoalCards>,
+                    learningExams = values[5] as List<GoalLearningExam>,
+                    learningCards = values[6] as List<GoalLearningCards>,
+                )
+            }
+            emitAll(combined)
         }
             .flowOn(io)
 

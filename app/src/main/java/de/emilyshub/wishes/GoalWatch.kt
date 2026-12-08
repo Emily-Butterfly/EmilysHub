@@ -39,6 +39,12 @@ internal class GoalWatch private constructor(
     /** The Karten-Ziel of the goal [goalId] is about to change, set, or its cards' sureness (SPEC.md §6, §15; #106). */
     suspend fun cardGoal(goalId: Long) = watch(Part.Cards(goalId))
 
+    /** The Lernen exam linked to [goalId] is about to change (#199). */
+    suspend fun learningExam(goalId: Long) = watch(Part.LearningExam(goalId))
+
+    /** The Lernen sure-subquestions target of [goalId] is about to change (#199). */
+    suspend fun learningCards(goalId: Long) = watch(Part.LearningCards(goalId))
+
     /** The exam [id] was just made: part of no goal before (SPEC.md §15). */
     fun examAdded(id: Long) = added(Part.Exam(id))
 
@@ -101,6 +107,18 @@ internal class GoalWatch private constructor(
         is Part.Cards -> database.cards().goal(part.goalId)?.let { goal ->
             GoalPart(goal.goalId, open = database.cards().sureCount(goal.languageId) < goal.count)
         }
+        is Part.LearningExam -> database.wishes().get(part.goalId)?.learningExamId?.let { examId ->
+            database.learning().exam(examId)?.let { exam -> GoalPart(part.goalId, open = !exam.taken) }
+        }
+        is Part.LearningCards -> database.wishes().get(part.goalId)?.let { wish ->
+            val subjectId = wish.learningCardsSubjectId
+            val target = wish.learningCardsTarget
+            if (subjectId != null && target != null && database.learning().subject(subjectId) != null) {
+                GoalPart(part.goalId, open = database.learning().sureSubquestionCount(subjectId) < target)
+            } else {
+                null
+            }
+        }
     } ?: GoalPart.None
 
     /** A part of a goal, by what it is (SPEC.md §6). */
@@ -119,6 +137,12 @@ internal class GoalWatch private constructor(
 
         /** The Karten-Ziel of the goal [goalId]. */
         data class Cards(val goalId: Long) : Part
+
+        /** The Lernen exam of the goal [goalId] (#199). */
+        data class LearningExam(val goalId: Long) : Part
+
+        /** The Lernen sure-subquestions target of the goal [goalId] (#199). */
+        data class LearningCards(val goalId: Long) : Part
     }
 
     /** Finds the watch running in a change, as the change's coroutines carry it. */

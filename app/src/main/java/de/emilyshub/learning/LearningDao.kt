@@ -236,4 +236,34 @@ interface LearningDao {
 
     @Upsert
     suspend fun setSettings(settings: LearningSettings)
+
+    // --- Cross-area integration queries (#199) ---
+
+    @Query("UPDATE routines SET learning_subject_id = NULL WHERE learning_subject_id = :subjectId")
+    suspend fun unlinkRoutines(subjectId: Long)
+
+    @Query("SELECT * FROM lern_karten")
+    suspend fun allCards(): List<LearningCard>
+
+    @Query("SELECT * FROM lern_teilfragen")
+    suspend fun allSubquestions(): List<LearningSubquestion>
+
+    @Query("SELECT * FROM lern_protokoll WHERE at >= :since ORDER BY at, id")
+    suspend fun reviewsSince(since: Instant): List<LearningReview>
+
+    @Query("SELECT * FROM lern_pruefungen ORDER BY date, id")
+    fun observeAllExams(): Flow<List<LearningExam>>
+
+    @Query(
+        "SELECT COUNT(*) FROM lern_teilfragen tf " +
+            "INNER JOIN lern_karten k ON k.id = tf.card_id " +
+            "WHERE k.subject_id = :subjectId AND k.archived = 0 AND tf.active = 1 AND tf.interval >= ${de.emilyshub.learningcore.SubquestionPlan.SURE_DAYS}",
+    )
+    suspend fun sureSubquestionCount(subjectId: Long): Int
+
+    @Query("SELECT id FROM wishes WHERE learning_exam_id = :examId")
+    suspend fun wishIdsForExam(examId: Long): List<Long>
+
+    @Query("SELECT id FROM wishes WHERE learning_cards_subject_id = :subjectId AND learning_cards_target IS NOT NULL")
+    suspend fun wishIdsForCardsSubject(subjectId: Long): List<Long>
 }
