@@ -50,7 +50,13 @@ import java.io.Serializable
 
 /** What the Lernen card editor opens on: a new card in a subject (optionally in a topic) or an existing card. */
 sealed interface LearningCardEditorTarget : Serializable {
-    data class New(val subjectId: Long, val topicId: Long? = null) : LearningCardEditorTarget
+    data class New(
+        val subjectId: Long,
+        val topicId: Long? = null,
+        val initialText: String = "",
+        val initialSource: String = "",
+    ) : LearningCardEditorTarget
+
     data class Edit(val cardId: Long) : LearningCardEditorTarget
 }
 
@@ -71,9 +77,13 @@ fun LearningCardEditorScreen(
     var topicId by rememberSaveable(target) {
         mutableStateOf((target as? LearningCardEditorTarget.New)?.topicId)
     }
-    var text by rememberSaveable(target) { mutableStateOf("") }
+    var text by rememberSaveable(target) {
+        mutableStateOf((target as? LearningCardEditorTarget.New)?.initialText.orEmpty())
+    }
     var note by rememberSaveable(target) { mutableStateOf("") }
-    var source by rememberSaveable(target) { mutableStateOf("") }
+    var source by rememberSaveable(target) {
+        mutableStateOf((target as? LearningCardEditorTarget.New)?.initialSource.orEmpty())
+    }
     var edition by rememberSaveable(target) { mutableStateOf("") }
     var selectedKeywordIds by rememberSaveable(target) { mutableStateOf(emptySet<Long>()) }
     var loaded by rememberSaveable(target) { mutableStateOf(target is LearningCardEditorTarget.New) }

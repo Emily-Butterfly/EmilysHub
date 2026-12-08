@@ -380,7 +380,25 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
     CompositionLocalProvider(LocalProblemReveal provides reveal) {
         screens.SaveableStateProvider(checkNotNull(stack.topStateKey)) {
             when (top) {
-                is Destination.NoteEditor -> NoteEditorScreen(hub.notes, hub.tags, hub.inbox, top.target, onClose = back)
+                is Destination.NoteEditor -> NoteEditorScreen(
+                    notes = hub.notes,
+                    tags = hub.tags,
+                    inbox = hub.inbox,
+                    target = top.target,
+                    onClose = back,
+                    learning = hub.learning,
+                    onCreateLearningCard = { subjectId, clozeText, source ->
+                        open(
+                            Destination.LearningCardEditor(
+                                de.emilyshub.ui.learning.LearningCardEditorTarget.New(
+                                    subjectId = subjectId,
+                                    initialText = clozeText,
+                                    initialSource = source,
+                                ),
+                            ),
+                        )
+                    },
+                )
                 is Destination.TodoEditor -> TodoEditorScreen(
                     hub.todos, hub.day, hub.wishes, hub.tags, hub.places, hub.notes, hub.inbox, top.target, hub.toneCollection,
                     onClose = back, onOpenNote = openNote, onNewPlace = newPlace,

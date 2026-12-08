@@ -1,5 +1,7 @@
 package de.emilyshub.ui.learning
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -73,6 +75,7 @@ import de.emilyshub.learning.LearningExamDraft
 import de.emilyshub.learning.LearningExamPace
 import de.emilyshub.learning.LearningExamSaveResult
 import de.emilyshub.learning.LearningExamStatus
+import de.emilyshub.learning.LearningFile
 import de.emilyshub.learning.LearningKeyword
 import de.emilyshub.learning.LearningSelection
 import de.emilyshub.learning.LearningTopic
@@ -141,7 +144,16 @@ fun SubjectPageScreen(
     var movingTopic by remember { mutableStateOf<LearningTopic?>(null) }
     var keywordsTopic by remember { mutableStateOf<LearningTopic?>(null) }
     var deletingTopic by remember { mutableStateOf<LearningTopic?>(null) }
+    var subjectMenuOpen by remember { mutableStateOf(false) }
+    var pickedLearningFile by remember { mutableStateOf<LearningFile?>(null) }
     val scope = rememberCoroutineScope()
+    val pickLearningFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launchNow {
+                pickedLearningFile = learning.readLearningFile(uri.toString())
+            }
+        }
+    }
 
     val archived = subject?.archived == true
 
@@ -152,6 +164,22 @@ fun SubjectPageScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.navigate_back))
+                    }
+                },
+                actions = {
+                    Box {
+                        IconButton(onClick = { subjectMenuOpen = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_options))
+                        }
+                        DropdownMenu(expanded = subjectMenuOpen, onDismissRequest = { subjectMenuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.learning_file_sync)) },
+                                onClick = {
+                                    subjectMenuOpen = false
+                                    pickLearningFile.launch(arrayOf("*/*"))
+                                },
+                            )
+                        }
                     }
                 },
             )
@@ -252,6 +280,20 @@ fun SubjectPageScreen(
                 else -> SubjectEvaluationTab(evaluation)
             }
         }
+    }
+
+    when (val file = pickedLearningFile) {
+        null -> Unit
+        is LearningFile.Read if file.cards.isNotEmpty() -> LearningFilePreviewDialog(
+            learning = learning,
+            subjectId = subjectId,
+            read = file,
+            onDismiss = { pickedLearningFile = null },
+        )
+        else -> LearningFileRefusedDialog(
+            file = file,
+            onDismiss = { pickedLearningFile = null },
+        )
     }
 
     if (createTopicOpen) {

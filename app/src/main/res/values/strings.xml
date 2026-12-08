@@ -2736,4 +2736,55 @@
     <string name="learning_evaluation_empty">Noch keine Teilfragen in diesem Fach.</string>
     <string name="learning_evaluation_subquestions">%1$d Teilfragen · %2$d sicher · %3$d heute fällig</string>
     <string name="learning_evaluation_subquestions_stuck">%1$d Teilfragen · %2$d sicher · %3$d heute fällig · %4$d haken</string>
+    <string name="learning_file_sync">Lerndatei abgleichen</string>
+    <string name="learning_file_up_to_date">Alles aktuell.</string>
+    <string name="learning_file_summary">%1$d neu · %2$d geändert · %3$d unverändert</string>
+    <string name="learning_file_take_over">Übernehmen</string>
+    <string name="learning_file_taken">%1$d neu · %2$d geändert übernommen</string>
+    <string name="learning_file_too_large">Die Datei ist größer als 5 MB.</string>
+    <string name="learning_file_too_many">Die Datei enthält mehr als 5 000 Karten.</string>
+    <string name="learning_file_not_learning_file">Diese Datei ist keine gültige JSON-Lerndatei.</string>
+    <string name="learning_file_none">In der Datei wurde keine gültige Karte gefunden.</string>
+    <plurals name="learning_file_unreadable">
+        <item quantity="one">1 Eintrag nicht lesbar (%2$s)</item>
+        <item quantity="other">%1$d Einträge nicht lesbar (%2$s)</item>
+    </plurals>
+    <plurals name="learning_file_duplicate">
+        <item quantity="one">1 doppelte ID übersprungen (%2$s)</item>
+        <item quantity="other">%1$d doppelte IDs übersprungen (%2$s)</item>
+    </plurals>
+    <plurals name="learning_file_new_topics">
+        <item quantity="one">1 neues Thema wird angelegt: %2$s</item>
+        <item quantity="other">%1$d neue Themen werden angelegt: %2$s</item>
+    </plurals>
+    <plurals name="learning_file_new_keywords">
+        <item quantity="one">1 neues Schlagwort wird angelegt: %2$s</item>
+        <item quantity="other">%1$d neue Schlagwörter werden angelegt: %2$s</item>
+    </plurals>
+    <plurals name="learning_file_added">
+        <item quantity="one">1 neue Karte</item>
+        <item quantity="other">%1$d neue Karten</item>
+    </plurals>
+    <plurals name="learning_file_changed">
+        <item quantity="one">1 geänderte Karte</item>
+        <item quantity="other">%1$d geänderte Karten</item>
+    </plurals>
+    <plurals name="learning_file_missing">
+        <item quantity="one">Nicht mehr in Datei: 1</item>
+        <item quantity="other">Nicht mehr in Datei: %1$d</item>
+    </plurals>
+    <string name="learning_file_reschedule">Neu einplanen</string>
+    <string name="learning_file_dropped_subquestions">Entfallene Teilfragen (werden deaktiviert): %1$s</string>
+    <string name="learning_file_missing_keep">Behalten</string>
+    <string name="learning_file_missing_archive">Archivieren</string>
+    <string name="learning_file_missing_delete">Löschen</string>
+    <string name="learning_file_field_text">Lückentext</string>
+    <string name="learning_file_field_note">Notiz</string>
+    <string name="learning_file_field_source">Quelle</string>
+    <string name="learning_file_field_edition">Stand</string>
+    <string name="learning_file_field_topic">Thema</string>
+    <string name="learning_file_field_keywords">Schlagwörter</string>
+    <string name="note_selection_to_learning_card">Als Lernkarte übernehmen</string>
+    <string name="note_pick_learning_subject_title">Fach für Lernkarte wählen</string>
+    <string name="note_pick_learning_subject_empty">Es gibt noch kein aktives Fach in Lernen.</string>
 </resources>

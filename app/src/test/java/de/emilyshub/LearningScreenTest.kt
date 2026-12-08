@@ -276,6 +276,121 @@ class LearningScreenTest {
         }
     }
 
+    @Test
+    fun `Lerndatei abgleichen previews new, changed with Neu einplanen, missing cards, and refuses invalid files`() {
+        val subjectId = runBlocking { (app.learning.createSubject("Physiologie") as SubjectSaveResult.Saved).id }
+        val v1Uri = app.lessonDocuments.put(
+            "physio_v1.json",
+            """
+            {
+              "karten": [
+                {
+                  "id": "p-1",
+                  "text": "HZV: {{c1::5 L/min}} bei {{c2::70/min}}.",
+                  "quelle": "Silbernagl",
+                  "stand": "2021",
+                  "thema": "Kreislauf",
+                  "schlagwoerter": ["Leitlinie"]
+                },
+                {
+                  "id": "p-2",
+                  "text": "pH-Wert: {{c1::7,35–7,45}}.",
+                  "quelle": "Silbernagl",
+                  "stand": "2021"
+                },
+                { "id": "dup", "text": "Doppelt A {{c1::x}}" },
+                { "id": "dup", "text": "Doppelt B {{c1::y}}" }
+              ]
+            }
+            """.trimIndent().toByteArray(),
+        )
+        val v2Uri = app.lessonDocuments.put(
+            "physio_v2.json",
+            """
+            {
+              "karten": [
+                {
+                  "id": "p-1",
+                  "text": "HZV Ruhewert: {{c1::5 L/min}}.",
+                  "quelle": "Silbernagl",
+                  "stand": "2025",
+                  "thema": "Kreislauf",
+                  "schlagwoerter": ["Leitlinie"],
+                  "neu_einplanen": true
+                }
+              ]
+            }
+            """.trimIndent().toByteArray(),
+        )
+        val badUri = app.lessonDocuments.put("kaputt.json", "kein json".toByteArray())
+
+        launchApp().use { scenario ->
+            openLearning()
+            compose.onNodeWithText("Physiologie").performClick()
+
+            // First sync: 2 new cards + 2 skipped duplicates.
+            compose.onNodeWithContentDescription("Mehr Optionen").performClick()
+            compose.onNodeWithText("Lerndatei abgleichen").performClick()
+            scenario.pickDocument(v1Uri)
+
+            compose.onNodeWithText("2 neu · 0 geändert · 0 unverändert").assertIsDisplayed()
+            compose.onNodeWithText("doppelte IDs übersprungen (dup)", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("Übernehmen").performClick()
+
+            // Answer p-1 c1 so we can verify Neu einplanen resets it.
+            runBlocking {
+                val p1 = app.testDatabase.learning().cardsOf(subjectId).first { it.learnKey == "p-1" }
+                val c1 = app.testDatabase.learning().subquestionsOfCard(p1.id).first { it.subquestionKey == "c1" }
+                app.learning.answer(c1.id, de.emilyshub.learningcore.Rating.Good)
+            }
+
+            // Second sync: p-1 changed (dropped c2, neu_einplanen=true), p-2 missing in file.
+            compose.onNodeWithContentDescription("Mehr Optionen").performClick()
+            compose.onNodeWithText("Lerndatei abgleichen").performClick()
+            scenario.pickDocument(v2Uri)
+
+            compose.onNodeWithText("0 neu · 1 geändert · 0 unverändert").assertIsDisplayed()
+            compose.onNodeWithText("2021 → 2025", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("Entfallene Teilfragen (werden deaktiviert): c2").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Neu einplanen").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Nicht mehr in Datei: 1", substring = true).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Übernehmen").performClick()
+
+            // Verify p-1 was rescheduled and p-2 was NOT silently deleted.
+            runBlocking {
+                val cards = app.testDatabase.learning().cardsOf(subjectId).associateBy { it.learnKey }
+                val p1 = checkNotNull(cards["p-1"])
+                val p2 = checkNotNull(cards["p-2"])
+                org.junit.Assert.assertFalse(p2.archived)
+                val subs = app.testDatabase.learning().subquestionsOfCard(p1.id).associateBy { it.subquestionKey }
+                org.junit.Assert.assertTrue(checkNotNull(subs["c1"]).plan.isNew)
+                org.junit.Assert.assertFalse(checkNotNull(subs["c2"]).active)
+            }
+
+            // Invalid file shows refusal dialog.
+            compose.onNodeWithContentDescription("Mehr Optionen").performClick()
+            compose.onNodeWithText("Lerndatei abgleichen").performClick()
+            scenario.pickDocument(badUri)
+
+            compose.onNodeWithText("Diese Datei ist keine gültige JSON-Lerndatei.").assertIsDisplayed()
+            compose.onNodeWithText("OK").performClick()
+        }
+    }
+
+    private fun androidx.test.core.app.ActivityScenario<MainActivity>.pickDocument(address: String) {
+        compose.waitForIdle()
+        onActivity { activity ->
+            val shadow = org.robolectric.Shadows.shadowOf(activity)
+            val request = checkNotNull(shadow.nextStartedActivityForResult).intent
+            shadow.receiveResult(
+                request,
+                android.app.Activity.RESULT_OK,
+                android.content.Intent().setData(android.net.Uri.parse(address)),
+            )
+        }
+        compose.waitForIdle()
+    }
+
     private fun openLearning() {
         tab("Sonstiges").performClick()
         compose.onNode(hasText("Lernen") and hasClickAction()).performClick()

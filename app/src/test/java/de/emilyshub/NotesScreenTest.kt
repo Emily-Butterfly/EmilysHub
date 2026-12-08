@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -207,6 +208,38 @@ class NotesScreenTest {
             compose.onNodeWithText("Rezepte").assertDoesNotExist()
             tab("Alle").assertIsSelected()
         }
+    }
+
+    @Test
+    fun `selected text in a note can be handed off directly as a new Lückentext card into a Lernen Fach`() {
+        val subjectId = runBlocking {
+            (app.learning.createSubject("Physiologie") as de.emilyshub.learning.SubjectSaveResult.Saved).id
+        }
+        val body = "Das Herzzeitvolumen beträgt 5 L/min."
+        val start = body.indexOf("5 L/min")
+        val end = start + "5 L/min".length
+        runBlocking { app.notes.create(NoteDraft("Kreislauf", body)) }
+
+        launchApp().use {
+            openNotes()
+            compose.onNodeWithText("Kreislauf").performClick()
+            option("Bearbeiten").performClick()
+
+            field("Text in Markdown").performScrollTo()
+            field("Text in Markdown").performTextInputSelection(androidx.compose.ui.text.TextRange(start, end))
+
+            compose.onNodeWithText("Als Lernkarte übernehmen").performScrollTo().performClick()
+            compose.onNode(hasText("Physiologie") and hasAnyAncestor(isDialog())).performClick()
+
+            // Card editor opens pre-filled with cloze text and note title as Quelle.
+            compose.onNodeWithText("Das Herzzeitvolumen beträgt {{c1::5 L/min}}.", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("Speichern").performScrollTo().performClick()
+        }
+
+        val savedCards = runBlocking { app.testDatabase.learning().cardsOf(subjectId) }
+        assertEquals(1, savedCards.size)
+        assertEquals("Das Herzzeitvolumen beträgt {{c1::5 L/min}}.", savedCards.single().text)
+        assertEquals("Kreislauf", savedCards.single().source)
     }
 
     private fun openNotes() = compose.onNode(hasText("Notizen") and hasClickAction()).performClick()

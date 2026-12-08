@@ -20,6 +20,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -44,14 +45,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import de.emilyshub.R
 import de.emilyshub.data.InputText
 import de.emilyshub.data.Saving
 import de.emilyshub.inbox.Inbox
 import de.emilyshub.inbox.Sorting
+import de.emilyshub.learning.Learning
+import de.emilyshub.learning.LearningCard
 import de.emilyshub.notes.Container
 import de.emilyshub.notes.Markdown
 import de.emilyshub.notes.NoteDraft
@@ -90,7 +95,15 @@ sealed interface NoteEditorTarget : Serializable {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NoteEditorScreen(notes: Notes, tags: Tags, inbox: Inbox, target: NoteEditorTarget, onClose: () -> Unit) {
+fun NoteEditorScreen(
+    notes: Notes,
+    tags: Tags,
+    inbox: Inbox,
+    target: NoteEditorTarget,
+    onClose: () -> Unit,
+    learning: Learning? = null,
+    onCreateLearningCard: ((subjectId: Long, clozeText: String, source: String) -> Unit)? = null,
+) {
     val noteId = (target as? NoteEditorTarget.Edit)?.noteId
     val startIn = (target as? NoteEditorTarget.New)?.container ?: Container()
     val sorting = (target as? NoteEditorTarget.FromInbox)?.sorting
@@ -105,6 +118,7 @@ fun NoteEditorScreen(notes: Notes, tags: Tags, inbox: Inbox, target: NoteEditorT
     // Only after a first try to save, so that a fresh form does not start out in red.
     var showMissingTitle by rememberSaveable { mutableStateOf(false) }
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
+    var pendingClozeText by rememberSaveable { mutableStateOf<String?>(null) }
     // Counts the tries to save without a title fit to save, each of which goes to the title.
     var titleAsked by remember { mutableIntStateOf(0) }
 
@@ -213,9 +227,36 @@ fun NoteEditorScreen(notes: Notes, tags: Tags, inbox: Inbox, target: NoteEditorT
             if (previewing) {
                 Preview(notes, draft)
             } else {
-                Writing(notes, tags, draft, problems, showMissingTitle, titleAsked, title, onChange = { draft = it })
+                Writing(
+                    notes = notes,
+                    tags = tags,
+                    draft = draft,
+                    problems = problems,
+                    showMissingTitle = showMissingTitle,
+                    titleAsked = titleAsked,
+                    title = title,
+                    onChange = { draft = it },
+                    onSelectionToLearningCard = if (learning != null && onCreateLearningCard != null) {
+                        { cloze -> pendingClozeText = cloze }
+                    } else {
+                        null
+                    },
+                )
             }
         }
+    }
+
+    val clozeForCard = pendingClozeText
+    if (clozeForCard != null && learning != null && onCreateLearningCard != null) {
+        PickLearningSubjectDialog(
+            learning = learning,
+            onPick = { subjectId ->
+                pendingClozeText = null
+                val source = InputText.singleLine(draft.title).take(LearningCard.SOURCE_MAX)
+                onCreateLearningCard(subjectId, clozeForCard, source)
+            },
+            onDismiss = { pendingClozeText = null },
+        )
     }
 
     if (confirmingDelete && noteId != null) {
@@ -289,9 +330,18 @@ private fun Writing(
     titleAsked: Int,
     title: FirstField,
     onChange: (NoteDraft) -> Unit,
+    onSelectionToLearningCard: ((String) -> Unit)? = null,
 ) {
     val cleaned = draft.cleaned()
     LaunchedEffect(titleAsked) { if (titleAsked > 0) title.focus() }
+    var textValue by remember { mutableStateOf(TextFieldValue(draft.text, TextRange(draft.text.length))) }
+    if (textValue.text != draft.text) {
+        textValue = TextFieldValue(draft.text, TextRange(draft.text.length))
+    }
+    val selectedCloze = remember(textValue.text, textValue.selection) {
+        clozeFromSelection(textValue.text, textValue.selection.start, textValue.selection.end)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -320,9 +370,20 @@ private fun Writing(
         LocationField(notes, draft.container, onChange = { onChange(draft.copy(container = it)) })
         TagsField(tags, draft.tagIds, onChange = { onChange(draft.copy(tagIds = it)) })
         LinksField(notes, draft.links, onChange = { onChange(draft.copy(links = it)) })
+        if (selectedCloze != null && onSelectionToLearningCard != null) {
+            OutlinedButton(
+                onClick = { onSelectionToLearningCard(selectedCloze) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.note_selection_to_learning_card))
+            }
+        }
         OutlinedTextField(
-            value = draft.text,
-            onValueChange = { onChange(draft.copy(text = it)) },
+            value = textValue,
+            onValueChange = { updated ->
+                textValue = updated
+                if (updated.text != draft.text) onChange(draft.copy(text = updated.text))
+            },
             label = { Text(stringResource(R.string.note_text)) },
             minLines = 8,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -338,6 +399,75 @@ private fun Writing(
                 .padding(bottom = 16.dp),
         )
     }
+}
+
+/**
+ * Turns a text selection `[start, end)` in [fullText] into a ready-to-save Lückentext card (#200):
+ * wraps the trimmed selected span inside its surrounding paragraph in `{{c1::...}}` (or just the selected span if the
+ * surrounding paragraph would exceed [LearningCard.TEXT_MAX]). Returns null if the selection is empty or blank.
+ */
+internal fun clozeFromSelection(fullText: String, start: Int, end: Int): String? {
+    val rawLo = minOf(start, end).coerceIn(0, fullText.length)
+    val rawHi = maxOf(start, end).coerceIn(0, fullText.length)
+    if (rawLo >= rawHi) return null
+    var lo = rawLo
+    var hi = rawHi
+    while (lo < hi && fullText[lo].isWhitespace()) lo++
+    while (hi > lo && fullText[hi - 1].isWhitespace()) hi--
+    if (lo >= hi) return null
+
+    val paraStart = fullText.lastIndexOf("\n\n", startIndex = (lo - 1).coerceAtLeast(0))
+        .let { if (it < 0) 0 else it + 2 }
+    val paraEnd = fullText.indexOf("\n\n", startIndex = hi)
+        .let { if (it < 0) fullText.length else it }
+
+    val selected = fullText.substring(lo, hi)
+    val before = fullText.substring(paraStart, lo).trimStart()
+    val after = fullText.substring(hi, paraEnd).trimEnd()
+    val withContext = "$before{{c1::$selected}}$after".trim()
+    if (InputText.lengthOf(withContext) <= LearningCard.TEXT_MAX) return withContext
+
+    val bare = "{{c1::$selected}}"
+    return bare.takeIf { InputText.lengthOf(it) <= LearningCard.TEXT_MAX }
+}
+
+/** Lets the user pick an active **Fach** in **Lernen** for a card created from a note selection (#200). */
+@Composable
+private fun PickLearningSubjectDialog(
+    learning: Learning,
+    onPick: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val subjects by remember(learning) { learning.observeActiveSubjects() }.collectAsState(initial = emptyList())
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.note_pick_learning_subject_title)) },
+        text = {
+            if (subjects.isEmpty()) {
+                Text(stringResource(R.string.note_pick_learning_subject_empty))
+            } else {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    subjects.forEach { subject ->
+                        Text(
+                            text = subject.name,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onPick(subject.id) }
+                                .padding(vertical = 12.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
 }
 
 /** The title and text of [draft] as they read, the text read anew only once it changes, and what it is linked to. */
