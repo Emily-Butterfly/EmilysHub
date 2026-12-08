@@ -108,7 +108,7 @@ class PracticeRoundTest {
         round = round.answered(cards, checkNotNull(shown(round, arabic)), Rating.Good)
 
         assertNull(shown(round, arabic))
-        assertEquals("not counted as new cards of the day", listOf(null, null), database.cards().of(arabic).map { it.firstReview })
+        assertEquals("not counted as new cards of the day", listOf(null, null), database.cards().withPromptsOf(arabic).flatMap { it.subquestions }.map { it.firstReview })
     }
 
     @Test

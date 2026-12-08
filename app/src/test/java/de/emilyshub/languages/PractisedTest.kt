@@ -72,16 +72,28 @@ class PractisedTest {
     fun `the preview counts the ways due tomorrow and in the next seven days, both ways of a card, no new ones`() {
         val today = LocalDate.parse("2026-11-16")
         val cards = listOf(
-            Card(id = 1, languageId = 1, front = "a", back = "a", stability = 1.0, difficulty = 5.0, due = today.plusDays(1)),
-            Card(
-                id = 2, languageId = 1, front = "b", back = "b", stability = 1.0, difficulty = 5.0, due = today.plusDays(7),
-                bothWays = true, reverseStability = 1.0, reverseDifficulty = 5.0, reverseDue = today.plusDays(1),
+            CardWithPrompts(
+                Card(id = 1, languageId = 1, front = "a", back = "a"),
+                listOf(CardPrompt(cardId = 1, promptKey = CardPrompt.FRONT, position = 0, stability = 1.0, difficulty = 5.0, due = today.plusDays(1))),
             ),
-            Card(id = 3, languageId = 1, front = "c", back = "c", stability = 1.0, difficulty = 5.0, due = today.plusDays(8)),
-            Card(id = 4, languageId = 1, front = "d", back = "d", stability = 1.0, difficulty = 5.0, due = today),
-            Card(id = 5, languageId = 1, front = "e", back = "e"),
-            // Asked both ways no more: what was planned for its back does not count.
-            Card(id = 6, languageId = 1, front = "f", back = "f", reverseStability = 1.0, reverseDifficulty = 5.0, reverseDue = today.plusDays(1)),
+            CardWithPrompts(
+                Card(id = 2, languageId = 1, front = "b", back = "b", bothWays = true),
+                listOf(
+                    CardPrompt(cardId = 2, promptKey = CardPrompt.FRONT, position = 0, stability = 1.0, difficulty = 5.0, due = today.plusDays(7)),
+                    CardPrompt(cardId = 2, promptKey = CardPrompt.BACK, position = 1, stability = 1.0, difficulty = 5.0, due = today.plusDays(1)),
+                ),
+            ),
+            CardWithPrompts(
+                Card(id = 3, languageId = 1, front = "c", back = "c"),
+                listOf(CardPrompt(cardId = 3, promptKey = CardPrompt.FRONT, position = 0, stability = 1.0, difficulty = 5.0, due = today.plusDays(8))),
+            ),
+            CardWithPrompts(
+                Card(id = 4, languageId = 1, front = "d", back = "d"),
+                listOf(CardPrompt(cardId = 4, promptKey = CardPrompt.FRONT, position = 0, stability = 1.0, difficulty = 5.0, due = today)),
+            ),
+            CardWithPrompts(Card(id = 5, languageId = 1, front = "e", back = "e")),
+            // Asked both ways no more: only its front prompt exists.
+            CardWithPrompts(Card(id = 6, languageId = 1, front = "f", back = "f")),
         )
 
         assertEquals(DuePreview(tomorrow = 2, nextWeek = 3), DuePreview.of(cards, today))

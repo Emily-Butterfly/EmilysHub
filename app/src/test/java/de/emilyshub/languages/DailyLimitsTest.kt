@@ -16,17 +16,26 @@ class DailyLimitsTest {
     private val today = LocalDate.of(2026, 11, 21)
 
     /** A card [id] due [daysAgo] days ago, asked before. */
-    private fun due(id: Long, daysAgo: Long = 1, languageId: Long = 1) = Card(
-        id = id, languageId = languageId, front = "f$id", back = "b$id",
-        stability = 3.0, difficulty = 5.0, firstReview = today.minusDays(30), lastReview = today.minusDays(10),
-        due = today.minusDays(daysAgo), interval = 9,
+    private fun due(id: Long, daysAgo: Long = 1, languageId: Long = 1) = CardWithPrompts(
+        Card(id = id, languageId = languageId, front = "f$id", back = "b$id"),
+        listOf(
+            CardPrompt(
+                cardId = id, promptKey = CardPrompt.FRONT, position = 0,
+                stability = 3.0, difficulty = 5.0, firstReview = today.minusDays(30), lastReview = today.minusDays(10),
+                due = today.minusDays(daysAgo), interval = 9,
+            ),
+        ),
     )
 
-    private fun new(id: Long, languageId: Long = 1) = Card(id = id, languageId = languageId, front = "f$id", back = "b$id")
+    private fun new(id: Long, languageId: Long = 1) = CardWithPrompts(
+        Card(id = id, languageId = languageId, front = "f$id", back = "b$id"),
+    )
 
     /** A card [id] asked today, as the day's workload asked it, due before it was if [wasDue]. */
-    private fun askedToday(id: Long, wasDue: Boolean = true) = due(id).copy(lastReview = today, due = today.plusDays(5)).let {
-        if (wasDue) it else it.copy(firstReview = today)
+    private fun askedToday(id: Long, wasDue: Boolean = true): CardWithPrompts {
+        val base = due(id)
+        val prompt = base.subquestions.single().copy(lastReview = today, due = today.plusDays(5))
+        return base.copy(subquestions = listOf(if (wasDue) prompt else prompt.copy(firstReview = today)))
     }
 
     @Test
@@ -86,7 +95,14 @@ class DailyLimitsTest {
 
     @Test
     fun `asked both ways, the back does not come the day the front is due`() {
-        val both = due(1).copy(bothWays = true, reverseStability = 3.0, reverseDifficulty = 5.0, reverseDue = today.minusDays(2), reverseInterval = 9)
+        val base = due(1)
+        val both = base.copy(
+            card = base.card.copy(bothWays = true),
+            subquestions = base.subquestions + CardPrompt(
+                cardId = 1, promptKey = CardPrompt.BACK, position = 1,
+                stability = 3.0, difficulty = 5.0, due = today.minusDays(2), interval = 9,
+            ),
+        )
 
         val workload = Workload.of(listOf(both, due(2)), newPerDay = 10, today, limit = 5, asked = AskedToday())
 

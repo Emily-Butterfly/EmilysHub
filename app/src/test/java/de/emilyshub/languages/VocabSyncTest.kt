@@ -49,7 +49,7 @@ class VocabSyncTest {
         assertEquals(VocabsTaken(created = 2, changed = 0), cards.takeOver(arabic, listOf(write, coffee), leftOut = emptySet(), bothWays = true))
         val made = all(arabic)
         assertEquals(listOf("كتب", "قهوة"), made.map { it.vocabKey })
-        assertTrue(made.all { it.bothWays && it.new })
+        assertTrue(made.all { it.bothWays && checkNotNull(database.cards().cardWithPrompts(it.id)).newAnyWay })
         val topics = database.languages().topicsOf(arabic).associate { it.id to it.name }
         assertEquals(listOf("Basis-Verben", "Essen"), made.map { topics[it.topicId] })
         assertEquals("Verb (Form I)" to "ك-ت-ب", made.first().note to made.first().root)
@@ -64,7 +64,7 @@ class VocabSyncTest {
         val writing = all(arabic).first()
         cards.answer(writing.id, Rating.Good)
         cards.save(writing.id, CardDraft.of(checkNotNull(cards.card(writing.id))).copy(transcription = "kataba", example = "كَتَبَ رسالة", bothWays = true))
-        val planned = checkNotNull(cards.card(writing.id))
+        val planned = checkNotNull(database.cards().cardWithPrompts(writing.id))
 
         val newer = write.copy(front = "كَتَبَ / يَكْتُبُ", back = "schreiben, aufschreiben", topic = "Wichtige Verben")
         val plan = cards.reconciliation(arabic, listOf(newer))
@@ -75,11 +75,11 @@ class VocabSyncTest {
         )
         assertEquals(VocabsTaken(created = 0, changed = 1), cards.takeOver(arabic, listOf(newer), emptySet(), bothWays = false))
 
-        val changed = checkNotNull(cards.card(writing.id))
-        assertEquals("كَتَبَ / يَكْتُبُ" to "schreiben, aufschreiben", changed.front to changed.back)
-        assertEquals("Wichtige Verben", database.languages().topic(checkNotNull(changed.topicId))?.name)
+        val changed = checkNotNull(database.cards().cardWithPrompts(writing.id))
+        assertEquals("كَتَبَ / يَكْتُبُ" to "schreiben, aufschreiben", changed.card.front to changed.card.back)
+        assertEquals("Wichtige Verben", database.languages().topic(checkNotNull(changed.card.topicId))?.name)
         assertEquals(
-            planned.copy(front = changed.front, back = changed.back, topicId = changed.topicId),
+            planned.copy(card = planned.card.copy(front = changed.card.front, back = changed.card.back, topicId = changed.card.topicId)),
             changed,
         )
         assertEquals("the coffee, gone from the file, stays", 2, all(arabic).size)
@@ -95,11 +95,11 @@ class VocabSyncTest {
         assertTrue(change.handMade)
         cards.takeOver(arabic, listOf(coffee), emptySet(), bothWays = true)
 
-        val linked = all(arabic).single()
+        val linked = database.cards().withPromptsOf(arabic).single()
         assertEquals(hand, linked.id)
-        assertEquals("قهوة", linked.vocabKey)
-        assertEquals("asked both ways only as a new card would be", false, linked.bothWays)
-        assertNotNull(linked.stability)
+        assertEquals("قهوة", linked.card.vocabKey)
+        assertEquals("asked both ways only as a new card would be", false, linked.card.bothWays)
+        assertNotNull(linked.prompt(CardPrompt.FRONT)?.stability)
     }
 
     @Test

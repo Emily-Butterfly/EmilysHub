@@ -13,7 +13,7 @@ Stellt die interne FSRS-Planung bestehender Sprachkarten verlustfrei von den fes
 
 ## Akzeptanzkriterien
 
-- [ ] Hin- und Rückrichtung aller bestehenden Sprachkarten werden per Datenbank-Migration verlustfrei in die Teilfragen-Struktur überführt; bestehende Vokabelfelder (Vorderseite, Rückseite, Umschrift, Notiz, Beispielsatz, Wurzel, Vokabelschlüssel) bleiben unverändert erhalten.
-- [ ] Die Backup-Migration liest ältere Backups mit den bisherigen Reverse-Spalten weiterhin fehlerfrei ein und stellt Planung, Protokoll und Rückrichtungen exakt wieder her.
-- [ ] Der Export für py-fsrs behält für Vokabel-Hin- und Rückrichtungen exakt die bisherigen Karten-IDs (cardId × 2 + 0/1) bei und trennt künftige nicht-Vokabel-Teilfragen sauber davon.
-- [ ] Vokabeldatei- und Vokabelordner-Abgleich (inkl. lokal verschlüsselter Audiodateien), Lernstand-Export, Wortfamilien, Vokalzeichen-Ausblenden, „Sicher“-Regel für Vokabelkarten, Grenzen nach einer Pause und alle bestehenden Sprachen- und Vokabeltrainer-Tests laufen unverändert grün.
+- [x] Hin- und Rückrichtung aller bestehenden Sprachkarten werden per Datenbank-Migration verlustfrei in die Teilfragen-Struktur überführt; bestehende Vokabelfelder (Vorderseite, Rückseite, Umschrift, Notiz, Beispielsatz, Wurzel, Vokabelschlüssel) bleiben unverändert erhalten.
+- [x] Die Backup-Migration liest ältere Backups mit den bisherigen Reverse-Spalten weiterhin fehlerfrei ein und stellt Planung, Protokoll und Rückrichtungen exakt wieder her.
+- [x] Der Export für py-fsrs behält für Vokabel-Hin- und Rückrichtungen exakt die bisherigen Karten-IDs (cardId × 2 + 0/1) bei und trennt künftige nicht-Vokabel-Teilfragen sauber davon.
+- [x] Vokabeldatei- und Vokabelordner-Abgleich (inkl. lokal verschlüsselter Audiodateien), Lernstand-Export, Wortfamilien, Vokalzeichen-Ausblenden, „Sicher“-Regel für Vokabelkarten, Grenzen nach einer Pause und alle bestehenden Sprachen- und Vokabeltrainer-Tests laufen unverändert grün.

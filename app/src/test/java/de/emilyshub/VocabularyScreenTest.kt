@@ -1050,8 +1050,9 @@ class VocabularyScreenTest {
         runBlocking {
             val today = LocalDate.ofInstant(app.clock.now, ZoneId.systemDefault())
             val cards = app.testDatabase.cards()
-            cards.update(
-                checkNotNull(cards.card(pen)).copy(
+            val front = cards.promptsOf(pen).single()
+            cards.updatePrompt(
+                front.copy(
                     stability = 30.0, difficulty = 5.0, firstReview = today.minusDays(60), lastReview = today.minusDays(30), due = today, interval = 30,
                 ),
             )

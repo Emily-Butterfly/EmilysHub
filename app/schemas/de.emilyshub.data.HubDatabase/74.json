@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 74,
-    "identityHash": "8468a2cc1b18e7531f4d87e4e562951a",
+    "identityHash": "1bfe9d428795fd21925cb9144cf553f7",
     "entities": [
       {
         "tableName": "settings",
@@ -3077,7 +3077,7 @@
       },
       {
         "tableName": "cards",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `language_id` INTEGER NOT NULL, `front` TEXT NOT NULL, `back` TEXT NOT NULL, `transcription` TEXT NOT NULL, `note` TEXT NOT NULL, `topic_id` INTEGER, `stability` REAL, `difficulty` REAL, `first_review` TEXT, `last_review` TEXT, `due` TEXT, `interval` INTEGER, `both_ways` INTEGER NOT NULL DEFAULT 0, `reverse_stability` REAL, `reverse_difficulty` REAL, `reverse_first_review` TEXT, `reverse_last_review` TEXT, `reverse_due` TEXT, `reverse_interval` INTEGER, `example` TEXT NOT NULL DEFAULT '', `vocab_key` TEXT, `root` TEXT NOT NULL DEFAULT '', FOREIGN KEY(`language_id`) REFERENCES `languages`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , FOREIGN KEY(`topic_id`) REFERENCES `topics`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `language_id` INTEGER NOT NULL, `front` TEXT NOT NULL, `back` TEXT NOT NULL, `transcription` TEXT NOT NULL, `note` TEXT NOT NULL, `topic_id` INTEGER, `both_ways` INTEGER NOT NULL DEFAULT 0, `example` TEXT NOT NULL DEFAULT '', `vocab_key` TEXT, `root` TEXT NOT NULL DEFAULT '', FOREIGN KEY(`language_id`) REFERENCES `languages`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , FOREIGN KEY(`topic_id`) REFERENCES `topics`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
         "fields": [
           {
             "fieldPath": "id",
@@ -3121,71 +3121,11 @@
             "affinity": "INTEGER"
           },
           {
-            "fieldPath": "stability",
-            "columnName": "stability",
-            "affinity": "REAL"
-          },
-          {
-            "fieldPath": "difficulty",
-            "columnName": "difficulty",
-            "affinity": "REAL"
-          },
-          {
-            "fieldPath": "firstReview",
-            "columnName": "first_review",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "lastReview",
-            "columnName": "last_review",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "due",
-            "columnName": "due",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "interval",
-            "columnName": "interval",
-            "affinity": "INTEGER"
-          },
-          {
             "fieldPath": "bothWays",
             "columnName": "both_ways",
             "affinity": "INTEGER",
             "notNull": true,
             "defaultValue": "0"
-          },
-          {
-            "fieldPath": "reverseStability",
-            "columnName": "reverse_stability",
-            "affinity": "REAL"
-          },
-          {
-            "fieldPath": "reverseDifficulty",
-            "columnName": "reverse_difficulty",
-            "affinity": "REAL"
-          },
-          {
-            "fieldPath": "reverseFirstReview",
-            "columnName": "reverse_first_review",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "reverseLastReview",
-            "columnName": "reverse_last_review",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "reverseDue",
-            "columnName": "reverse_due",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "reverseInterval",
-            "columnName": "reverse_interval",
-            "affinity": "INTEGER"
           },
           {
             "fieldPath": "example",
@@ -3259,8 +3199,100 @@
         ]
       },
       {
+        "tableName": "card_prompts",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `card_id` INTEGER NOT NULL, `prompt_key` TEXT NOT NULL, `position` INTEGER NOT NULL DEFAULT 0, `stability` REAL, `difficulty` REAL, `first_review` TEXT, `last_review` TEXT, `due` TEXT, `interval` INTEGER, FOREIGN KEY(`card_id`) REFERENCES `cards`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cardId",
+            "columnName": "card_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "promptKey",
+            "columnName": "prompt_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "stability",
+            "columnName": "stability",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "difficulty",
+            "columnName": "difficulty",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "firstReview",
+            "columnName": "first_review",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastReview",
+            "columnName": "last_review",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "due",
+            "columnName": "due",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "interval",
+            "columnName": "interval",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_card_prompts_card_id_prompt_key",
+            "unique": true,
+            "columnNames": [
+              "card_id",
+              "prompt_key"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_card_prompts_card_id_prompt_key` ON `${TABLE_NAME}` (`card_id`, `prompt_key`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "cards",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "card_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
         "tableName": "card_reviews",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `card_id` INTEGER NOT NULL, `at` TEXT NOT NULL, `grade` INTEGER NOT NULL, `reverse` INTEGER NOT NULL DEFAULT 0, `was_due` INTEGER NOT NULL DEFAULT 0, `in_workload` INTEGER NOT NULL DEFAULT 0, FOREIGN KEY(`card_id`) REFERENCES `cards`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `card_id` INTEGER NOT NULL, `at` TEXT NOT NULL, `grade` INTEGER NOT NULL, `prompt_key` TEXT NOT NULL DEFAULT 'front', `was_due` INTEGER NOT NULL DEFAULT 0, `in_workload` INTEGER NOT NULL DEFAULT 0, FOREIGN KEY(`card_id`) REFERENCES `cards`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -3287,11 +3319,11 @@
             "notNull": true
           },
           {
-            "fieldPath": "reverse",
-            "columnName": "reverse",
-            "affinity": "INTEGER",
+            "fieldPath": "promptKey",
+            "columnName": "prompt_key",
+            "affinity": "TEXT",
             "notNull": true,
-            "defaultValue": "0"
+            "defaultValue": "'front'"
           },
           {
             "fieldPath": "wasDue",
@@ -3577,447 +3609,11 @@
             "createSql": "CREATE INDEX IF NOT EXISTS `index_plan_entries_section` ON `${TABLE_NAME}` (`section`)"
           }
         ]
-      },
-      {
-        "tableName": "lern_faecher",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `archived` INTEGER NOT NULL, `new_per_day` INTEGER NOT NULL, `created_at` TEXT NOT NULL)",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "name",
-            "columnName": "name",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "archived",
-            "columnName": "archived",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "newPerDay",
-            "columnName": "new_per_day",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "createdAt",
-            "columnName": "created_at",
-            "affinity": "TEXT",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        }
-      },
-      {
-        "tableName": "lern_themen",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `subject_id` INTEGER NOT NULL, `name` TEXT NOT NULL, `done` INTEGER NOT NULL, `created_at` TEXT NOT NULL, FOREIGN KEY(`subject_id`) REFERENCES `lern_faecher`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "subjectId",
-            "columnName": "subject_id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "name",
-            "columnName": "name",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "done",
-            "columnName": "done",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "createdAt",
-            "columnName": "created_at",
-            "affinity": "TEXT",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_lern_themen_subject_id",
-            "unique": false,
-            "columnNames": [
-              "subject_id"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_lern_themen_subject_id` ON `${TABLE_NAME}` (`subject_id`)"
-          }
-        ],
-        "foreignKeys": [
-          {
-            "table": "lern_faecher",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "subject_id"
-            ],
-            "referencedColumns": [
-              "id"
-            ]
-          }
-        ]
-      },
-      {
-        "tableName": "lern_karten",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `subject_id` INTEGER NOT NULL, `topic_id` INTEGER, `kind` TEXT NOT NULL, `text` TEXT NOT NULL, `note` TEXT NOT NULL, `quelle` TEXT NOT NULL, `stand` TEXT NOT NULL, `search_text` TEXT NOT NULL, `created_at` TEXT NOT NULL, FOREIGN KEY(`subject_id`) REFERENCES `lern_faecher`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`topic_id`) REFERENCES `lern_themen`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "subjectId",
-            "columnName": "subject_id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "topicId",
-            "columnName": "topic_id",
-            "affinity": "INTEGER"
-          },
-          {
-            "fieldPath": "kind",
-            "columnName": "kind",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "text",
-            "columnName": "text",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "note",
-            "columnName": "note",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "source",
-            "columnName": "quelle",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "edition",
-            "columnName": "stand",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "searchText",
-            "columnName": "search_text",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "createdAt",
-            "columnName": "created_at",
-            "affinity": "TEXT",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_lern_karten_subject_id",
-            "unique": false,
-            "columnNames": [
-              "subject_id"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_lern_karten_subject_id` ON `${TABLE_NAME}` (`subject_id`)"
-          },
-          {
-            "name": "index_lern_karten_topic_id",
-            "unique": false,
-            "columnNames": [
-              "topic_id"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_lern_karten_topic_id` ON `${TABLE_NAME}` (`topic_id`)"
-          }
-        ],
-        "foreignKeys": [
-          {
-            "table": "lern_faecher",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "subject_id"
-            ],
-            "referencedColumns": [
-              "id"
-            ]
-          },
-          {
-            "table": "lern_themen",
-            "onDelete": "SET NULL",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "topic_id"
-            ],
-            "referencedColumns": [
-              "id"
-            ]
-          }
-        ]
-      },
-      {
-        "tableName": "lern_teilfragen",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `card_id` INTEGER NOT NULL, `schluessel` TEXT NOT NULL, `anspruch` TEXT NOT NULL, `active` INTEGER NOT NULL, `stability` REAL, `difficulty` REAL, `first_review` TEXT, `last_review` TEXT, `due` TEXT, `interval` INTEGER, FOREIGN KEY(`card_id`) REFERENCES `lern_karten`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "cardId",
-            "columnName": "card_id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "subquestionKey",
-            "columnName": "schluessel",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "demand",
-            "columnName": "anspruch",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "active",
-            "columnName": "active",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "stability",
-            "columnName": "stability",
-            "affinity": "REAL"
-          },
-          {
-            "fieldPath": "difficulty",
-            "columnName": "difficulty",
-            "affinity": "REAL"
-          },
-          {
-            "fieldPath": "firstReview",
-            "columnName": "first_review",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "lastReview",
-            "columnName": "last_review",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "due",
-            "columnName": "due",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "interval",
-            "columnName": "interval",
-            "affinity": "INTEGER"
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_lern_teilfragen_card_id",
-            "unique": false,
-            "columnNames": [
-              "card_id"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_lern_teilfragen_card_id` ON `${TABLE_NAME}` (`card_id`)"
-          },
-          {
-            "name": "index_lern_teilfragen_card_id_schluessel",
-            "unique": true,
-            "columnNames": [
-              "card_id",
-              "schluessel"
-            ],
-            "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_lern_teilfragen_card_id_schluessel` ON `${TABLE_NAME}` (`card_id`, `schluessel`)"
-          }
-        ],
-        "foreignKeys": [
-          {
-            "table": "lern_karten",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "card_id"
-            ],
-            "referencedColumns": [
-              "id"
-            ]
-          }
-        ]
-      },
-      {
-        "tableName": "lern_protokoll",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `teilfrage_id` INTEGER NOT NULL, `card_id` INTEGER NOT NULL, `at` TEXT NOT NULL, `grade` INTEGER NOT NULL, `was_due` INTEGER NOT NULL, `in_workload` INTEGER NOT NULL, FOREIGN KEY(`teilfrage_id`) REFERENCES `lern_teilfragen`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`card_id`) REFERENCES `lern_karten`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "subquestionId",
-            "columnName": "teilfrage_id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "cardId",
-            "columnName": "card_id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "at",
-            "columnName": "at",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "grade",
-            "columnName": "grade",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "wasDue",
-            "columnName": "was_due",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "inWorkload",
-            "columnName": "in_workload",
-            "affinity": "INTEGER",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_lern_protokoll_teilfrage_id",
-            "unique": false,
-            "columnNames": [
-              "teilfrage_id"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_lern_protokoll_teilfrage_id` ON `${TABLE_NAME}` (`teilfrage_id`)"
-          },
-          {
-            "name": "index_lern_protokoll_card_id",
-            "unique": false,
-            "columnNames": [
-              "card_id"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_lern_protokoll_card_id` ON `${TABLE_NAME}` (`card_id`)"
-          },
-          {
-            "name": "index_lern_protokoll_at",
-            "unique": false,
-            "columnNames": [
-              "at"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_lern_protokoll_at` ON `${TABLE_NAME}` (`at`)"
-          }
-        ],
-        "foreignKeys": [
-          {
-            "table": "lern_teilfragen",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "teilfrage_id"
-            ],
-            "referencedColumns": [
-              "id"
-            ]
-          },
-          {
-            "table": "lern_karten",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "card_id"
-            ],
-            "referencedColumns": [
-              "id"
-            ]
-          }
-        ]
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '8468a2cc1b18e7531f4d87e4e562951a')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1bfe9d428795fd21925cb9144cf553f7')"
     ]
   }
 }

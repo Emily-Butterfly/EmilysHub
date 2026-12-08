@@ -68,7 +68,7 @@ data class PracticeRound(
      * day (#107). Then the next card is shown, and this answer is the one to take back.
      */
     suspend fun answered(flashcards: Flashcards, prompt: Prompt, rating: Rating): PracticeRound {
-        val answered = flashcards.answer(prompt.id, rating, countsAsNew = selection == null, reverse = prompt.reverse)
+        val answered = flashcards.answer(prompt.id, rating, countsAsNew = selection == null, promptKey = prompt.promptKey)
         return fromSession(toSession().answered(prompt.key, rating, answered))
     }
 

@@ -152,7 +152,7 @@ fun CardEditorScreen(
             } else {
                 draft = CardDraft.of(saved)
                 original = draft
-                reverseAsked = saved.reverseLastReview != null
+                reverseAsked = flashcards.reverseAsked(saved.id)
                 stuck = flashcards.stuck(saved.id)
                 languageId = saved.languageId
             }

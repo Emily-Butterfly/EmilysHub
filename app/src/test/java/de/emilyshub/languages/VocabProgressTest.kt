@@ -31,9 +31,10 @@ class VocabProgressTest {
 
     @Test
     fun `a card never asked is neu, one asked is in_arbeit, a sure one bekannt`() {
-        val new = Card(id = 1, languageId = 1, front = "كتب", back = "schreiben")
-        val asked = new.copy(stability = 3.0, difficulty = 5.0, interval = 3, due = day)
-        val sure = asked.copy(interval = Card.SURE_DAYS)
+        val base = Card(id = 1, languageId = 1, front = "كتب", back = "schreiben")
+        val new = CardWithPrompts(base)
+        val asked = CardWithPrompts(base, listOf(CardPrompt(cardId = 1, promptKey = CardPrompt.FRONT, stability = 3.0, difficulty = 5.0, interval = 3, due = day)))
+        val sure = CardWithPrompts(base, listOf(CardPrompt(cardId = 1, promptKey = CardPrompt.FRONT, stability = 3.0, difficulty = 5.0, interval = Card.SURE_DAYS, due = day)))
 
         assertEquals(VocabProgress(VocabStatus.New, 0), VocabProgress.of(new, emptyList()))
         assertEquals(VocabStatus.Learning, VocabProgress.of(asked, listOf(review(1, Rating.Good))).status)
@@ -42,9 +43,28 @@ class VocabProgressTest {
 
     @Test
     fun `asked both ways, a card is bekannt only once sure both ways, and in_arbeit once asked either way`() {
-        val sureFront = Card(id = 1, languageId = 1, front = "كتب", back = "schreiben", bothWays = true, stability = 30.0, difficulty = 5.0, interval = 30)
-        val sureBoth = sureFront.copy(reverseStability = 30.0, reverseDifficulty = 5.0, reverseInterval = 30)
-        val backOnly = Card(id = 1, languageId = 1, front = "كتب", back = "schreiben", bothWays = true, reverseStability = 3.0, reverseDifficulty = 5.0, reverseInterval = 3)
+        val base = Card(id = 1, languageId = 1, front = "كتب", back = "schreiben", bothWays = true)
+        val sureFront = CardWithPrompts(
+            base,
+            listOf(
+                CardPrompt(cardId = 1, promptKey = CardPrompt.FRONT, position = 0, stability = 30.0, difficulty = 5.0, interval = 30),
+                CardPrompt(cardId = 1, promptKey = CardPrompt.BACK, position = 1),
+            ),
+        )
+        val sureBoth = CardWithPrompts(
+            base,
+            listOf(
+                CardPrompt(cardId = 1, promptKey = CardPrompt.FRONT, position = 0, stability = 30.0, difficulty = 5.0, interval = 30),
+                CardPrompt(cardId = 1, promptKey = CardPrompt.BACK, position = 1, stability = 30.0, difficulty = 5.0, interval = 30),
+            ),
+        )
+        val backOnly = CardWithPrompts(
+            base,
+            listOf(
+                CardPrompt(cardId = 1, promptKey = CardPrompt.FRONT, position = 0),
+                CardPrompt(cardId = 1, promptKey = CardPrompt.BACK, position = 1, stability = 3.0, difficulty = 5.0, interval = 3),
+            ),
+        )
 
         assertEquals(VocabStatus.Learning, VocabProgress.of(sureFront, emptyList()).status)
         assertEquals(VocabStatus.Known, VocabProgress.of(sureBoth, emptyList()).status)
@@ -53,7 +73,13 @@ class VocabProgressTest {
 
     @Test
     fun `the mistakes are the answers Nochmal but the very first of each way`() {
-        val card = Card(id = 1, languageId = 1, front = "كتب", back = "schreiben", bothWays = true, stability = 3.0, difficulty = 5.0, interval = 3)
+        val card = CardWithPrompts(
+            Card(id = 1, languageId = 1, front = "كتب", back = "schreiben", bothWays = true),
+            listOf(
+                CardPrompt(cardId = 1, promptKey = CardPrompt.FRONT, position = 0, stability = 3.0, difficulty = 5.0, interval = 3),
+                CardPrompt(cardId = 1, promptKey = CardPrompt.BACK, position = 1),
+            ),
+        )
         val reviews = listOf(
             review(1, Rating.Again, minute = 0),
             review(1, Rating.Again, minute = 1, reverse = true),
@@ -143,7 +169,7 @@ class VocabProgressTest {
     fun `a card made by hand, never taken over, finds its vocable by its writing as in the Abgleich`() {
         val file = """{"vokabeln": [{"id": 7, "ar_unvokalisiert": "كتب", "ar_vokalisiert": "كَتَبَ", "bedeutung": "schreiben"}]}"""
         // Keyed by nothing, its front with its vowel marks.
-        val handMade = card(1, "كتب", interval = Card.SURE_DAYS).copy(front = "كَتَبَ", vocabKey = null)
+        val handMade = card(1, "كتب", interval = Card.SURE_DAYS).let { it.copy(card = it.card.copy(front = "كَتَبَ", vocabKey = null)) }
 
         assertEquals(
             """{"vokabeln": [{"id": 7, "ar_unvokalisiert": "كتب", "ar_vokalisiert": "كَتَبَ", "bedeutung": "schreiben", "status": "bekannt", "fehler_zaehler": 0}]}""",
@@ -154,7 +180,7 @@ class VocabProgressTest {
     @Test
     fun `a card keyed by an id finds its vocable by its writing when the file carries no ids`() {
         val file = """{"vokabeln": [{"ar_unvokalisiert": "كتب", "ar_vokalisiert": "كَتَبَ / يَكْتُبُ", "bedeutung": "schreiben", "status": "neu", "fehler_zaehler": 0}]}"""
-        val keyedById = card(1, "v1", interval = Card.SURE_DAYS).copy(front = "كَتَبَ / يَكْتُبُ")
+        val keyedById = card(1, "v1", interval = Card.SURE_DAYS).let { it.copy(card = it.card.copy(front = "كَتَبَ / يَكْتُبُ")) }
 
         val written = write(file, keyedById to emptyList()) as ProgressFile.Written
         assertEquals(1, written.vocabs)
@@ -166,7 +192,7 @@ class VocabProgressTest {
         val file = """{"vokabeln": [""" +
             """{"ar_unvokalisiert": "كتب", "ar_vokalisiert": "كَتَبَ", "bedeutung": "schreiben", "status": "neu"}, """ +
             """{"id": "v1", "ar_unvokalisiert": "كتب١", "ar_vokalisiert": "كَتَبَ", "bedeutung": "schreiben", "status": "neu"}]}"""
-        val keyedById = card(1, "v1", interval = Card.SURE_DAYS).copy(front = "كَتَبَ")
+        val keyedById = card(1, "v1", interval = Card.SURE_DAYS).let { it.copy(card = it.card.copy(front = "كَتَبَ")) }
 
         val written = write(file, keyedById to emptyList()) as ProgressFile.Written
         assertEquals(1, written.vocabs)
@@ -217,7 +243,7 @@ class VocabProgressTest {
             val card = database.cards().of(arabic).single()
             cards.answer(card.id, Rating.Again)
             cards.answer(card.id, Rating.Good)
-            val planned = checkNotNull(cards.card(card.id))
+            val planned = checkNotNull(database.cards().cardWithPrompts(card.id))
             val logged = database.cards().reviewsOf(card.id)
 
             documents.files["content://alt"] = PickedDocument("vokabeln.json", file.toByteArray())
@@ -229,9 +255,9 @@ class VocabProgressTest {
             assertTrue(cards.reconciliation(arabic, again).upToDate)
             cards.takeOver(arabic, again, emptySet(), bothWays = false)
 
-            assertEquals(planned, cards.card(card.id))
+            assertEquals(planned, database.cards().cardWithPrompts(card.id))
             assertEquals(logged, database.cards().reviewsOf(card.id))
-            assertEquals(planned.sure, cards.card(card.id)?.sure)
+            assertEquals(planned.sure, database.cards().cardWithPrompts(card.id)?.sure)
         } finally {
             database.close()
         }
@@ -300,20 +326,29 @@ class VocabProgressTest {
         assertTrue(written.text.contains(""""gesamt_neu": 0"""))
     }
 
-    private fun card(id: Long, key: String, interval: Int? = null) = Card(
-        id = id,
-        languageId = 1,
-        front = key,
-        back = "b$id",
-        vocabKey = key,
-        stability = interval?.toDouble(),
-        difficulty = interval?.let { 5.0 },
-        interval = interval,
+    private fun card(id: Long, key: String, interval: Int? = null) = CardWithPrompts(
+        Card(
+            id = id,
+            languageId = 1,
+            front = key,
+            back = "b$id",
+            vocabKey = key,
+        ),
+        listOf(
+            CardPrompt(
+                cardId = id,
+                promptKey = CardPrompt.FRONT,
+                position = 0,
+                stability = interval?.toDouble(),
+                difficulty = interval?.let { 5.0 },
+                interval = interval,
+            ),
+        ),
     )
 
     private fun review(cardId: Long, rating: Rating, minute: Long = 0, reverse: Boolean = false) =
         CardReview(id = minute + 1, cardId = cardId, at = Instant.parse("2026-11-01T09:00:00Z").plusSeconds(minute * 60), grade = rating.grade, reverse = reverse)
 
-    private fun write(file: String, vararg cards: Pair<Card, List<CardReview>>): ProgressFile =
+    private fun write(file: String, vararg cards: Pair<CardWithPrompts, List<CardReview>>): ProgressFile =
         VocabProgressFiles.write(file.toByteArray(), cards.map { it.first }, cards.flatMap { it.second })
 }
