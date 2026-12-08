@@ -318,5 +318,327 @@ class AnkiToLerndateiSecurityTest(unittest.TestCase):
             anki_to_lerndatei.convert_apkg_bytes(build_apkg({"collection.anki21": long_db}))
 
 
+class AnkiToLerndateiMedizinPresetTest(unittest.TestCase):
+    def test_ankizin_preset_maps_fields_omits_links_normalizes_tags_and_skips_blickdiagnose(self):
+        models = {
+            "1": {
+                "id": 1,
+                "name": "ProjektAnkiCloze (Ankizin / Projekt_Anki_Germany)",
+                "type": 1,
+                "flds": [
+                    {"name": "Text"},
+                    {"name": "Extra"},
+                    {"name": "Bild"},
+                    {"name": "Eigene Notizen & Bilder"},
+                    {"name": "Eigene Prüfungsfragen"},
+                    {"name": "Definitionen"},
+                    {"name": "Merksprüche"},
+                    {"name": "Klinik"},
+                    {"name": "Präparat"},
+                    {"name": "Memes"},
+                    {"name": "Meditricks"},
+                    {"name": "AMBOSS-Link"},
+                    {"name": "Thieme via medici-Link"},
+                    {"name": "weitere Links"},
+                    {"name": "Quelle"},
+                    {"name": "Datum"},
+                    {"name": "One by one"},
+                    {"name": "Note ID"},
+                    {"name": "ankihub_id"},
+                ],
+            },
+            "2": {
+                "id": 2,
+                "name": "ProjektAnkiBlickdiagnose (Ankizin / Projekt_Anki_Germany)",
+                "type": 0,
+                "flds": [
+                    {"name": "Path-Image"},
+                    {"name": "Path-Image (Overlay)"},
+                    {"name": "Diagnose"},
+                    {"name": "Extra"},
+                ],
+            },
+        }
+        decks = {
+            "10": {"id": 10, "name": "Ankizin::M2_M3_Klinik::Chirurgie::Unfallchirurgie"},
+            "11": {"id": 11, "name": "Ankizin::!Wie_nutze_ich_das_Deck?"},
+            "12": {"id": 12, "name": "Ankizin::M1_Vorklinik::Physiologie"},
+        }
+        long_amboss_tag = (
+            "#Ankizin_v5::#M2_M3_Klinik::#AMBOSS::Bibliothek-Klinik::Chirurgie::"
+            "Unfallchirurgie_und_Orthopädie::Schulter_und_obere_Extremität::"
+            "Weichteilläsionen_der_Schulter_(Periarthropathia_humeroscapularis)::Kalkschulter"
+        )
+        uni_noise_tag = "#Ankizin_v5::#UNIVERSITÄTEN::Halle::3_Semester::Chirurgie"
+        yield_tag = "#Ankizin_v5::!MARKIERE_DIESE_KARTEN::IMPP-Relevanz_(yield)"
+        valid_flds = "\x1f".join(
+            [
+                "Die {{c1::Kalkschulter}} betrifft meist die {{c2::Supraspinatussehne}}.",
+                "<style>.x{color:red}</style><table><tr><th>Befund</th><th>Wert</th></tr><tr><td>Schmerz</td><td>Nacht</td></tr></table>",
+                "<img src='x.png'>",
+                "",
+                "",
+                "",
+                "Supraspinatus = häufigst",
+                "Konservative Therapie zuerst",
+                "<img src='p.png'>",
+                "<img src='m.png'>",
+                "Meditricks-Ref",
+                "https://next.amboss.com/de/article/abc",
+                "https://viamedici.thieme.de/lernmodul/xyz",
+                "https://example.org",
+                "AMBOSS",
+                "2025-03",
+                "y",
+                "999123",
+                "uuid-1234",
+            ]
+        )
+        deleted_flds = "\x1f".join(["Alte {{c1::Karte}}"] + [""] * 18)
+        no_cloze_flds = "\x1f".join(["Karte ohne Lücke"] + [""] * 18)
+        blick_flds = "\x1f".join(["<img src='roentgen.jpg'>", "<img src='ov.jpg'>", "Pneumothorax", "Extra"])
+
+        db = build_anki_sqlite(
+            models=models,
+            decks=decks,
+            notes=[
+                (1, "guid-ok", 1, f"{long_amboss_tag} {uni_noise_tag} {yield_tag}", valid_flds),
+                (2, "guid-del", 1, "#Ankizin_v5::!DELETE", deleted_flds),
+                (3, "guid-tut", 1, "#Ankizin_v5", deleted_flds),
+                (4, "guid-vorklinik", 1, "#Ankizin_v5", deleted_flds),
+                (5, "guid-nocloze", 1, "#Ankizin_v5", no_cloze_flds),
+                (6, "guid-blick", 2, "#Ankizin_v5", blick_flds),
+            ],
+            cards=[
+                (1, 1, 10, 0),
+                (2, 2, 10, 0),
+                (3, 3, 11, 0),
+                (4, 4, 12, 0),
+                (5, 5, 10, 0),
+                (6, 6, 10, 0),
+            ],
+        )
+        apkg = build_apkg({"collection.anki21": db})
+        with tempfile.TemporaryDirectory() as tmp:
+            src = pathlib.Path(tmp) / "ankizin.apkg"
+            out = pathlib.Path(tmp) / "chirurgie.json"
+            src.write_bytes(apkg)
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+            code = anki_to_lerndatei.main(
+                [
+                    str(src),
+                    "-o",
+                    str(out),
+                    "--preset",
+                    "medizin",
+                    "--deck",
+                    "Ankizin::M2_M3_Klinik",
+                ],
+                stdout=stdout,
+                stderr=stderr,
+            )
+            self.assertEqual(0, code, stderr.getvalue())
+            data = json.loads(out.read_text(encoding="utf-8"))
+            self.assertEqual(1, len(data["karten"]))
+            card = data["karten"][0]
+            self.assertEqual("anki:guid-ok", card["id"])
+            self.assertEqual("AMBOSS", card["quelle"])
+            self.assertEqual("2025-03", card["stand"])
+            self.assertEqual("Unfallchirurgie", card["thema"])
+            self.assertIn("Befund | Wert", card["notiz"])
+            self.assertIn("Merksprüche:\nSupraspinatus = häufigst", card["notiz"])
+            self.assertIn("Klinik:\nKonservative Therapie zuerst", card["notiz"])
+            self.assertNotIn("amboss.com", card["notiz"])
+            self.assertNotIn("viamedici", card["notiz"])
+            self.assertNotIn("uuid-1234", card["notiz"])
+            self.assertNotIn("color:red", card["notiz"])
+            self.assertIn("Kalkschulter", card["schlagwoerter"])
+            self.assertIn("IMPP-Relevanz (yield)", card["schlagwoerter"])
+            self.assertTrue(all(len(kw) <= schema.KEYWORD_MAX for kw in card["schlagwoerter"]))
+            self.assertIn("Blickdiagnose", stderr.getvalue())
+            self.assertIn("Keine gültige Cloze-Lücke", stderr.getvalue())
+
+    def test_ankiphil_muskeltrainer_terminologie_and_iocclusion_skip(self):
+        models = {
+            "10": {
+                "id": 10,
+                "name": "Ankiphil - Muskeltrainer",
+                "type": 0,
+                "flds": [
+                    {"name": "Titel"},
+                    {"name": "Muskel"},
+                    {"name": "Ursprung"},
+                    {"name": "Ansatz"},
+                    {"name": "Funktion"},
+                    {"name": "Innervation"},
+                    {"name": "Extra"},
+                    {"name": "AMBOSS-Link"},
+                    {"name": "Date Stamp"},
+                    {"name": "Source"},
+                    {"name": "Note ID"},
+                ],
+            },
+            "11": {
+                "id": 11,
+                "name": "Ankiphil - iOcclusion",
+                "type": 1,
+                "flds": [
+                    {"name": "Verdeckung"},
+                    {"name": "Image"},
+                    {"name": "Titel"},
+                ],
+            },
+            "12": {
+                "id": 12,
+                "name": "Ankiphil - Terminologie",
+                "type": 0,
+                "flds": [
+                    {"name": "Front"},
+                    {"name": "Back"},
+                    {"name": "Extra"},
+                    {"name": "AMBOSS-Link"},
+                    {"name": "Date Stamp"},
+                    {"name": "Source"},
+                    {"name": "Note ID"},
+                ],
+            },
+        }
+        decks = {
+            "1": {"id": 1, "name": "Ankiphil - Vorklinik::Anatomie::Makroskopische Anatomie::Muskeltrainer"},
+            "2": {"id": 2, "name": "Ankiphil - Vorklinik::Anatomie::Image Occlusion"},
+            "3": {"id": 3, "name": "Ankiphil - Vorklinik::Medizinische Terminologie"},
+        }
+        muskel_flds = "\x1f".join(
+            [
+                "Oberarm",
+                "M. biceps brachii",
+                "Tuberculum supraglenoidale & Proc. coracoideus",
+                "Tuberositas radii",
+                "Flexion & Supination",
+                "N. musculocutaneus",
+                "Zweigelenkiger Muskel",
+                "https://next.amboss.com/x",
+                "2025-01",
+                "Ankiphil",
+                "123",
+            ]
+        )
+        io_flds = "\x1f".join(
+            [
+                "{{c1::image-occlusion:rect:left=.1:top=.2:width=.3:height=.1}}",
+                "<img src='anat.png'>",
+                "Schädelbasis",
+            ]
+        )
+        term_flds = "\x1f".join(
+            [
+                "dexter",
+                "rechts",
+                "<table><tr><td>lat.</td><td>Gegenteil: sinister</td></tr></table>",
+                "https://next.amboss.com/t",
+                "2025-01",
+                "Ankiphil",
+                "456",
+            ]
+        )
+        db = build_anki_sqlite(
+            models=models,
+            decks=decks,
+            notes=[
+                (1, "m-guid", 10, "#Ankiphil_Vorklinik_v6.0::!High-Yield", muskel_flds),
+                (2, "io-guid", 11, "#Ankiphil_Vorklinik_v6.0::$Image_Occlusion", io_flds),
+                (3, "t-guid", 12, "#Ankiphil_Vorklinik_v6.0::!Physikum", term_flds),
+            ],
+            cards=[(1, 1, 1, 0), (2, 2, 2, 0), (3, 3, 3, 0)],
+        )
+        apkg = build_apkg({"collection.anki21": db})
+        with tempfile.TemporaryDirectory() as tmp:
+            src = pathlib.Path(tmp) / "ankiphil.apkg"
+            out_dir = pathlib.Path(tmp) / "out"
+            src.write_bytes(apkg)
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+            code = anki_to_lerndatei.main(
+                [str(src), "--output-dir", str(out_dir), "--preset", "medizin"],
+                stdout=stdout,
+                stderr=stderr,
+            )
+            self.assertEqual(0, code, stderr.getvalue())
+            files = sorted(out_dir.glob("*.json"))
+            self.assertEqual(2, len(files))
+
+            all_cards = {}
+            for f in files:
+                for c in json.loads(f.read_text(encoding="utf-8"))["karten"]:
+                    all_cards[c["id"]] = c
+
+            self.assertNotIn("anki:io-guid", all_cards)
+            self.assertIn("Image Occlusion", stderr.getvalue())
+
+            muskel = all_cards["anki:m-guid"]
+            self.assertEqual(["c1", "c2", "c3", "c4"], [t["schluessel"] for t in muskel["teilfragen"]])
+            self.assertIn("M. biceps brachii (Oberarm)", muskel["text"])
+            self.assertIn("Innervation: {{c4::N. musculocutaneus}}", muskel["text"])
+            self.assertEqual("Ankiphil", muskel["quelle"])
+            self.assertEqual("2025-01", muskel["stand"])
+            self.assertNotIn("amboss.com", muskel.get("notiz", ""))
+
+            term = all_cards["anki:t-guid"]
+            self.assertEqual("dexter\n{{c1::rechts}}", term["text"])
+            self.assertIn("lat. | Gegenteil: sinister", term["notiz"])
+
+    def test_dellas_pharma_single_deck_topic_from_tag_delete_filter_and_chunking(self):
+        models = {
+            "20": {
+                "id": 20,
+                "name": "Zankiphil - Cloze - DellasPharma",
+                "type": 1,
+                "flds": [
+                    {"name": "Text"},
+                    {"name": "Extra"},
+                    {"name": "AMBOSS-Link"},
+                    {"name": "Source"},
+                    {"name": "Date-Stamp"},
+                ],
+            }
+        }
+        decks = {"1": {"id": 1, "name": "Dellas_x_Amboss - Pharmakologie"}}
+        tag = "#Pharmakologie_Dellas_x_AMBOSS_v0.81::#DELLAS-Kapitel::02-Vegetatives_Nervensystem::Sympatholytika"
+        db = build_anki_sqlite(
+            models=models,
+            decks=decks,
+            notes=[
+                (1, "p1", 20, tag, "Wirkstoff A: {{c1::Metoprolol}}\x1fBetablocker\x1fhttps://amboss\x1fDellas\x1f2025-04"),
+                (2, "p2", 20, tag, "Wirkstoff B: {{c1::Bisoprolol}}\x1fBetablocker\x1fhttps://amboss\x1fDellas\x1f2025-04"),
+                (3, "p3", 20, tag, "Wirkstoff C: {{c1::Carvedilol}}\x1fBetablocker\x1fhttps://amboss\x1fDellas\x1f2025-04"),
+                (4, "p-del", 20, "#Pharmakologie_Dellas_x_AMBOSS_v0.81::!Delete", "Alt {{c1::x}}\x1f\x1f\x1f\x1f"),
+            ],
+            cards=[(1, 1, 1, 0), (2, 2, 1, 0), (3, 3, 1, 0), (4, 4, 1, 0)],
+        )
+        apkg = build_apkg({"collection.anki21": db})
+        with tempfile.TemporaryDirectory() as tmp:
+            src = pathlib.Path(tmp) / "pharma.apkg"
+            out_dir = pathlib.Path(tmp) / "out"
+            src.write_bytes(apkg)
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+            code = anki_to_lerndatei.main(
+                [str(src), "--output-dir", str(out_dir), "--preset", "medizin", "--max-cards-per-file", "2"],
+                stdout=stdout,
+                stderr=stderr,
+            )
+            self.assertEqual(0, code, stderr.getvalue())
+            files = sorted(out_dir.glob("*.json"))
+            self.assertEqual(2, len(files))  # 3 Karten -> 2 + 1 aufgeteilt
+            c1 = json.loads(files[0].read_text(encoding="utf-8"))["karten"]
+            c2 = json.loads(files[1].read_text(encoding="utf-8"))["karten"]
+            self.assertEqual(2, len(c1))
+            self.assertEqual(1, len(c2))
+            self.assertEqual("02-Vegetatives Nervensystem – Sympatholytika", c1[0]["thema"])
+            self.assertEqual("Dellas", c1[0]["quelle"])
+            self.assertEqual("2025-04", c1[0]["stand"])
+
+
 if __name__ == "__main__":
     unittest.main()
