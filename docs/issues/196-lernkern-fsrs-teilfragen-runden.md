@@ -13,8 +13,8 @@ Bevor Lernen neben Sprachen entsteht, wird die wiederverwendbare Lernlogik aus d
 
 ## Akzeptanzkriterien
 
-- [ ] FSRS-6-Berechnung, Teilfragen-Planung (Stabilität, Schwierigkeit, Erst-/Letztabfrage, Fälligkeit, Intervall), Status „sicher“ (ab 21 Tagen) und „hakt“ (mindestens 4× „Nochmal“ unter den letzten 8 Antworten ohne die allererste) sind bereichsunabhängig im Lernkern gekapselt.
-- [ ] Der gemeinsame Runden-Zustandsautomat unterstützt Rückgängig (eine Stufe), „Nochmal“ in derselben Runde, „Nicht gewusste üben“, kleine Runde („5 Teilfragen“), Filter nach Anspruch („Nur leicht“) sowie das Schontag-Verhalten (keine neuen Teilfragen).
-- [ ] Die Geschwister-Regel ist allgemein umgesetzt: höchstens eine neue Teilfrage derselben Karte pro Tag; fällige Teilfragen derselben Karte dürfen am selben Tag kommen, sofern sie einander nicht verraten.
-- [ ] Eine injizierbare Zufallsquelle steht an der Grenze des Lernkerns bereit, damit Mischen, Generatoren und Kontrollfall-Auswahl deterministisch testbar sind.
-- [ ] Alle bestehenden Tests von Sprachen und Vokabeltrainer laufen ohne Verhaltensänderung grün.
+- [x] FSRS-6-Berechnung, Teilfragen-Planung (Stabilität, Schwierigkeit, Erst-/Letztabfrage, Fälligkeit, Intervall), Status „sicher“ (ab 21 Tagen) und „hakt“ (mindestens 4× „Nochmal“ unter den letzten 8 Antworten ohne die allererste) sind bereichsunabhängig im Lernkern gekapselt.
+- [x] Der gemeinsame Runden-Zustandsautomat unterstützt Rückgängig (eine Stufe), „Nochmal“ in derselben Runde, „Nicht gewusste üben“, kleine Runde („5 Teilfragen“), Filter nach Anspruch („Nur leicht“) sowie das Schontag-Verhalten (keine neuen Teilfragen).
+- [x] Die Geschwister-Regel ist allgemein umgesetzt: höchstens eine neue Teilfrage derselben Karte pro Tag; fällige Teilfragen derselben Karte dürfen am selben Tag kommen, sofern sie einander nicht verraten.
+- [x] Eine injizierbare Zufallsquelle steht an der Grenze des Lernkerns bereit, damit Mischen, Generatoren und Kontrollfall-Auswahl deterministisch testbar sind.
+- [x] Alle bestehenden Tests von Sprachen und Vokabeltrainer laufen ohne Verhaltensänderung grün.
