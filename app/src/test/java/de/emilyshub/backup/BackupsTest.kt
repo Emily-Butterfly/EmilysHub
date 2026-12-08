@@ -353,6 +353,48 @@ class BackupsTest {
     }
 
     @Test
+    fun `a backup from version 73 restores Hin and Rueck FSRS planning, review log and py-fsrs IDs into card_prompts`() {
+        someOfEverything()
+        val bookId = runBlocking {
+            val card = app.testDatabase.cards().observeAll().first().single()
+            app.flashcards.save(
+                card.id,
+                CardDraft.of(card).copy(bothWays = true, example = "هذا كِتَابٌ جديد", root = "ك-ت-ب"),
+            )
+            // Answer reverse on the next day so both Hin and Rück have distinct FSRS state & reviews.
+            app.clock.now = app.clock.now.plus(java.time.Duration.ofDays(1))
+            app.flashcards.answer(card.id, Rating.Hard, reverse = true)
+            card.id
+        }
+        val expectedCard = runBlocking { checkNotNull(app.testDatabase.cards().cardWithPrompts(bookId)) }
+        val expectedReviews = runBlocking { app.testDatabase.cards().reviewsOf(bookId) }
+        val now = exported()
+        val v73Json = asOf(73, contentOf(now))
+        assertFalse("v73 backup has no card_prompts table", v73Json.tables().has("card_prompts"))
+        val v73CardCols = v73Json.table("cards").getJSONArray("columns").let { a -> List(a.length(), a::getString) }
+        assertTrue("v73 cards carries legacy reverse_due", "reverse_due" in v73CardCols)
+        val v73ReviewCols = v73Json.table("card_reviews").getJSONArray("columns").let { a -> List(a.length(), a::getString) }
+        assertTrue("v73 card_reviews carries legacy reverse", "reverse" in v73ReviewCols)
+        val v73Backup = sealed(v73Json, attachmentsOf(now))
+        changeEverything()
+
+        restore(v73Backup)
+
+        val restored = runBlocking { checkNotNull(app.testDatabase.cards().cardWithPrompts(bookId)) }
+        assertEquals(expectedCard.card, restored.card)
+        assertEquals(
+            expectedCard.prompts.map { it.promptKey to it.plan },
+            restored.prompts.map { it.promptKey to it.plan },
+        )
+        val restoredReviews = runBlocking { app.testDatabase.cards().reviewsOf(bookId) }
+        assertEquals(expectedReviews, restoredReviews)
+        assertEquals(listOf("front", "back"), restoredReviews.map { it.promptKey })
+        val exportedLog = JSONObject(de.emilyshub.languages.ReviewLogExport.of("Arabisch", restoredReviews, app.clock.now, app.clock.zone))
+            .getJSONArray("abfragen")
+        assertEquals(listOf(bookId * 2, bookId * 2 + 1), List(exportedLog.length()) { exportedLog.getJSONObject(it).getLong("card_id") })
+    }
+
+    @Test
     fun `a backup keeps the roots of the cards and whether they are shown, and one from before them loads without`() {
         someOfEverything()
         runBlocking {
