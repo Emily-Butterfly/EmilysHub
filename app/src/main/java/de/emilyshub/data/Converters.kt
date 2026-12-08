@@ -229,6 +229,21 @@ class Converters {
 
     @TypeConverter
     fun toNoteSort(text: String): NoteSort = NoteSort.entries.first { it.stored == text }
+
+    @TypeConverter
+    fun fromDemand(demand: de.emilyshub.learningcore.Demand): String = when (demand) {
+        de.emilyshub.learningcore.Demand.Easy -> "easy"
+        de.emilyshub.learningcore.Demand.Medium -> "medium"
+        de.emilyshub.learningcore.Demand.Hard -> "hard"
+    }
+
+    @TypeConverter
+    fun toDemand(text: String): de.emilyshub.learningcore.Demand = when (text) {
+        "easy" -> de.emilyshub.learningcore.Demand.Easy
+        "medium" -> de.emilyshub.learningcore.Demand.Medium
+        "hard" -> de.emilyshub.learningcore.Demand.Hard
+        else -> error("Unknown demand: $text")
+    }
 }
 
 private const val FROM_DONE = "from-done"

@@ -1,0 +1,214 @@
+package de.emilyshub.learning
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import de.emilyshub.learningcore.Demand
+import de.emilyshub.learningcore.ReviewLogEntry
+import de.emilyshub.learningcore.Subquestion
+import de.emilyshub.learningcore.SubquestionPlan
+import java.time.Instant
+import java.time.LocalDate
+
+/**
+ * A **Fach** in **Lernen** (CONTEXT.md; ADR 0005; #197), e.g. Physiologie, Anatomie, Neurologie.
+ * Archived subjects keep all their data but are excluded from active workloads and practice.
+ */
+@Entity(tableName = "lern_faecher")
+data class Subject(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val archived: Boolean = false,
+    @ColumnInfo(name = "new_per_day") val newPerDay: Int = DEFAULT_NEW_PER_DAY,
+    @ColumnInfo(name = "created_at") val createdAt: Instant,
+) {
+    companion object {
+        const val NAME_MAX = 100
+        const val DEFAULT_NEW_PER_DAY = 10
+        const val MIN_NEW_PER_DAY = 0
+        const val MAX_NEW_PER_DAY = 200
+    }
+}
+
+/**
+ * A topic (**Thema**) within a [Subject] (CONTEXT.md; #197).
+ * Deleting a topic leaves its cards without a topic (`ON DELETE SET NULL`).
+ */
+@Entity(
+    tableName = "lern_themen",
+    foreignKeys = [
+        ForeignKey(
+            entity = Subject::class,
+            parentColumns = ["id"],
+            childColumns = ["subject_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("subject_id")],
+)
+data class LearningTopic(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "subject_id") val subjectId: Long,
+    val name: String,
+    val done: Boolean = false,
+    @ColumnInfo(name = "created_at") val createdAt: Instant,
+) {
+    companion object {
+        const val NAME_MAX = 200
+    }
+}
+
+/**
+ * A card in **Lernen** (CONTEXT.md; ADR 0005; #197): holds the cloze markup [text], optional [note],
+ * provenance fields [source] (`quelle`) and [edition] (`stand`), and the stripped plaintext [searchText]
+ * for global search.
+ */
+@Entity(
+    tableName = "lern_karten",
+    foreignKeys = [
+        ForeignKey(
+            entity = Subject::class,
+            parentColumns = ["id"],
+            childColumns = ["subject_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = LearningTopic::class,
+            parentColumns = ["id"],
+            childColumns = ["topic_id"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+    indices = [Index("subject_id"), Index("topic_id")],
+)
+data class LearningCard(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "subject_id") val subjectId: Long,
+    @ColumnInfo(name = "topic_id") val topicId: Long? = null,
+    val kind: String = KIND_CLOZE,
+    val text: String,
+    val note: String = "",
+    @ColumnInfo(name = "quelle") val source: String = "",
+    @ColumnInfo(name = "stand") val edition: String = "",
+    @ColumnInfo(name = "search_text") val searchText: String = "",
+    @ColumnInfo(name = "created_at") val createdAt: Instant,
+) {
+    companion object {
+        const val KIND_CLOZE = "cloze"
+        const val TEXT_MAX = 10_000
+        const val NOTE_MAX = 10_000
+        const val SOURCE_MAX = 1_000
+        const val EDITION_MAX = 200
+    }
+}
+
+/**
+ * A single individually scheduled **Teilfrage** of a [LearningCard] (CONTEXT.md; ADR 0005; #197),
+ * identified within its card by [subquestionKey] (e.g. `"c1"`, `"c2"`).
+ */
+@Entity(
+    tableName = "lern_teilfragen",
+    foreignKeys = [
+        ForeignKey(
+            entity = LearningCard::class,
+            parentColumns = ["id"],
+            childColumns = ["card_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [
+        Index("card_id"),
+        Index(value = ["card_id", "schluessel"], unique = true),
+    ],
+)
+data class LearningSubquestion(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "card_id") val cardId: Long,
+    @ColumnInfo(name = "schluessel") val subquestionKey: String,
+    @ColumnInfo(name = "anspruch") val demand: Demand = Demand.Medium,
+    val active: Boolean = true,
+    val stability: Double? = null,
+    val difficulty: Double? = null,
+    @ColumnInfo(name = "first_review") val firstReview: LocalDate? = null,
+    @ColumnInfo(name = "last_review") val lastReview: LocalDate? = null,
+    val due: LocalDate? = null,
+    val interval: Int? = null,
+) {
+    /** The FSRS-6 scheduling state of this Teilfrage. */
+    val plan: SubquestionPlan
+        get() = SubquestionPlan(
+            stability = stability,
+            difficulty = difficulty,
+            firstReview = firstReview,
+            lastReview = lastReview,
+            due = due,
+            interval = interval,
+        )
+
+    /** Converts this persisted row into the shared learning core's [Subquestion]. */
+    fun toCore(): Subquestion<Long> = Subquestion(
+        key = id,
+        cardId = cardId,
+        plan = plan,
+        demand = demand,
+    )
+
+    /** Returns a copy updated with [newPlan]. */
+    fun withPlan(newPlan: SubquestionPlan): LearningSubquestion = copy(
+        stability = newPlan.stability,
+        difficulty = newPlan.difficulty,
+        firstReview = newPlan.firstReview,
+        lastReview = newPlan.lastReview,
+        due = newPlan.due,
+        interval = newPlan.interval,
+    )
+}
+
+/**
+ * An append-only review log entry for a [LearningSubquestion] in **Lernen** (ADR 0006; #197).
+ * Carried in the dedicated `review_logs` backup record outside the 20 MB main JSON limit.
+ */
+@Entity(
+    tableName = "lern_protokoll",
+    foreignKeys = [
+        ForeignKey(
+            entity = LearningSubquestion::class,
+            parentColumns = ["id"],
+            childColumns = ["teilfrage_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = LearningCard::class,
+            parentColumns = ["id"],
+            childColumns = ["card_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [
+        Index("teilfrage_id"),
+        Index("card_id"),
+        Index("at"),
+    ],
+)
+data class LearningReview(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "teilfrage_id") val subquestionId: Long,
+    @ColumnInfo(name = "card_id") val cardId: Long,
+    val at: Instant,
+    val grade: Int,
+    @ColumnInfo(name = "was_due") val wasDue: Boolean = false,
+    @ColumnInfo(name = "in_workload") val inWorkload: Boolean = false,
+) {
+    /** Converts this review log row into the shared learning core's [ReviewLogEntry]. */
+    fun toCore(): ReviewLogEntry<Long> = ReviewLogEntry(
+        id = id,
+        cardId = cardId,
+        key = subquestionId,
+        at = at,
+        grade = grade,
+        wasDue = wasDue,
+        inWorkload = inWorkload,
+    )
+}

@@ -217,4 +217,19 @@ interface BackupDao {
 
     @Query("SELECT * FROM card_settings")
     fun cardSettings(): List<CardSettings>
+
+    @Query("SELECT * FROM lern_faecher")
+    fun learningSubjects(): List<de.emilyshub.learning.Subject>
+
+    @Query("SELECT * FROM lern_themen")
+    fun learningTopics(): List<de.emilyshub.learning.LearningTopic>
+
+    @Query("SELECT * FROM lern_karten")
+    fun learningCards(): List<de.emilyshub.learning.LearningCard>
+
+    @Query("SELECT * FROM lern_teilfragen")
+    fun learningSubquestions(): List<de.emilyshub.learning.LearningSubquestion>
+
+    @Query("SELECT * FROM lern_protokoll")
+    fun learningReviews(): List<de.emilyshub.learning.LearningReview>
 }

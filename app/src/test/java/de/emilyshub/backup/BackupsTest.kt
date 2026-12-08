@@ -827,7 +827,7 @@ class BackupsTest {
         val reviewBytes = opened.attachments.first()
         assertEquals(reviewBytes.size.toLong(), raw.getLong("review_logs"))
         val reviewJson = JSONObject(String(reviewBytes, Charsets.UTF_8))
-        assertEquals(setOf("card_reviews"), reviewJson.keys().asSequence().toSet())
+        assertEquals(setOf("card_reviews", "lern_protokoll"), reviewJson.keys().asSequence().toSet())
 
         changeEverything()
         restore(file)
@@ -942,6 +942,45 @@ class BackupsTest {
         assertEquals(made, everything())
     }
 
+    @Test
+    fun `lern_protokoll travels in the dedicated review_logs record and restores cleanly`() {
+        val made = someOfEverything()
+        val file = exported()
+
+        val opened = BackupFile.open(file, PASSWORD)
+        val rawContent = JSONObject(String(opened.plaintext, Charsets.UTF_8))
+        assertTrue(rawContent.has("review_logs"))
+        assertFalse(rawContent.getJSONObject("tables").has("lern_protokoll"))
+
+        changeEverything()
+        restore(file)
+
+        assertEquals(made.getValue("lern_faecher"), everything().getValue("lern_faecher"))
+        assertEquals(made.getValue("lern_themen"), everything().getValue("lern_themen"))
+        assertEquals(made.getValue("lern_karten"), everything().getValue("lern_karten"))
+        assertEquals(made.getValue("lern_teilfragen"), everything().getValue("lern_teilfragen"))
+        assertEquals(made.getValue("lern_protokoll"), everything().getValue("lern_protokoll"))
+    }
+
+    @Test
+    fun `a backup of version 73 restores cleanly with empty Lernen tables`() {
+        val made = someOfEverything()
+        val file = exported()
+        val old = sealed(asOf(73, contentOf(file)), attachmentsOf(file))
+
+        changeEverything()
+        restore(old)
+
+        val restored = everything()
+        val added = tablesSince(73)
+        assertEquals(
+            setOf("lern_faecher", "lern_themen", "lern_karten", "lern_teilfragen", "lern_protokoll"),
+            added,
+        )
+        added.forEach { table -> assertTrue("Expected $table empty", restored.getValue(table).isEmpty()) }
+        assertEquals(made - added, restored - added)
+    }
+
     /**
      * Two routines, one with a checklist ticked in part today and its run running, tags, places by WLAN and GPS, to-dos at them, wishes, notes
      * in a folder of a tab and in none, and, unless the data are to be as an app [before19] made them, a to-do coming again, ticked
@@ -1044,6 +1083,48 @@ class BackupsTest {
                 RecurringDraft(
                     BookingKind.Expense, "9,99", rent.id, "Streaming", BookingInterval.Monthly, 5, YearMonth.of(2026, 9),
                     RecurrenceEnd.AfterTimes(12),
+                ),
+            )
+            val ldao = app.testDatabase.learning()
+            val subjectId = ldao.insertSubject(
+                de.emilyshub.learning.Subject(name = "Physiologie", createdAt = app.clock.now),
+            )
+            val topicId = ldao.insertTopic(
+                de.emilyshub.learning.LearningTopic(subjectId = subjectId, name = "Atmung", createdAt = app.clock.now),
+            )
+            val cardId = ldao.insertCard(
+                de.emilyshub.learning.LearningCard(
+                    subjectId = subjectId,
+                    topicId = topicId,
+                    text = "Der normale pH-Wert des arteriellen Blutes liegt bei {{c1::7,35–7,45}}.",
+                    note = "Säure-Basen-Haushalt",
+                    source = "Silbernagl",
+                    edition = "2024",
+                    searchText = "Der normale pH-Wert des arteriellen Blutes liegt bei 7,35–7,45. Säure-Basen-Haushalt Silbernagl 2024",
+                    createdAt = app.clock.now,
+                ),
+            )
+            val subqId = ldao.insertSubquestion(
+                de.emilyshub.learning.LearningSubquestion(
+                    cardId = cardId,
+                    subquestionKey = "c1",
+                    demand = de.emilyshub.learningcore.Demand.Medium,
+                    stability = 3.5,
+                    difficulty = 5.0,
+                    firstReview = LocalDate.parse("2026-10-23"),
+                    lastReview = LocalDate.parse("2026-10-23"),
+                    due = LocalDate.parse("2026-10-27"),
+                    interval = 4,
+                ),
+            )
+            ldao.insertReview(
+                de.emilyshub.learning.LearningReview(
+                    subquestionId = subqId,
+                    cardId = cardId,
+                    at = app.clock.now,
+                    grade = 3,
+                    wasDue = false,
+                    inWorkload = true,
                 ),
             )
         }

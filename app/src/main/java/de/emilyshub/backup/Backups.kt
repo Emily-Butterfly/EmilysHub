@@ -345,6 +345,9 @@ class Backups(
             "runs" to dao::runs, "cards" to dao::cards, "card_reviews" to dao::cardReviews,
             "card_goals" to dao::cardGoals, "card_settings" to dao::cardSettings, "reasons" to dao::reasons,
             "plan_sections" to dao::planSections, "plan_entries" to dao::planEntries,
+            "lern_faecher" to dao::learningSubjects, "lern_themen" to dao::learningTopics,
+            "lern_karten" to dao::learningCards, "lern_teilfragen" to dao::learningSubquestions,
+            "lern_protokoll" to dao::learningReviews,
         )
         check(reads.keys == tables) { "Each table is to be read back: ${tables - reads.keys}" }
         try {

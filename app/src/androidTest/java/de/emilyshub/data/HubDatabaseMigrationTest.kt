@@ -1548,6 +1548,22 @@ class HubDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun `version 73 moves to the current version gaining Lernen tables`() {
+        createAtVersion(73) { db ->
+            db.execSQL("INSERT INTO `settings` (`key`, `value`) VALUES ('theme', 'system')")
+        }
+
+        withMigratedDatabase { database ->
+            assertEquals("system", database.settings().get("theme"))
+            assertTrue(database.learning().allSubjects().isEmpty())
+            val subjectId = database.learning().insertSubject(
+                de.emilyshub.learning.Subject(name = "Physiologie", createdAt = Instant.parse("2026-10-23T06:00:00Z")),
+            )
+            assertEquals("Physiologie", database.learning().subject(subjectId)?.name)
+        }
+    }
+
     /** Every to-do, open or ticked off, with its checklist, tags and places. */
     private suspend fun HubDatabase.allTodos(): List<TodoWithDetails> = todos().observeOpenOrDoneSince(Instant.EPOCH).first()
 

@@ -125,7 +125,7 @@ class BackupContent(
         const val MAX_REVIEW_LOGS_BYTES = 64 * 1024 * 1024
 
         /** Append-only review-log tables carried in the [REVIEW_LOGS] record when non-empty (ADR 0006). */
-        internal val REVIEW_LOG_TABLES = setOf("card_reviews")
+        internal val REVIEW_LOG_TABLES = setOf("card_reviews", "lern_protokoll")
 
         /**
          * Read strictly: a key missing or unknown, or a value of another type, counts as damage, as does nesting deeper

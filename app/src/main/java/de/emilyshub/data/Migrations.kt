@@ -1032,3 +1032,57 @@ val MIGRATION_72_73 = object : Migration(72, 73) {
         )
     }
 }
+
+/**
+ * 73 → 74: Lernen under Sonstiges (CONTEXT.md; ADR 0005; ADR 0006; #197): subjects (`lern_faecher`), topics
+ * (`lern_themen`), cards (`lern_karten`), individually scheduled subquestions (`lern_teilfragen`), and review logs
+ * (`lern_protokoll`).
+ */
+val MIGRATION_73_74 = object : Migration(73, 74) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `lern_faecher` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`name` TEXT NOT NULL, `archived` INTEGER NOT NULL, `new_per_day` INTEGER NOT NULL, " +
+                "`created_at` TEXT NOT NULL)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `lern_themen` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`subject_id` INTEGER NOT NULL, `name` TEXT NOT NULL, `done` INTEGER NOT NULL, " +
+                "`created_at` TEXT NOT NULL, FOREIGN KEY(`subject_id`) REFERENCES `lern_faecher`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE)",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_lern_themen_subject_id` ON `lern_themen` (`subject_id`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `lern_karten` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`subject_id` INTEGER NOT NULL, `topic_id` INTEGER, `kind` TEXT NOT NULL, `text` TEXT NOT NULL, " +
+                "`note` TEXT NOT NULL, `quelle` TEXT NOT NULL, `stand` TEXT NOT NULL, `search_text` TEXT NOT NULL, " +
+                "`created_at` TEXT NOT NULL, " +
+                "FOREIGN KEY(`subject_id`) REFERENCES `lern_faecher`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE, " +
+                "FOREIGN KEY(`topic_id`) REFERENCES `lern_themen`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL)",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_lern_karten_subject_id` ON `lern_karten` (`subject_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_lern_karten_topic_id` ON `lern_karten` (`topic_id`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `lern_teilfragen` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`card_id` INTEGER NOT NULL, `schluessel` TEXT NOT NULL, `anspruch` TEXT NOT NULL, " +
+                "`active` INTEGER NOT NULL, `stability` REAL, `difficulty` REAL, `first_review` TEXT, " +
+                "`last_review` TEXT, `due` TEXT, `interval` INTEGER, " +
+                "FOREIGN KEY(`card_id`) REFERENCES `lern_karten`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_lern_teilfragen_card_id` ON `lern_teilfragen` (`card_id`)")
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_lern_teilfragen_card_id_schluessel` " +
+                "ON `lern_teilfragen` (`card_id`, `schluessel`)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `lern_protokoll` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`teilfrage_id` INTEGER NOT NULL, `card_id` INTEGER NOT NULL, `at` TEXT NOT NULL, " +
+                "`grade` INTEGER NOT NULL, `was_due` INTEGER NOT NULL, `in_workload` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`teilfrage_id`) REFERENCES `lern_teilfragen`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE, " +
+                "FOREIGN KEY(`card_id`) REFERENCES `lern_karten`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_lern_protokoll_teilfrage_id` ON `lern_protokoll` (`teilfrage_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_lern_protokoll_card_id` ON `lern_protokoll` (`card_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_lern_protokoll_at` ON `lern_protokoll` (`at`)")
+    }
+}
