@@ -1622,7 +1622,7 @@ class HubDatabaseMigrationTest {
     @Test
     fun `version 74 moves to version 75 gaining Lernen tables`() {
         createAtVersion(74) { db ->
-            db.execSQL("INSERT INTO `settings` (`key`, `value`) VALUES ('theme', 'system')")
+            db.execSQL("INSERT INTO `settings` (`name`, `value`) VALUES ('theme', 'system')")
         }
 
         withMigratedDatabase { database ->
