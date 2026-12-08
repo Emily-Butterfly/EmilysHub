@@ -129,6 +129,7 @@ fun TodayScreen(
     onTrack: (DueRoutine) -> Unit = {},
     onOpenWeekReview: (ReviewWeek) -> Unit = {},
     onPractise: (languageId: Long) -> Unit = {},
+    onPractiseLearning: (subjectId: Long) -> Unit = {},
     capture: @Composable () -> Unit = {},
     energyBudget: Int? = null,
     entryButton: OpensTracking? = null,
@@ -155,7 +156,7 @@ fun TodayScreen(
         }
     }
     val unrest: () -> Unit = { scope.launchNow { heute.unrest(today) } }
-    val onHeute = remember(heute, scope, snackbar, tickedMessage, movedMessage, undoLabel, today, onOpenTodo, onOpenRoutine, onStartRun, onPractise, onTrack) {
+    val onHeute = remember(heute, scope, snackbar, tickedMessage, movedMessage, undoLabel, today, onOpenTodo, onOpenRoutine, onStartRun, onPractise, onPractiseLearning, onTrack) {
         OnHeute(
             today = today,
             // Ticked off, it goes to what is over; the bar brings it back.
@@ -175,6 +176,7 @@ fun TodayScreen(
             openRoutine = onOpenRoutine,
             startRun = onStartRun,
             practise = onPractise,
+            practiseLearning = onPractiseLearning,
             track = onTrack,
         )
     }
@@ -501,6 +503,7 @@ private class OnHeute(
     val openRoutine: (Long) -> Unit,
     val startRun: (DueRoutine) -> Unit,
     val practise: (languageId: Long) -> Unit,
+    val practiseLearning: (subjectId: Long) -> Unit = {},
     val track: (DueRoutine) -> Unit,
 )
 
@@ -542,6 +545,9 @@ private fun RoutineEntry(entry: TodayEntry.OfRoutine, today: LocalDate, act: Act
                 }
                 routine.vocabulary?.let { language ->
                     MoreMenuItem(stringResource(R.string.cards_practice), close) { onHeute.practise(language.languageId) }
+                }
+                routine.learning?.let { subject ->
+                    MoreMenuItem(stringResource(R.string.learning_practise), close) { onHeute.practiseLearning(subject.subjectId) }
                 }
                 MoreMenuItem(stringResource(R.string.entry_open), close) { onHeute.openRoutine(routine.routineId) }
             }
@@ -732,6 +738,7 @@ private fun DueRoutineRow(
             )
             routine.endsOn?.let { endText(RecurrenceEnd.OnDate(it))?.let { until -> Hint(until) } }
             routine.vocabulary?.let { Hint(stringResource(R.string.today_by_vocabulary, it.name)) }
+            routine.learning?.let { Hint(stringResource(R.string.today_by_learning, it.name)) }
             PriorityNote(routine.priority)
             // Due elsewhere: it pops up on arrival at one of its places (SPEC.md §4).
             if (routine.waitingFor.isNotEmpty()) {

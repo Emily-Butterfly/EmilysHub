@@ -249,6 +249,7 @@ private fun SystemFollowsDesign(activity: ComponentActivity, design: Design, dar
 private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: () -> Unit) {
     // A day's workload of cards done at its limit does its routines, also without an answer (SPEC.md §15; #156).
     WorkloadsDoneWhileShown(hub.flashcards.workloads, hub.day)
+    de.emilyshub.ui.today.LearningWorkloadsDoneWhileShown(hub.learning, hub.day)
     // Saves to its end by itself, though the shell is gone meanwhile behind the lock (AppSettings).
     val scope = rememberCoroutineScope()
     var current by rememberSaveable { mutableStateOf(TopLevelDestination.Today) }
@@ -414,6 +415,7 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
                     tags = hub.tags,
                     notes = hub.notes,
                     languages = hub.languages,
+                    learning = hub.learning,
                     target = top.target,
                     onClose = back,
                     onOpenNote = openNote,
@@ -594,7 +596,7 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
                     onBack = back,
                 )
                 is Destination.RoutineEditor -> RoutineEditorScreen(
-                    hub.routines, hub.day, hub.wishes, hub.tags, hub.places, hub.notes, hub.inbox, hub.languages, top.target, hub.toneCollection,
+                    hub.routines, hub.day, hub.wishes, hub.tags, hub.places, hub.notes, hub.inbox, hub.languages, hub.learning, top.target, hub.toneCollection,
                     onClose = back, onOpenNote = openNote, onNewPlace = newPlace,
                 )
                 is Destination.Run -> RunScreen(hub.runs, hub.day, top.occurrenceId, top.routineId, onClose = back)
@@ -726,6 +728,7 @@ private fun TopLevelScaffold(
                         }
                         if (moreOpen == MoreEntry.Learning) {
                             de.emilyshub.ui.learning.LearningMenu(
+                                learning = hub.learning,
                                 onManageSubjects = { open(Destination.LearningSubjectList) },
                                 onManageKeywords = { open(Destination.LearningKeywordList) },
                             )
@@ -748,8 +751,13 @@ private fun TopLevelScaffold(
                                 onSlideshow = { open(Destination.Slideshow) },
                             )
                         }
-                        // On Heute, not yesterday, practising the cards while some are open today, left of the "€" (SPEC.md §1; #158).
+                        // On Heute, not yesterday: compact Lernen button left of Sprachen vocabulary button (#199, #158).
                         if (current == TopLevelDestination.Today && !yesterday) {
+                            de.emilyshub.ui.today.PractiseLearningButton(
+                                hub.learning,
+                                hub.day,
+                                onPractise = { open(Destination.LearningPractice(it)) },
+                            )
                             PractiseCardsButton(hub.flashcards, hub.day, onPractise = { open(Destination.Practice(it)) })
                         }
                         // On Heute a small "€" for the household book, beside the flame (SPEC.md §1).
@@ -829,6 +837,7 @@ private fun TopLevelScaffold(
                     onTrack = { track(it.occurrenceId) },
                     onOpenWeekReview = { open(Destination.WeekReview(it)) },
                     onPractise = { open(Destination.Practice(it)) },
+                    onPractiseLearning = { open(Destination.LearningPractice(it)) },
                     energyBudget = hub.settings.current?.energyBudget,
                     entryButton = rememberEntryButton(hub.day, hub.settings.current?.savedEntries ?: SavedEntries()),
                     onOpenEntry = trackEntry,
@@ -872,6 +881,7 @@ private fun TopLevelScaffold(
                     onOpenRoutine = { openRoutine(RoutineEditorTarget.Edit(it)) },
                     onOpenExam = { exam -> open(Destination.LanguagePage(exam.languageId, exam.id)) },
                     onOpenCards = { languageId -> open(Destination.LanguagePage(languageId, cards = true)) },
+                    onOpenLearningSubject = { subjectId -> open(Destination.LearningSubjectPage(subjectId)) },
                     onCreate = { openWish(WishEditorTarget.New()) },
                     onOpenReview = { open(Destination.WishReview) },
                 )

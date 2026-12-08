@@ -119,6 +119,7 @@ fun RoutineEditorScreen(
     notes: Notes,
     inbox: Inbox,
     languages: Languages,
+    learning: de.emilyshub.learning.Learning,
     target: RoutineEditorTarget,
     tones: ToneCollection,
     onClose: () -> Unit,
@@ -275,10 +276,11 @@ fun RoutineEditorScreen(
             }
             ChecklistFields(draft.checklist, onChange = { draft = draft.copy(checklist = it) }, withMinutes = true)
             val offeredLanguages = rememberOfferedLanguages(languages)
+            val offeredSubjects = de.emilyshub.ui.learning.rememberOfferedSubjects(learning)
             MoreOptions(
                 expanded = moreOptions,
                 onExpandedChange = { moreOptions = it },
-                summary = optionsSet(cleaned, places, wishes, offeredLanguages),
+                summary = optionsSet(cleaned, places, wishes, offeredLanguages, offeredSubjects),
                 available = stringResource(R.string.more_options_routine),
             ) {
                 OutlinedTextField(
@@ -312,6 +314,11 @@ fun RoutineEditorScreen(
                 if (draft.goalId != null) TargetFields(draft.target, onChange = { draft = draft.copy(target = it) })
                 CouplingField(routines, routineId, draft.times.size, draft.coupledWith, onChange = { draft = draft.copy(coupledWith = it) })
                 VocabularyField(offeredLanguages, draft.vocabularyLanguageId, onChange = { draft = draft.copy(vocabularyLanguageId = it) })
+                de.emilyshub.ui.learning.LearningSubjectField(
+                    offered = offeredSubjects,
+                    selected = draft.learningSubjectId,
+                    onChange = { draft = draft.copy(learningSubjectId = it) },
+                )
                 OnRestDaysField(draft.onRestDays, onChange = { draft = draft.copy(onRestDays = it) })
                 OpensTrackingField(draft.opensTracking, onChange = { draft = draft.copy(opensTracking = it) })
                 FollowUpFields(draft.followUps, onChange = { draft = draft.copy(followUps = it) })
@@ -358,7 +365,13 @@ private val UNFOLDED = setOf(
 
 /** What under "Mehr Optionen" differs from a new routine, in the order of its fields. */
 @Composable
-private fun optionsSet(draft: RoutineDraft, places: Places, wishes: Wishes, languages: List<Language>): List<String> = listOfNotNull(
+private fun optionsSet(
+    draft: RoutineDraft,
+    places: Places,
+    wishes: Wishes,
+    languages: List<Language>,
+    subjects: List<de.emilyshub.learning.Subject>,
+): List<String> = listOfNotNull(
     stringResource(R.string.option_description).takeIf { InputText.isVisible(draft.description) },
     priorityOption(draft.priority),
     energyOption(draft.energy),
@@ -367,6 +380,7 @@ private fun optionsSet(draft: RoutineDraft, places: Places, wishes: Wishes, lang
     goalOption(wishes, draft.goalId),
     draft.coupledWith.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.option_coupled, it, it) },
     languages.find { it.id == draft.vocabularyLanguageId }?.let { stringResource(R.string.option_vocabulary, it.name) },
+    subjects.find { it.id == draft.learningSubjectId }?.let { stringResource(R.string.option_learning, it.name) },
     stringResource(R.string.option_on_rest_days).takeIf { draft.onRestDays },
     draft.opensTracking?.let { stringResource(R.string.option_opens_tracking, stringResource(it.label)) },
     when {

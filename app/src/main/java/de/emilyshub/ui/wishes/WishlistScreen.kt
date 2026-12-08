@@ -79,6 +79,7 @@ fun WishlistScreen(
     onOpenRoutine: (Long) -> Unit,
     onOpenExam: (GoalExam) -> Unit,
     onOpenCards: (languageId: Long) -> Unit,
+    onOpenLearningSubject: (subjectId: Long) -> Unit = {},
     onCreate: () -> Unit,
     onOpenReview: () -> Unit,
 ) {
@@ -97,7 +98,11 @@ fun WishlistScreen(
             goal.todos.map { TreeLine.OfTodo(it, depth + 1) } +
             goal.routines.map { TreeLine.OfRoutine(it, depth + 1) } +
             goal.exams.map { TreeLine.OfExam(it, depth + 1) } +
-            listOfNotNull(goal.cards?.let { TreeLine.OfCards(it, depth + 1) })
+            listOfNotNull(
+                goal.cards?.let { TreeLine.OfCards(it, depth + 1) },
+                goal.learningExam?.let { TreeLine.OfLearningExam(it, depth + 1) },
+                goal.learningCards?.let { TreeLine.OfLearningCards(it, depth + 1) },
+            )
     } else {
         emptyList()
     }
@@ -151,6 +156,10 @@ fun WishlistScreen(
                                 RoutinePartRow(line.routine, line.depth, onClick = { onOpenRoutine(line.routine.id) })
                             is TreeLine.OfExam -> ExamPartRow(line.exam, line.depth, onClick = { onOpenExam(line.exam) })
                             is TreeLine.OfCards -> CardsPartRow(line.cards, line.depth, onClick = { onOpenCards(line.cards.languageId) })
+                            is TreeLine.OfLearningExam ->
+                                LearningExamPartRow(line.exam, line.depth, onClick = { onOpenLearningSubject(line.exam.subjectId) })
+                            is TreeLine.OfLearningCards ->
+                                LearningCardsPartRow(line.cards, line.depth, onClick = { onOpenLearningSubject(line.cards.subjectId) })
                         }
                     }
                 }
@@ -197,6 +206,14 @@ private sealed interface TreeLine {
 
     data class OfCards(val cards: GoalCards, val depth: Int) : TreeLine {
         override val key get() = "cards ${cards.goalId}"
+    }
+
+    data class OfLearningExam(val exam: de.emilyshub.wishes.GoalLearningExam, val depth: Int) : TreeLine {
+        override val key get() = "learning_exam ${exam.goalId}_${exam.id}"
+    }
+
+    data class OfLearningCards(val cards: de.emilyshub.wishes.GoalLearningCards, val depth: Int) : TreeLine {
+        override val key get() = "learning_cards ${cards.goalId}"
     }
 }
 
@@ -295,6 +312,33 @@ private fun ExamPartRow(exam: GoalExam, depth: Int, onClick: () -> Unit) {
 private fun CardsPartRow(cards: GoalCards, depth: Int, onClick: () -> Unit) {
     ListItem(
         headlineContent = { Text(stringResource(R.string.goal_cards_line, cards.language, grouped(cards.sure), grouped(cards.count))) },
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .padding(start = treeIndent(depth, INDENT)),
+    )
+}
+
+@Composable
+private fun LearningExamPartRow(exam: de.emilyshub.wishes.GoalLearningExam, depth: Int, onClick: () -> Unit) {
+    val state = if (exam.taken) {
+        stringResource(R.string.goal_exam_taken)
+    } else {
+        stringResource(R.string.goal_exam_topics, exam.ticked, exam.topics)
+    }
+    ListItem(
+        headlineContent = { Text(stringResource(R.string.goal_exam, exam.title, state)) },
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .padding(start = treeIndent(depth, INDENT)),
+    )
+}
+
+@Composable
+private fun LearningCardsPartRow(cards: de.emilyshub.wishes.GoalLearningCards, depth: Int, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = {
+            Text(stringResource(R.string.goal_learning_cards_line, cards.subject, grouped(cards.sure), grouped(cards.count)))
+        },
         modifier = Modifier
             .clickable(onClick = onClick)
             .padding(start = treeIndent(depth, INDENT)),

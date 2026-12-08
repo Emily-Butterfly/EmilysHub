@@ -129,6 +129,13 @@ private fun DoneLines(done: DoneInWeek) {
         )
         Line(stringResource(R.string.week_review_languages, parts.joinToString(" · ")))
     }
+    done.learning?.let { learning ->
+        val parts = listOfNotNull(
+            learning.daysPractised.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.week_review_practised, it, it) },
+            learning.newlySure.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.week_review_learning_sure, it, it) },
+        )
+        Line(stringResource(R.string.week_review_learning, parts.joinToString(" · ")))
+    }
     done.expensesCents?.let { Line(stringResource(R.string.week_review_expenses, Money.format(it))) }
     done.restDays.takeIf { it > 0 }?.let { Line(pluralStringResource(R.plurals.week_review_rest_days, it, it)) }
 }

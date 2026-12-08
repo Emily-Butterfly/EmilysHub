@@ -56,14 +56,19 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flatMapLatest
 
 /**
- * Top-bar menu for **Lernen** under Sonstiges (#197, #198): opens subject management and **Schlagwörter** management.
+ * Top-bar menu for **Lernen** under Sonstiges (#197, #198, #199): opens subject management, **Schlagwörter**
+ * management, and the overall Lernen daily limit after a break (strictly separate from Sprachen).
  */
 @Composable
 fun LearningMenu(
+    learning: Learning,
     onManageSubjects: () -> Unit,
     onManageKeywords: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var settingLimit by rememberSaveable { mutableStateOf(false) }
+    val overall by remember(learning) { learning.observeOverallLimit() }.collectAsState(initial = null)
+    val scope = rememberCoroutineScope()
     Box {
         IconButton(onClick = { expanded = true }) {
             Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.learning_more_options))
@@ -83,7 +88,32 @@ fun LearningMenu(
                     onManageKeywords()
                 },
             )
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        overall?.let { stringResource(R.string.learning_limit_overall_value, it) }
+                            ?: stringResource(R.string.learning_limit_overall_none_value),
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    settingLimit = true
+                },
+            )
         }
+    }
+    if (settingLimit) {
+        LearningLimitDialog(
+            title = R.string.learning_limit_overall,
+            text = R.string.learning_limit_overall_text,
+            current = overall,
+            range = de.emilyshub.learning.LearningDailyLimits.OVERALL,
+            onConfirm = { limit ->
+                settingLimit = false
+                scope.launchNow { learning.setOverallLimit(limit) }
+            },
+            onDismiss = { settingLimit = false },
+        )
     }
 }
 
@@ -215,7 +245,11 @@ internal fun SubjectWorkloadLine(
             )
             workload.done -> {
                 Text(
-                    text = stringResource(R.string.learning_done_today),
+                    text = if (workload.waiting > 0) {
+                        stringResource(R.string.learning_done_today_waiting, workload.waiting)
+                    } else {
+                        stringResource(R.string.learning_done_today)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -229,6 +263,7 @@ internal fun SubjectWorkloadLine(
                 val counts = buildList {
                     if (workload.dueCount > 0) add(stringResource(R.string.learning_due_count, workload.dueCount))
                     if (workload.newCount > 0) add(stringResource(R.string.learning_new_count, workload.newCount))
+                    if (workload.waiting > 0) add(stringResource(R.string.learning_waiting, workload.waiting))
                 }.joinToString(" · ")
                 Text(
                     text = counts,

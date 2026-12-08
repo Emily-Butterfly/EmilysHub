@@ -105,6 +105,7 @@ fun WishEditorScreen(
     tags: Tags,
     notes: Notes,
     languages: Languages,
+    learning: de.emilyshub.learning.Learning,
     target: WishEditorTarget,
     onClose: () -> Unit,
     onOpenNote: (Long) -> Unit,
@@ -289,6 +290,20 @@ fun WishEditorScreen(
                 invalid = WishProblem.CardCountOutOfRange in problems && (draft.cardCount.isNotBlank() || showMissingTitle),
                 onLanguageChange = { draft = draft.copy(cardLanguageId = it) },
                 onCountChange = { draft = draft.copy(cardCount = it) },
+            )
+            de.emilyshub.ui.learning.LearningExamGoalField(
+                offered = de.emilyshub.ui.learning.rememberOfferedLearningExams(learning),
+                selectedExamId = draft.learningExamId,
+                onChange = { draft = draft.copy(learningExamId = it) },
+            )
+            de.emilyshub.ui.learning.LearningCardsGoalField(
+                offered = de.emilyshub.ui.learning.rememberOfferedSubjects(learning),
+                subjectId = draft.learningCardsSubjectId,
+                count = draft.learningCardsCount,
+                invalid = WishProblem.LearningCardCountOutOfRange in problems &&
+                    (draft.learningCardsCount.isNotBlank() || showMissingTitle),
+                onSubjectChange = { draft = draft.copy(learningCardsSubjectId = it) },
+                onCountChange = { draft = draft.copy(learningCardsCount = it) },
             )
             if (wishId != null) {
                 LinkedNotes(notes, NoteLink.Goal(wishId), onOpen = onOpenNote)

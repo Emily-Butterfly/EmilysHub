@@ -146,6 +146,7 @@ fun SubjectPageScreen(
     var keywordsTopic by remember { mutableStateOf<LearningTopic?>(null) }
     var deletingTopic by remember { mutableStateOf<LearningTopic?>(null) }
     var subjectMenuOpen by remember { mutableStateOf(false) }
+    var settingLimit by rememberSaveable { mutableStateOf(false) }
     var pickedLearningFile by remember { mutableStateOf<LearningFile?>(null) }
     val scope = rememberCoroutineScope()
     val pickLearningFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -180,6 +181,20 @@ fun SubjectPageScreen(
                                     onOpenGenerators()
                                 },
                             )
+                            if (!archived) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            subject?.dailyLimit?.let { stringResource(R.string.learning_limit_subject_value, it) }
+                                                ?: stringResource(R.string.learning_limit_subject_none_value),
+                                        )
+                                    },
+                                    onClick = {
+                                        subjectMenuOpen = false
+                                        settingLimit = true
+                                    },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.learning_file_sync)) },
                                 onClick = {
@@ -302,6 +317,20 @@ fun SubjectPageScreen(
         else -> LearningFileRefusedDialog(
             file = file,
             onDismiss = { pickedLearningFile = null },
+        )
+    }
+
+    if (settingLimit) {
+        LearningLimitDialog(
+            title = R.string.learning_limit_subject,
+            text = R.string.learning_limit_subject_text,
+            current = subject?.dailyLimit,
+            range = de.emilyshub.learning.LearningDailyLimits.PER_SUBJECT,
+            onConfirm = { limit ->
+                settingLimit = false
+                scope.launchNow { learning.setSubjectDailyLimit(subjectId, limit) }
+            },
+            onDismiss = { settingLimit = false },
         )
     }
 

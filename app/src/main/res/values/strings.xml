@@ -2819,4 +2819,29 @@
     <string name="note_selection_to_learning_card">Als Lernkarte übernehmen</string>
     <string name="note_pick_learning_subject_title">Fach für Lernkarte wählen</string>
     <string name="note_pick_learning_subject_empty">Es gibt noch kein aktives Fach in Lernen.</string>
+    <string name="today_practise_learning">Lernen üben</string>
+    <string name="today_by_learning">durch Lernen: %1$s</string>
+    <string name="routine_learning">Erledigt durch Lernen</string>
+    <string name="routine_learning_hint">Ist das Tagespensum des Fachs geschafft, ist die Routine heute erledigt.</string>
+    <string name="option_learning">durch Lernen: %1$s</string>
+    <string name="wish_learning_exam">Prüfung (Lernen)</string>
+    <string name="wish_learning_exam_none">Keine</string>
+    <string name="wish_learning_cards">Lernziel (Lernen)</string>
+    <string name="wish_learning_cards_count">Sichere Teilfragen</string>
+    <string name="goal_learning_cards_line">Lernen: %1$s · %2$s von %3$s sicher</string>
+    <string name="week_review_learning">Lernen: %1$s</string>
+    <plurals name="week_review_learning_sure">
+        <item quantity="one">%d Teilfrage neu sicher</item>
+        <item quantity="other">%d Teilfragen neu sicher</item>
+    </plurals>
+    <string name="learning_waiting">%1$d warten</string>
+    <string name="learning_done_today_waiting">Für heute geschafft · %1$d warten</string>
+    <string name="learning_limit_subject">Höchstens Teilfragen am Tag</string>
+    <string name="learning_limit_subject_value">Höchstens Teilfragen am Tag: %1$d</string>
+    <string name="learning_limit_subject_none_value">Höchstens Teilfragen am Tag: ohne Grenze</string>
+    <string name="learning_limit_subject_text">Nach einer Pause verteilt die Grenze, was fällig ist, auf mehrere Tage, das am längsten Fällige zuerst. Ist sie erreicht, ist das Tagespensum geschafft; solange mehr wartet, kommen keine neuen Teilfragen.</string>
+    <string name="learning_limit_overall">Höchstens Teilfragen am Tag, alle Fächer</string>
+    <string name="learning_limit_overall_value">Höchstens Teilfragen am Tag, alle Fächer: %1$d</string>
+    <string name="learning_limit_overall_none_value">Höchstens Teilfragen am Tag, alle Fächer: ohne Grenze</string>
+    <string name="learning_limit_overall_text">Die Grenze über alle Fächer in Lernen teilt sich nach dem, was in jedem Fach fällig ist. Sie bleibt vollständig getrennt von Sprachen. Hat ein Fach auch eine eigene Grenze, gilt die kleinere.</string>
 </resources>
