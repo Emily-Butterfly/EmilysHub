@@ -13,6 +13,8 @@ import de.emilyshub.learningcore.Stuck
 import de.emilyshub.learningcore.Subquestion
 import de.emilyshub.learningcore.SubquestionPlan
 import de.emilyshub.learningcore.SubquestionWorkload
+import de.emilyshub.learningcore.generator.GeneratorRegistry
+import de.emilyshub.learningcore.generator.GeneratorRule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -243,6 +245,8 @@ data class LearningPrompt(
 ) : Serializable {
     val key: Long get() = subquestion.id
     val demand: Demand get() = subquestion.demand
+    val isGenerator: Boolean get() = card.kind == LearningCard.KIND_GENERATOR
+    val generatorRule: GeneratorRule? get() = if (isGenerator) GeneratorRegistry.byId(subquestion.subquestionKey) else null
     val promptText: String get() = ClozeText.prompt(card.text, subquestion.subquestionKey)
     val revealedSegments: List<ClozeSegment> get() = ClozeText.revealed(card.text, subquestion.subquestionKey)
     val answers: List<String> get() = ClozeText.answersFor(card.text, subquestion.subquestionKey)
@@ -258,6 +262,9 @@ sealed interface LearningSelection : Serializable {
 
     /** All active Teilfragen matching a **Schlagwort** (**Schlagwort üben**), cross-subject, outside the Tagespensum. */
     data class Keyword(val keywordId: Long) : LearningSelection
+
+    /** A single generator rule level (**Generator üben**), outside the Tagespensum. */
+    data class Generator(val subquestionId: Long) : LearningSelection
 
     /** Teilfragen answered "Nochmal" today (**Nicht gewusste üben**). */
     data object Missed : LearningSelection
@@ -969,6 +976,9 @@ class Learning(
                 is LearningSelection.Topic -> topics.firstOrNull { it.id == selection.topicId }?.name
                 is LearningSelection.Exam -> exams.firstOrNull { it.id == selection.examId }?.name
                 is LearningSelection.Keyword -> keywords.firstOrNull { it.id == selection.keywordId }?.name
+                is LearningSelection.Generator -> subById[selection.subquestionId]?.let { sub ->
+                    GeneratorRegistry.byId(sub.subquestionKey)?.title ?: cardsById[sub.cardId]?.text
+                }
                 LearningSelection.Missed, null -> null
             }
 
@@ -1011,6 +1021,12 @@ class Learning(
                         }
                         .map { it.toCore() }
                     SubquestionWorkload.ofSelection(kwSubs, askedInRound, today)
+                }
+                is LearningSelection.Generator -> {
+                    val genSubs = activeSubs
+                        .filter { it.id == selection.subquestionId }
+                        .map { it.toCore() }
+                    SubquestionWorkload.ofSelection(genSubs, askedInRound, today)
                 }
                 LearningSelection.Missed -> SubquestionWorkload.ofMissed(missedAll, askedInRound)
             }
@@ -1158,6 +1174,12 @@ class Learning(
         val today = now.atZone(clock.zone).toLocalDate()
         db.withTransaction {
             val sub = dao.subquestion(subquestionId) ?: return@withTransaction null
+            val card = dao.card(sub.cardId)
+            val origin = if (card?.kind == LearningCard.KIND_GENERATOR) {
+                LearningReview.ORIGIN_GENERATOR
+            } else {
+                LearningReview.ORIGIN_CARD
+            }
             val previousPlan = sub.plan
             val wasDue = previousPlan.dueOn(today)
             val nextPlan = previousPlan.answered(rating, today, countsAsNew = inWorkload)
@@ -1170,6 +1192,7 @@ class Learning(
                     grade = rating.grade,
                     wasDue = wasDue,
                     inWorkload = inWorkload,
+                    origin = origin,
                 ),
             )
             LearningAnswerRecord(
@@ -1190,6 +1213,107 @@ class Learning(
             dao.updateSubquestion(sub.withPlan(record.previousPlan))
             dao.deleteReview(record.reviewId)
         }
+    }
+
+    // --- Generators (#208) ---
+
+    /**
+     * Activates generator rule [ruleId] inside [subjectId] as a single FSRS-scheduled **Teilfrage** (0 bytes of stored
+     * task instances). Idempotent: re-activates if previously deactivated, preserving existing FSRS state and protocol.
+     * Returns the **Teilfrage** id, or `null` if [ruleId] is unknown.
+     */
+    suspend fun activateGenerator(subjectId: Long, ruleId: String): Long? = withContext(io) {
+        val rule = GeneratorRegistry.byId(ruleId) ?: return@withContext null
+        val db = database()
+        val dao = db.learning()
+        val now = clock.instant()
+        val key = "generator:${rule.id}"
+        db.withTransaction {
+            val existingCard = dao.cardsOf(subjectId).firstOrNull {
+                it.kind == LearningCard.KIND_GENERATOR && it.learnKey == key
+            }
+            val cardId = if (existingCard != null) {
+                if (existingCard.archived || existingCard.source != rule.source || existingCard.edition != rule.edition) {
+                    dao.updateCard(
+                        existingCard.copy(
+                            text = rule.title,
+                            note = rule.subtitle,
+                            source = rule.source,
+                            edition = rule.edition,
+                            searchText = "${rule.title} ${rule.subtitle}",
+                            archived = false,
+                        ),
+                    )
+                }
+                existingCard.id
+            } else {
+                dao.insertCard(
+                    LearningCard(
+                        subjectId = subjectId,
+                        topicId = null,
+                        kind = LearningCard.KIND_GENERATOR,
+                        text = rule.title,
+                        note = rule.subtitle,
+                        source = rule.source,
+                        edition = rule.edition,
+                        searchText = "${rule.title} ${rule.subtitle}",
+                        createdAt = now,
+                        learnKey = key,
+                        archived = false,
+                    ),
+                )
+            }
+            val existingSub = dao.subquestionsOfCard(cardId).firstOrNull { it.subquestionKey == rule.id }
+            if (existingSub != null) {
+                if (!existingSub.active) {
+                    dao.updateSubquestion(existingSub.copy(active = true))
+                }
+                existingSub.id
+            } else {
+                dao.insertSubquestion(
+                    LearningSubquestion(
+                        cardId = cardId,
+                        subquestionKey = rule.id,
+                        demand = rule.demand,
+                        active = true,
+                    ),
+                )
+            }
+        }
+    }
+
+    /**
+     * Deactivates generator rule [ruleId] inside [subjectId] by archiving its card, preserving FSRS state and
+     * historical `lern_protokoll` rows.
+     */
+    suspend fun deactivateGenerator(subjectId: Long, ruleId: String) = withContext(io) {
+        val db = database()
+        val dao = db.learning()
+        val key = "generator:$ruleId"
+        val existingCard = dao.cardsOf(subjectId).firstOrNull {
+            it.kind == LearningCard.KIND_GENERATOR && it.learnKey == key
+        } ?: return@withContext
+        if (!existingCard.archived) {
+            dao.updateCard(existingCard.copy(archived = true))
+        }
+    }
+
+    /**
+     * Observes active generator **Teilfragen** in [subjectId], keyed by [GeneratorRule.id].
+     */
+    fun observeGeneratorStatus(subjectId: Long): Flow<Map<String, LearningSubquestion>> {
+        val dao = database().learning()
+        return combine(
+            dao.observeCards(subjectId),
+            dao.observeSubquestionsOfSubject(subjectId),
+        ) { cards, subquestions ->
+            val activeGenCardIds = cards
+                .filter { !it.archived && it.kind == LearningCard.KIND_GENERATOR }
+                .mapTo(mutableSetOf()) { it.id }
+            subquestions
+                .filter { it.active && it.cardId in activeGenCardIds }
+                .associateBy { it.subquestionKey }
+        }.flowOn(io)
     }
 
     /** Archives or unarchives a single card, keeping its FSRS state and historical review logs intact. */
@@ -1487,6 +1611,7 @@ class Learning(
         val duplicateKeys = read.duplicate.mapTo(mutableSetOf()) { InputText.comparable(it.id) }
         val missingInFile = existingCards.filter { card ->
             !card.archived &&
+                card.kind != LearningCard.KIND_GENERATOR &&
                 card.learnKey != null &&
                 InputText.comparable(card.learnKey) !in fileKeys &&
                 InputText.comparable(card.learnKey) !in duplicateKeys

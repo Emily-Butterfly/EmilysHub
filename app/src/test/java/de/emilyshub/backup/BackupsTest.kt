@@ -1111,6 +1111,21 @@ class BackupsTest {
         assertEquals(made, restored)
     }
 
+    @Test
+    fun `a backup of version 78 restores cleanly with card origin on lern_protokoll`() {
+        val made = someOfEverything()
+        val file = exported()
+        val old = sealed(asOf(78, contentOf(file)), attachmentsOf(file))
+
+        changeEverything()
+        restore(old)
+
+        val restored = everything()
+        val reviews = runBlocking { app.testDatabase.backup().learningReviews() }
+        assertTrue(reviews.all { it.origin == de.emilyshub.learning.LearningReview.ORIGIN_CARD })
+        assertEquals(made, restored)
+    }
+
     /**
      * Two routines, one with a checklist ticked in part today and its run running, tags, places by WLAN and GPS, to-dos at them, wishes, notes
      * in a folder of a tab and in none, and, unless the data are to be as an app [before19] made them, a to-do coming again, ticked

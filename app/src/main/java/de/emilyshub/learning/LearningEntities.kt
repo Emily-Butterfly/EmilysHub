@@ -137,6 +137,7 @@ data class LearningCard(
 ) {
     companion object {
         const val KIND_CLOZE = "cloze"
+        const val KIND_GENERATOR = "generator"
         const val KEY_MAX = 200
         const val TEXT_MAX = 10_000
         const val NOTE_MAX = 10_000
@@ -241,6 +242,7 @@ data class LearningReview(
     val grade: Int,
     @ColumnInfo(name = "was_due") val wasDue: Boolean = false,
     @ColumnInfo(name = "in_workload") val inWorkload: Boolean = false,
+    @ColumnInfo(name = "origin", defaultValue = "'card'") val origin: String = ORIGIN_CARD,
 ) {
     /** Converts this review log row into the shared learning core's [ReviewLogEntry]. */
     fun toCore(): ReviewLogEntry<Long> = ReviewLogEntry(
@@ -252,6 +254,11 @@ data class LearningReview(
         wasDue = wasDue,
         inWorkload = inWorkload,
     )
+
+    companion object {
+        const val ORIGIN_CARD = "card"
+        const val ORIGIN_GENERATOR = "generator"
+    }
 }
 
 /**

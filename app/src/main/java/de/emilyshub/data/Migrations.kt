@@ -1209,3 +1209,13 @@ val MIGRATION_77_78 = object : Migration(77, 78) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_lern_karten_learn_key` ON `lern_karten` (`learn_key`)")
     }
 }
+
+/**
+ * 78 → 79: Lernen generators (#208): protocol origin tag (`origin`: `'card'` vs `'generator'`) on `lern_protokoll`
+ * so generator reviews remain clearly separated from card reviews and py-fsrs vocabulary exports.
+ */
+val MIGRATION_78_79 = object : Migration(78, 79) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `lern_protokoll` ADD COLUMN `origin` TEXT NOT NULL DEFAULT 'card'")
+    }
+}
