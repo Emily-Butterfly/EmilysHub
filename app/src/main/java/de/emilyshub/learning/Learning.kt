@@ -9,6 +9,7 @@ import de.emilyshub.learningcore.Demand
 import de.emilyshub.learningcore.MissedSubquestions
 import de.emilyshub.learningcore.Rating
 import de.emilyshub.learningcore.RoundBalance
+import de.emilyshub.learningcore.SequenceCard
 import de.emilyshub.learningcore.Stuck
 import de.emilyshub.learningcore.Subquestion
 import de.emilyshub.learningcore.SubquestionPlan
@@ -142,12 +143,15 @@ data class LearningCardDraft(
     val keywordIds: Set<Long> = emptySet(),
     val imageId: Long? = null,
     val occlusions: List<OcclusionRect> = emptyList(),
+    val kind: String = LearningCard.KIND_CLOZE,
+    val sequenceSteps: List<String> = emptyList(),
 )
 
 /** Result of saving a [LearningCard]. */
 sealed interface CardSaveResult {
     data class Saved(val id: Long) : CardSaveResult
     data object NoCloze : CardSaveResult
+    data object TooFewSteps : CardSaveResult
     data object TextTooLong : CardSaveResult
     data object NoteTooLong : CardSaveResult
     data object SourceTooLong : CardSaveResult
@@ -282,6 +286,8 @@ data class LearningPrompt(
     val demand: Demand get() = subquestion.demand
     val isGenerator: Boolean get() = card.kind == LearningCard.KIND_GENERATOR
     val isImageOcclusion: Boolean get() = card.kind == LearningCard.KIND_IMAGE_OCCLUSION
+    val isSequence: Boolean get() = card.kind == LearningCard.KIND_SEQUENCE
+    val sequenceCard: SequenceCard? get() = if (isSequence) SequenceCard.parse(card.text) else null
     val occlusions: List<OcclusionRect> get() = OcclusionGeometry.decode(card.occlusionJson)
     val generatorRule: GeneratorRule? get() = if (isGenerator) GeneratorRegistry.byId(subquestion.subquestionKey) else null
     val promptText: String get() = ClozeText.prompt(card.text, subquestion.subquestionKey)
@@ -858,32 +864,62 @@ class Learning(
      * and cleans up any Lernbild that became unreferenced.
      */
     suspend fun saveCard(cardId: Long?, draft: LearningCardDraft): CardSaveResult = withContext(io) {
-        val rawText = draft.text.trim()
         val rawNote = draft.note.trim()
         val rawSource = InputText.singleLine(draft.source)
         val rawEdition = InputText.singleLine(draft.edition)
 
-        if (rawText.length > LearningCard.TEXT_MAX) return@withContext CardSaveResult.TextTooLong
         if (rawNote.length > LearningCard.NOTE_MAX) return@withContext CardSaveResult.NoteTooLong
         if (rawSource.length > LearningCard.SOURCE_MAX) return@withContext CardSaveResult.SourceTooLong
         if (rawEdition.length > LearningCard.EDITION_MAX) return@withContext CardSaveResult.EditionTooLong
 
-        val isOcclusion = draft.imageId != null && draft.occlusions.isNotEmpty()
-        val parsed = ClozeText.parse(rawText)
-        val subquestionKeys: List<String> = if (isOcclusion) {
-            OcclusionGeometry.groups(draft.occlusions)
-        } else {
-            parsed.groups.map { it.key }
-        }
-        if (subquestionKeys.isEmpty()) return@withContext CardSaveResult.NoCloze
+        val isSequence = draft.kind == LearningCard.KIND_SEQUENCE
+        val isOcclusion = !isSequence && draft.imageId != null && draft.occlusions.isNotEmpty()
+        val storedText: String
+        val subquestionKeys: List<String>
+        val searchText: String
+        val kind: String
+        val defaultDemand: Demand
+        val storedImageId: Long?
+        val occlusionJson: String?
 
-        val occlusionLabels = draft.occlusions.mapNotNull { it.label.takeIf(String::isNotBlank) }.joinToString(" ")
-        val searchText = listOf(
-            ClozeText.searchText(rawText, rawNote, rawSource, rawEdition),
-            occlusionLabels,
-        ).filter { it.isNotBlank() }.joinToString(" ")
-        val kind = if (isOcclusion) LearningCard.KIND_IMAGE_OCCLUSION else LearningCard.KIND_CLOZE
-        val occlusionJson = if (isOcclusion) OcclusionGeometry.encode(draft.occlusions) else null
+        if (isSequence) {
+            val steps = draft.sequenceSteps
+                .map { InputText.singleLine(it) }
+                .filter { InputText.isVisible(it) }
+            if (steps.size !in SequenceCard.MIN_STEPS..SequenceCard.MAX_STEPS) {
+                return@withContext CardSaveResult.TooFewSteps
+            }
+            val prompt = InputText.singleLine(draft.text)
+            val seq = SequenceCard(prompt = prompt, steps = steps)
+            storedText = seq.serialize()
+            if (storedText.length > LearningCard.TEXT_MAX) return@withContext CardSaveResult.TextTooLong
+            subquestionKeys = listOf(LearningCard.SEQUENCE_KEY)
+            searchText = sequenceSearchText(seq, rawNote, rawSource, rawEdition)
+            kind = LearningCard.KIND_SEQUENCE
+            defaultDemand = Demand.Easy
+            storedImageId = null
+            occlusionJson = null
+        } else {
+            val rawText = draft.text.trim()
+            if (rawText.length > LearningCard.TEXT_MAX) return@withContext CardSaveResult.TextTooLong
+            val parsed = ClozeText.parse(rawText)
+            subquestionKeys = if (isOcclusion) {
+                OcclusionGeometry.groups(draft.occlusions)
+            } else {
+                parsed.groups.map { it.key }
+            }
+            if (subquestionKeys.isEmpty()) return@withContext CardSaveResult.NoCloze
+            val occlusionLabels = draft.occlusions.mapNotNull { it.label.takeIf(String::isNotBlank) }.joinToString(" ")
+            storedText = rawText
+            searchText = listOf(
+                ClozeText.searchText(rawText, rawNote, rawSource, rawEdition),
+                occlusionLabels,
+            ).filter { it.isNotBlank() }.joinToString(" ")
+            kind = if (isOcclusion) LearningCard.KIND_IMAGE_OCCLUSION else LearningCard.KIND_CLOZE
+            defaultDemand = Demand.Medium
+            storedImageId = draft.imageId
+            occlusionJson = if (isOcclusion) OcclusionGeometry.encode(draft.occlusions) else null
+        }
 
         val db = database()
         val dao = db.learning()
@@ -896,13 +932,13 @@ class Learning(
                         subjectId = draft.subjectId,
                         topicId = draft.topicId,
                         kind = kind,
-                        text = rawText,
+                        text = storedText,
                         note = rawNote,
                         source = rawSource,
                         edition = rawEdition,
                         searchText = searchText,
                         createdAt = clock.instant(),
-                        imageId = draft.imageId,
+                        imageId = storedImageId,
                         occlusionJson = occlusionJson,
                     ),
                 )
@@ -913,12 +949,12 @@ class Learning(
                     existing.copy(
                         topicId = draft.topicId,
                         kind = kind,
-                        text = rawText,
+                        text = storedText,
                         note = rawNote,
                         source = rawSource,
                         edition = rawEdition,
                         searchText = searchText,
-                        imageId = draft.imageId,
+                        imageId = storedImageId,
                         occlusionJson = occlusionJson,
                     ),
                 )
@@ -935,7 +971,7 @@ class Learning(
                         LearningSubquestion(
                             cardId = id,
                             subquestionKey = key,
-                            demand = Demand.Medium,
+                            demand = defaultDemand,
                             active = true,
                         ),
                     )
@@ -959,7 +995,7 @@ class Learning(
             id
         } ?: return@withContext CardSaveResult.NoCloze
 
-        if (previousImageId != null && previousImageId != draft.imageId) {
+        if (previousImageId != null && previousImageId != storedImageId) {
             cleanupOrphanImages()
         }
         CardSaveResult.Saved(savedId)
@@ -1798,7 +1834,7 @@ class Learning(
             for (incoming in plan.added) {
                 val topicId = ensureTopic(incoming.topic)
                 val keywordIds = ensureKeywords(incoming.keywords)
-                val parsed = ClozeText.parse(incoming.text)
+                val incomingKeys = syncSubquestionKeys(incoming.kind, incoming.text)
                 val cardId = dao.insertCard(
                     LearningCard(
                         subjectId = subjectId,
@@ -1808,18 +1844,18 @@ class Learning(
                         note = incoming.note,
                         source = incoming.source,
                         edition = incoming.edition,
-                        searchText = parsed.plainText,
+                        searchText = syncSearchText(incoming),
                         createdAt = now,
                         learnKey = incoming.id,
                         archived = false,
                     ),
                 )
-                for (group in parsed.groups) {
-                    val demand = incoming.subquestionDemands[group.key] ?: incoming.demand
+                for (key in incomingKeys) {
+                    val demand = incoming.subquestionDemands[key] ?: incoming.demand
                     dao.insertSubquestion(
                         LearningSubquestion(
                             cardId = cardId,
-                            subquestionKey = group.key,
+                            subquestionKey = key,
                             demand = demand,
                             active = true,
                         ),
@@ -1835,7 +1871,7 @@ class Learning(
                 val incoming = change.incoming
                 val topicId = ensureTopic(incoming.topic)
                 val keywordIds = ensureKeywords(incoming.keywords)
-                val parsed = ClozeText.parse(incoming.text)
+                val incomingKeysList = syncSubquestionKeys(incoming.kind, incoming.text)
                 dao.updateCard(
                     change.card.copy(
                         topicId = topicId,
@@ -1844,24 +1880,24 @@ class Learning(
                         note = incoming.note,
                         source = incoming.source,
                         edition = incoming.edition,
-                        searchText = parsed.plainText,
+                        searchText = syncSearchText(incoming),
                         learnKey = incoming.id,
                         archived = false,
                     ),
                 )
 
                 val existingSubs = dao.subquestionsOfCard(change.card.id).associateBy { it.subquestionKey }
-                val incomingKeys = parsed.groups.mapTo(mutableSetOf()) { it.key }
+                val incomingKeys = incomingKeysList.toSet()
                 val shouldReschedule = change.card.id in rescheduleCardIds
 
-                for (group in parsed.groups) {
-                    val demand = incoming.subquestionDemands[group.key] ?: incoming.demand
-                    val prev = existingSubs[group.key]
+                for (key in incomingKeysList) {
+                    val demand = incoming.subquestionDemands[key] ?: incoming.demand
+                    val prev = existingSubs[key]
                     if (prev == null) {
                         dao.insertSubquestion(
                             LearningSubquestion(
                                 cardId = change.card.id,
-                                subquestionKey = group.key,
+                                subquestionKey = key,
                                 demand = demand,
                                 active = true,
                             ),
@@ -1955,8 +1991,12 @@ class Learning(
             }
 
             val fields = mutableListOf<LearningFieldChange>()
-            if (existing.text != incoming.text) {
-                fields += LearningFieldChange(LearningField.Text, existing.text, incoming.text)
+            if (existing.kind != incoming.kind || existing.text != incoming.text) {
+                fields += LearningFieldChange(
+                    LearningField.Text,
+                    syncDiffText(existing.kind, existing.text),
+                    syncDiffText(incoming.kind, incoming.text),
+                )
             }
             if (existing.note != incoming.note) {
                 fields += LearningFieldChange(LearningField.Note, existing.note, incoming.note)
@@ -1988,15 +2028,14 @@ class Learning(
 
             val existingSubs = dao.subquestionsOfCard(existing.id)
             val existingActiveByKey = existingSubs.filter { it.active }.associateBy { it.subquestionKey }
-            val parsed = ClozeText.parse(incoming.text)
-            val incomingKeys = parsed.groups.map { it.key }
+            val incomingKeys = syncSubquestionKeys(incoming.kind, incoming.text)
             val incomingKeySet = incomingKeys.toSet()
 
             val dropped = existingActiveByKey.keys.filter { it !in incomingKeySet }
             val addedSubs = incomingKeys.filter { it !in existingActiveByKey }
-            val demandChanged = parsed.groups.any { group ->
-                val targetDemand = incoming.subquestionDemands[group.key] ?: incoming.demand
-                val prev = existingActiveByKey[group.key]
+            val demandChanged = incomingKeys.any { key ->
+                val targetDemand = incoming.subquestionDemands[key] ?: incoming.demand
+                val prev = existingActiveByKey[key]
                 prev != null && prev.demand != targetDemand
             }
 
@@ -2033,6 +2072,28 @@ class Learning(
             newKeywords = newKeywordsByKey.values.sortedWith(InputText.byName),
         )
     }
+
+    private fun syncSubquestionKeys(kind: String, text: String): List<String> = when (kind) {
+        LearningCard.KIND_SEQUENCE -> listOf(LearningCard.SEQUENCE_KEY)
+        else -> ClozeText.parse(text).groups.map { it.key }
+    }
+
+    private fun syncSearchText(incoming: LearningFileCard): String = when (incoming.kind) {
+        LearningCard.KIND_SEQUENCE -> SequenceCard.parse(incoming.text)?.let { seq ->
+            sequenceSearchText(seq, incoming.note, incoming.source, incoming.edition)
+        }.orEmpty()
+        else -> ClozeText.parse(incoming.text).plainText
+    }
+
+    private fun syncDiffText(kind: String, text: String): String = when (kind) {
+        LearningCard.KIND_SEQUENCE -> SequenceCard.parse(text)?.plainText ?: text
+        else -> text
+    }
+
+    private fun sequenceSearchText(seq: SequenceCard, note: String, source: String, edition: String): String =
+        listOf(seq.plainText, note, source, edition)
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
 
     companion object {
         private val DUE_ORDER: Comparator<Subquestion<Long>> =

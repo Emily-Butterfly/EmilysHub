@@ -10,6 +10,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Relation
 import de.emilyshub.data.InputText
 import de.emilyshub.learning.ClozeText
+import de.emilyshub.learningcore.Demand
+import de.emilyshub.learningcore.SequenceCard
 import de.emilyshub.learningcore.Subquestion
 import de.emilyshub.learningcore.SubquestionPlan
 import de.emilyshub.wishes.Wish
@@ -144,6 +146,9 @@ data class CardPrompt(
     /** Whether this Teilfrage is a vocab card's Rückrichtung. */
     val isReverse: Boolean get() = promptKey == BACK
 
+    /** Whether this Teilfrage is an optional sentence-order exercise derived from [Card.example] (#204). */
+    val isOrder: Boolean get() = promptKey == ORDER
+
     /** Whether this Teilfrage is a vocab Hin- or Rückrichtung (as opposed to a grammar Teilfrage). */
     val isVocabDirection: Boolean get() = promptKey == FRONT || promptKey == BACK
 
@@ -164,6 +169,12 @@ data class CardPrompt(
         /** Key of a vocab card's Rückrichtung (back → front). */
         const val BACK = "back"
 
+        /** Key of a card's optional sentence-order Teilfrage derived from [Card.example] (#204). */
+        const val ORDER = "order"
+
+        /** Default position of the optional sentence-order Teilfrage (#204). */
+        const val ORDER_POSITION = 2
+
         /** The [promptKey] for a vocab direction. */
         fun vocabKey(reverse: Boolean): String = if (reverse) BACK else FRONT
 
@@ -179,12 +190,20 @@ data class CardPrompt(
             CardPrompt(cardId = cardId, promptKey = BACK, position = 1).takeIf { bothWays },
         )
 
-        /** Initial unscheduled Teilfragen for [card] with id [cardId]: vocab directions or cloze blanks (#203). */
-        fun initialFor(cardId: Long, card: Card): List<CardPrompt> = when (card.kind) {
-            CardKind.Vocab -> initialFor(cardId, card.bothWays)
-            CardKind.Cloze -> ClozeText.parse(card.front).groups.mapIndexed { index, group ->
-                CardPrompt(cardId = cardId, promptKey = group.key, position = index)
+        /** Initial unscheduled Teilfragen for [card] with id [cardId]: vocab directions or cloze blanks, plus optional sentence order (#203, #204). */
+        fun initialFor(cardId: Long, card: Card, orderExample: Boolean = false): List<CardPrompt> {
+            val base = when (card.kind) {
+                CardKind.Vocab -> initialFor(cardId, card.bothWays)
+                CardKind.Cloze -> ClozeText.parse(card.front).groups.mapIndexed { index, group ->
+                    CardPrompt(cardId = cardId, promptKey = group.key, position = index)
+                }
             }
+            val orderPrompt = CardPrompt(
+                cardId = cardId,
+                promptKey = ORDER,
+                position = maxOf(ORDER_POSITION, base.size),
+            ).takeIf { orderExample && SequenceCard.canBuildFromSentence(card.example) }
+            return if (orderPrompt != null) base + orderPrompt else base
         }
     }
 }
@@ -225,6 +244,10 @@ data class CardWithPrompts(
     /** Whether its Rückrichtung was asked already. */
     val reverseAsked: Boolean
         get() = subquestions.any { it.promptKey == CardPrompt.BACK && it.lastReview != null }
+
+    /** Whether this card has an optional sentence-order Teilfrage derived from [Card.example] (#204). */
+    val hasOrderPrompt: Boolean
+        get() = subquestions.any { it.promptKey == CardPrompt.ORDER }
 }
 
 /** Which Teilfrage of a card is asked, by its [cardId] and [promptKey]. Saved by the practice. */
@@ -247,8 +270,15 @@ data class Prompt(val card: Card, val subquestion: CardPrompt) : Serializable {
 
     val promptKey: String get() = subquestion.promptKey
     val reverse: Boolean get() = subquestion.isReverse
-    val isCloze: Boolean get() = card.kind == CardKind.Cloze
+    val isOrder: Boolean get() = subquestion.isOrder
+    val isCloze: Boolean get() = card.kind == CardKind.Cloze && !isOrder
     val key: PromptKey get() = PromptKey(card.id, subquestion.promptKey)
+
+    /** Cognitive load (Anspruch) of this Teilfrage: sentence-order is Easy, others default to Medium (#204). */
+    val demand: Demand get() = if (isOrder) Demand.Easy else Demand.Medium
+
+    /** Derived word-order exercise from [Card.example] without storing duplicate text (#204). */
+    val sequenceCard: SequenceCard? get() = if (isOrder) SequenceCard.fromSentence(card.example) else null
 
     /** Its card's id. */
     val id: Long get() = card.id
@@ -259,17 +289,19 @@ data class Prompt(val card: Card, val subquestion: CardPrompt) : Serializable {
     /** Expected answers for a cloze Teilfrage (#203); empty for vocab cards. */
     val clozeAnswers: List<String> get() = if (isCloze) ClozeText.answersFor(card.front, promptKey) else emptyList()
 
-    /** What is asked: the cloze prompt, or for vocab cards the front (or reversed the back). */
+    /** What is asked: the sentence-order meaning, cloze prompt, or for vocab cards the front (or reversed the back). */
     val question: String
         get() = when {
+            isOrder -> card.back
             isCloze -> ClozeText.prompt(card.front, promptKey)
             reverse -> card.back
             else -> card.front
         }
 
-    /** What it answers: the cloze blank answer(s), or for vocab cards the back (or reversed the front). */
+    /** What it answers: the example sentence, cloze blank answer(s), or for vocab cards the back (or reversed the front). */
     val answer: String
         get() = when {
+            isOrder -> card.example
             isCloze -> clozeAnswers.joinToString(" · ")
             reverse -> card.front
             else -> card.back
@@ -302,7 +334,8 @@ data class Prompt(val card: Card, val subquestion: CardPrompt) : Serializable {
         key = key,
         cardId = id,
         plan = plan,
-        conflictKey = if (card.kind == CardKind.Vocab) VOCAB_CONFLICT else null,
+        demand = demand,
+        conflictKey = if (card.kind == CardKind.Vocab && subquestion.isVocabDirection) VOCAB_CONFLICT else null,
     )
 
     /** Its [CardPrompt] with the updated [updated] scheduling plan applied (#196, #202). */
@@ -400,19 +433,24 @@ data class CardDraft(
     val kind: CardKind = CardKind.Vocab,
     val strictMarks: Boolean = false,
     val answerChips: String = "",
+    val orderExample: Boolean = false,
 ) : Serializable {
     /** As it is saved: front on a single line (multiline for cloze), back and note cleaned, chips canonicalized. */
-    fun cleaned() = copy(
-        front = if (kind == CardKind.Cloze) InputText.multiLine(front).trim() else InputText.singleLine(front),
-        back = InputText.multiLine(back).trim(),
-        transcription = InputText.singleLine(transcription),
-        note = InputText.multiLine(note).trim(),
-        example = InputText.singleLine(example),
-        root = InputText.singleLine(root),
-        bothWays = if (kind == CardKind.Cloze) false else bothWays,
-        strictMarks = if (kind == CardKind.Cloze) strictMarks else false,
-        answerChips = if (kind == CardKind.Cloze) AnswerChips.format(AnswerChips.parse(answerChips)) else "",
-    )
+    fun cleaned(): CardDraft {
+        val cleanedExample = InputText.singleLine(example)
+        return copy(
+            front = if (kind == CardKind.Cloze) InputText.multiLine(front).trim() else InputText.singleLine(front),
+            back = InputText.multiLine(back).trim(),
+            transcription = InputText.singleLine(transcription),
+            note = InputText.multiLine(note).trim(),
+            example = cleanedExample,
+            root = InputText.singleLine(root),
+            bothWays = if (kind == CardKind.Cloze) false else bothWays,
+            strictMarks = if (kind == CardKind.Cloze) strictMarks else false,
+            answerChips = if (kind == CardKind.Cloze) AnswerChips.format(AnswerChips.parse(answerChips)) else "",
+            orderExample = orderExample && SequenceCard.canBuildFromSentence(cleanedExample),
+        )
+    }
 
     /**
      * [card] with what is typed here: its sides, transcription, note, topic, whether asked both ways, its
@@ -458,7 +496,7 @@ data class CardDraft(
 
     companion object {
         /** [card] as its editor opens it. */
-        fun of(card: Card) = CardDraft(
+        fun of(card: Card, orderExample: Boolean = false) = CardDraft(
             front = card.front,
             back = card.back,
             transcription = card.transcription,
@@ -470,7 +508,11 @@ data class CardDraft(
             kind = card.kind,
             strictMarks = card.strictMarks,
             answerChips = card.answerChips,
+            orderExample = orderExample,
         )
+
+        /** [card] with its prompts as its editor opens it (#204). */
+        fun of(card: CardWithPrompts) = of(card.card, orderExample = card.hasOrderPrompt)
     }
 }
 

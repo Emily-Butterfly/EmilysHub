@@ -53,11 +53,11 @@ data class PracticeRound(
     }
 
     /** The card shown of [cards], the way it is asked: one on its way, else the round's next; none once all are done. */
-    fun shown(cards: Workload, demandOf: (Prompt) -> Demand = { Demand.Medium }): Prompt? =
+    fun shown(cards: Workload, demandOf: (Prompt) -> Demand = Prompt::demand): Prompt? =
         toSession().shown(cards.remaining, cards.doneToday, Prompt::key, demandOf)
 
     /** Which card of how many the one shown is ("7 von 23"). */
-    fun position(cards: Workload, demandOf: (Prompt) -> Demand = { Demand.Medium }): Pair<Int, Int> =
+    fun position(cards: Workload, demandOf: (Prompt) -> Demand = Prompt::demand): Pair<Int, Int> =
         toSession().position(cards.remaining, cards.doneToday, Prompt::key, demandOf)
 
     /** [prompt] is being answered: shown until the answer is kept ([answered]). */
@@ -89,7 +89,7 @@ data class PracticeRound(
      * The round as [cards] now stand: a card taken back is the round's own again once they have it again, or no more
      * once it is gone, edited away say.
      */
-    fun settledBy(cards: Workload, demandOf: (Prompt) -> Demand = { Demand.Medium }): PracticeRound =
+    fun settledBy(cards: Workload, demandOf: (Prompt) -> Demand = Prompt::demand): PracticeRound =
         fromSession(toSession().settledBy(cards.remaining, cards.doneToday, Prompt::key, demandOf))
 
     /** A card on its way: being answered, or taken back, with the answer still to take back while [answered] is not none. */

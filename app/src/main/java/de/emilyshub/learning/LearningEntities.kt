@@ -187,6 +187,8 @@ data class LearningCard(
         const val KIND_CLOZE = "cloze"
         const val KIND_GENERATOR = "generator"
         const val KIND_IMAGE_OCCLUSION = "image_occlusion"
+        const val KIND_SEQUENCE = "sequence"
+        const val SEQUENCE_KEY = "order"
         const val KEY_MAX = 200
         const val TEXT_MAX = 10_000
         const val NOTE_MAX = 10_000

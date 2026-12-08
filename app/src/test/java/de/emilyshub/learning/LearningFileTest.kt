@@ -120,4 +120,49 @@ class LearningFileTest {
             result.duplicate,
         )
     }
+
+    @Test
+    fun `reads reihenfolge cards with default Easy demand and rejects fewer than two steps`() {
+        val json = """
+            {
+              "version": 1,
+              "karten": [
+                {
+                  "id": "phys-erregung-01",
+                  "typ": "reihenfolge",
+                  "text": "Erregungsleitung am Herzen",
+                  "schritte": ["Sinusknoten", "AV-Knoten", "His-Bündel", "Tawara-Schenkel", "Purkinje-Fasern"],
+                  "quelle": "Silbernagl",
+                  "stand": "2024-03",
+                  "thema": "Herz"
+                },
+                {
+                  "id": "too-short",
+                  "typ": "reihenfolge",
+                  "schritte": ["Nur eins"]
+                },
+                {
+                  "id": "blank-step",
+                  "typ": "sequence",
+                  "schritte": ["A", "  "]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val result = LearningFiles.read(json.toByteArray()) as LearningFile.Read
+        assertEquals(listOf(2, 3), result.unreadable)
+        assertEquals(1, result.cards.size)
+
+        val card = result.cards.single()
+        assertEquals("phys-erregung-01", card.id)
+        assertEquals(LearningCard.KIND_SEQUENCE, card.kind)
+        assertEquals(Demand.Easy, card.demand)
+        val parsed = de.emilyshub.learningcore.SequenceCard.parse(card.text)
+        assertEquals("Erregungsleitung am Herzen", parsed?.prompt)
+        assertEquals(
+            listOf("Sinusknoten", "AV-Knoten", "His-Bündel", "Tawara-Schenkel", "Purkinje-Fasern"),
+            parsed?.steps,
+        )
+    }
 }

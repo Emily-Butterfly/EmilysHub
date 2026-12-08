@@ -218,7 +218,9 @@ fun LearningCardEditorScreen(
                         onClose()
                     }
                 }
-                CardSaveResult.NoCloze -> error = R.string.learning_card_no_cloze
+                CardSaveResult.NoCloze,
+                CardSaveResult.TooFewSteps,
+                -> error = R.string.learning_card_no_cloze
                 CardSaveResult.TextTooLong,
                 CardSaveResult.NoteTooLong,
                 CardSaveResult.SourceTooLong,

@@ -2,6 +2,7 @@ package de.emilyshub.learning
 
 import de.emilyshub.data.InputText
 import de.emilyshub.learningcore.Demand
+import de.emilyshub.learningcore.SequenceCard
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -106,6 +107,7 @@ object LearningFiles {
         val typeTag = InputText.singleLine(rawType).lowercase()
         return when (typeTag) {
             "", "lueckentext", "lückentext", LearningCard.KIND_CLOZE -> parseClozeCard(entry, json)
+            "reihenfolge", LearningCard.KIND_SEQUENCE -> parseSequenceCard(entry, json)
             else -> null
         }
     }
@@ -158,6 +160,79 @@ object LearningFiles {
         )
     }
 
+    private fun parseSequenceCard(entry: Int, json: JSONObject): LearningFileCard? {
+        val rawId = optStringStrict(json, "id") ?: return null
+        val id = InputText.singleLine(rawId)
+        if (!InputText.isVisible(id) || InputText.lengthOf(id) > LearningCard.KEY_MAX) return null
+
+        val rawPrompt = optStringStrict(json, "text", "titel", "prompt") ?: return null
+        val prompt = InputText.singleLine(rawPrompt)
+        if (InputText.lengthOf(prompt) > LearningCard.TEXT_MAX) return null
+
+        val steps = parseSteps(json) ?: return null
+        val sequence = SequenceCard(prompt = prompt, steps = steps)
+        if (!sequence.isValid) return null
+        val serialized = sequence.serialize()
+        if (InputText.lengthOf(serialized) > LearningCard.TEXT_MAX) return null
+
+        val rawNote = optStringStrict(json, "notiz", "note") ?: return null
+        val note = InputText.multiLine(rawNote).trim()
+        if (InputText.lengthOf(note) > LearningCard.NOTE_MAX) return null
+
+        val rawSource = optStringStrict(json, "quelle", "source") ?: return null
+        val source = InputText.singleLine(rawSource)
+        if (InputText.lengthOf(source) > LearningCard.SOURCE_MAX) return null
+
+        val rawEdition = optStringStrict(json, "stand", "edition") ?: return null
+        val edition = InputText.singleLine(rawEdition)
+        if (InputText.lengthOf(edition) > LearningCard.EDITION_MAX) return null
+
+        val rawTopic = optStringStrict(json, "thema", "topic") ?: return null
+        val topic = InputText.singleLine(rawTopic).takeIf(InputText::isVisible)
+        if (topic != null && InputText.lengthOf(topic) > LearningTopic.NAME_MAX) return null
+
+        val keywords = parseKeywords(json) ?: return null
+        val reschedule = optBooleanStrict(json, "neu_einplanen", "reschedule") ?: return null
+        val demand = parseDemand(
+            raw = optStringStrict(json, "anspruch", "demand") ?: return null,
+            default = Demand.Easy,
+        ) ?: return null
+        val subquestionDemands = parseSubquestionDemands(json) ?: return null
+
+        return LearningFileCard(
+            entry = entry,
+            id = id,
+            kind = LearningCard.KIND_SEQUENCE,
+            text = serialized,
+            note = note,
+            source = source,
+            edition = edition,
+            topic = topic,
+            keywords = keywords,
+            reschedule = reschedule,
+            demand = demand,
+            subquestionDemands = subquestionDemands,
+        )
+    }
+
+    private fun parseSteps(json: JSONObject): List<String>? {
+        val key = when {
+            json.has("schritte") && !json.isNull("schritte") -> "schritte"
+            json.has("steps") && !json.isNull("steps") -> "steps"
+            else -> return null
+        }
+        val array = json.opt(key) as? JSONArray ?: return null
+        if (array.length() !in SequenceCard.MIN_STEPS..SequenceCard.MAX_STEPS) return null
+        val result = mutableListOf<String>()
+        for (i in 0 until array.length()) {
+            val raw = array.opt(i) as? String ?: return null
+            val cleaned = InputText.singleLine(raw)
+            if (!InputText.isVisible(cleaned) || InputText.lengthOf(cleaned) > LearningCard.TEXT_MAX) return null
+            result += cleaned
+        }
+        return result
+    }
+
     /**
      * Reads the first present key in [names] as a strict String (returns `""` if none is present or all are JSON null,
      * and `null` if a present key has a non-String type).
@@ -179,8 +254,9 @@ object LearningFiles {
         return false
     }
 
-    private fun parseDemand(raw: String): Demand? = when (InputText.singleLine(raw).lowercase()) {
-        "", "mittel", "medium" -> Demand.Medium
+    private fun parseDemand(raw: String, default: Demand = Demand.Medium): Demand? = when (InputText.singleLine(raw).lowercase()) {
+        "" -> default
+        "mittel", "medium" -> Demand.Medium
         "leicht", "easy", "low" -> Demand.Easy
         "schwer", "hard", "high" -> Demand.Hard
         else -> null

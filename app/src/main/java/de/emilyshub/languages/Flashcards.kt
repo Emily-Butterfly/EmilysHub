@@ -501,7 +501,7 @@ class Flashcards(
             val clean = draft.cleaned()
             val problems = problemsOf(languageId, clean, except = null)
             if (problems.isNotEmpty()) return@withTransaction Saving.Refused(problems)
-            Saving.Saved(dao.insert(clean.applyTo(Card(languageId = languageId, front = "", back = ""))))
+            Saving.Saved(dao.insert(clean.applyTo(Card(languageId = languageId, front = "", back = "")), orderExample = clean.orderExample))
         }
     }
 
@@ -522,15 +522,15 @@ class Flashcards(
             database().watchingGoals(today) { watch ->
                 watchGoalsOf(saved.languageId, watch)
                 dao.update(updated)
-                syncPrompts(id, saved, updated)
+                syncPrompts(id, saved, updated, orderExample = clean.orderExample)
             }
             Saving.Saved(id)
         }
     }
 
     /** Reconciles `card_prompts` for card [cardId] from [oldCard] to [newCard], preserving FSRS plans on kept keys. */
-    private suspend fun syncPrompts(cardId: Long, oldCard: Card, newCard: Card) {
-        val desired = CardPrompt.initialFor(cardId, newCard)
+    private suspend fun syncPrompts(cardId: Long, oldCard: Card, newCard: Card, orderExample: Boolean = false) {
+        val desired = CardPrompt.initialFor(cardId, newCard, orderExample = orderExample)
         val desiredByKey = desired.associateBy { it.promptKey }
         val existing = dao.promptsOf(cardId)
         val existingByKey = existing.associateBy { it.promptKey }
@@ -736,7 +736,8 @@ class Flashcards(
                 )
                 dao.update(updated)
                 if (card.kind != updated.kind || updated.kind == CardKind.Cloze) {
-                    syncPrompts(card.id, card, updated)
+                    val hadOrder = dao.promptsOf(card.id).any { it.promptKey == CardPrompt.ORDER }
+                    syncPrompts(card.id, card, updated, orderExample = hadOrder)
                 }
                 changedPairs += card.id to change
             }
