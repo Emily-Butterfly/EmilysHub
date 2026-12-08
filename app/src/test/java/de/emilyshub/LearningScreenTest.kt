@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -204,10 +205,15 @@ class LearningScreenTest {
                 LearningCardDraft(pharma, null, "{{c1::Salbutamol}} erweitert die Bronchien.", keywordIds = setOf(kwId)),
             )
 
-            // Make cardA "stuck" (2× Again).
+            // Make cardA "stuck" on the previous day (first answer is ignored by Stuck; 4× Again in the window of 8 marks it stuck),
+            // so it is still remaining in today's cross-subject Schlagwort round alongside Pharmakologie.
             val subA = app.testDatabase.learning().subquestionsOfCard(cardA).single().id
-            app.learning.answer(subA, de.emilyshub.learningcore.Rating.Again, inWorkload = false)
-            app.learning.answer(subA, de.emilyshub.learningcore.Rating.Again, inWorkload = false)
+            val todayNow = app.clock.now
+            app.clock.now = todayNow.minusSeconds(86_400)
+            repeat(5) {
+                app.learning.answer(subA, de.emilyshub.learningcore.Rating.Again, inWorkload = false)
+            }
+            app.clock.now = todayNow
         }
 
         launchApp().use {
