@@ -3,6 +3,8 @@ package de.emilyshub.ui.languages
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -74,6 +76,7 @@ import de.emilyshub.Day
 import de.emilyshub.R
 import de.emilyshub.data.InputText
 import de.emilyshub.languages.Answering
+import de.emilyshub.languages.AnswerChips
 import de.emilyshub.languages.Asking
 import de.emilyshub.languages.CardSelection
 import de.emilyshub.languages.Listening
@@ -87,6 +90,7 @@ import de.emilyshub.languages.RoundBalance
 import de.emilyshub.languages.TypedAnswer
 import de.emilyshub.languages.Workload
 import de.emilyshub.speech.Speech
+import de.emilyshub.ui.ChoiceChip
 import de.emilyshub.ui.DirectedBy
 import de.emilyshub.ui.launchNow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -398,6 +402,7 @@ private val UndoIcon: ImageVector
  * marks as they are; asked from its back, as otherwise, the front read aloud once uncovered. Typed, the meaning is
  * typed as ever.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CardFace(
     prompt: Prompt,
@@ -418,13 +423,13 @@ internal fun CardFace(
     var revealed by rememberSaveable(card.id, prompt.promptKey, prompt.lastReview) { mutableStateOf(false) }
     // Heard: its front played as it appeared, or reversed once uncovered; only once, not again on a turn.
     var heard by rememberSaveable(card.id, prompt.promptKey, prompt.lastReview) { mutableStateOf(false) }
-    val hearing = listen != null && !prompt.reverse && !revealed
+    val hearing = listen != null && !prompt.reverse && !prompt.isCloze && !revealed
     LaunchedEffect(listen != null, autoPlayAudio != null, revealed) {
         if (!heard && (!prompt.reverse || revealed)) {
             when {
-                listen != null -> {
+                listen != null && !prompt.isCloze -> {
                     heard = true
-                    listen(card.front, false)
+                    listen(card.displayFront, false)
                 }
                 autoPlayAudio != null -> {
                     heard = true
@@ -436,9 +441,16 @@ internal fun CardFace(
     // Typed, what was typed and how it compared once checked; none while not, or "Weiß nicht" pressed.
     var typed by rememberSaveable(card.id, prompt.promptKey, prompt.lastReview) { mutableStateOf("") }
     var verdict by rememberSaveable(card.id, prompt.promptKey, prompt.lastReview) { mutableStateOf<TypedAnswer?>(null) }
-    val typing = answering.typed
+    val typing = answering.typed || prompt.isCloze
+    val chips = remember(card.answerChips, prompt.isCloze) {
+        if (prompt.isCloze) AnswerChips.parse(card.answerChips) else emptyList()
+    }
     val check = {
-        verdict = TypedAnswer.check(typed, prompt.answer)
+        verdict = if (prompt.isCloze) {
+            TypedAnswer.checkAll(typed, prompt.clozeAnswers, strictMarks = card.strictMarks)
+        } else {
+            TypedAnswer.check(typed, prompt.answer)
+        }
         revealed = true
     }
     val unknown = {
@@ -464,27 +476,50 @@ internal fun CardFace(
         ) {
             if (prompt.reverse) {
                 Text(stringResource(R.string.practice_reverse), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            } else if (prompt.isCloze) {
+                Text(stringResource(R.string.card_cloze_mark), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
             if (hearing && listen != null) {
                 // Heard, not shown, until uncovered (#175).
-                ListenButtons(onAgain = { listen(card.front, false) }, onSlower = { listen(card.front, true) })
+                ListenButtons(onAgain = { listen(card.displayFront, false) }, onSlower = { listen(card.displayFront, true) })
             } else {
                 // Its side asked without its vowel marks, if so chosen, and with them once uncovered (#154, #174); the back
                 // as it is. Listened to, the marks play no part: it is shown only uncovered (#175).
-                val question = if (listen != null) prompt.question else answering.vowelMarksHidden.question(prompt, uncovered = revealed)
+                val question = when {
+                    prompt.isCloze && revealed -> card.displayFront
+                    prompt.isCloze -> prompt.question
+                    listen != null -> prompt.question
+                    else -> answering.vowelMarksHidden.question(prompt, uncovered = revealed)
+                }
                 Text(question, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                if (!prompt.reverse) readAloud?.let { ReadAloudButton(it, card.front) }
+                if (!prompt.reverse) readAloud?.let { ReadAloudButton(it, card.displayFront) }
             }
             if (example != null && exampleAsHelp) ExampleLine(example, word, covered = !revealed)
             if (typing && !revealed) {
-                // Asked from its back, the side in the language is typed (#141).
-                AnswerField(typed, onChange = { typed = it }, locale = answering.locale.takeIf { prompt.reverse }, onDone = check)
+                // Asked from its back or as a grammar cloze, the side in the language is typed (#141, #203).
+                AnswerField(typed, onChange = { typed = it }, locale = answering.locale.takeIf { prompt.reverse || prompt.isCloze }, onDone = check)
+                if (chips.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        chips.forEach { chip ->
+                            ChoiceChip(chip, chosen = typed == chip) {
+                                typed = AnswerChips.applyTap(typed, chip, chips)
+                            }
+                        }
+                    }
+                }
             }
             if (revealed) {
                 HorizontalDivider()
                 verdict?.let { TypedVerdict(it, typed) }
                 Text(prompt.answer, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                if (prompt.reverse) readAloud?.let { ReadAloudButton(it, card.front) }
+                if (prompt.isCloze && card.back.isNotEmpty()) {
+                    Text(card.back, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                }
+                if (prompt.reverse) readAloud?.let { ReadAloudButton(it, card.displayFront) }
                 if (example != null && !exampleAsHelp) ExampleLine(example, word, covered = false)
                 if (card.transcription.isNotEmpty()) {
                     Text(card.transcription, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)

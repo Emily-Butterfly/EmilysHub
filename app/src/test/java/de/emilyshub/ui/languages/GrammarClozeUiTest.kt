@@ -2,7 +2,8 @@ package de.emilyshub.ui.languages
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.ui.test.assertIsOff
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -16,12 +17,17 @@ import de.emilyshub.TestClock
 import de.emilyshub.data.HubDatabase
 import de.emilyshub.data.inMemoryDatabase
 import de.emilyshub.inbox.Inbox
+import de.emilyshub.languages.Answering
 import de.emilyshub.languages.AnswerChips
+import de.emilyshub.languages.Card
 import de.emilyshub.languages.CardDraft
 import de.emilyshub.languages.CardKind
+import de.emilyshub.languages.CardPrompt
 import de.emilyshub.languages.FakeLessonDocuments
 import de.emilyshub.languages.Flashcards
 import de.emilyshub.languages.Language
+import de.emilyshub.languages.Prompt
+import de.emilyshub.languages.Rating
 import de.emilyshub.speech.FakeSpeech
 import java.time.Instant
 import java.time.ZoneId
@@ -151,5 +157,135 @@ class GrammarClozeUiTest {
         } finally {
             database.close()
         }
+    }
+
+    @Test
+    fun `grammar cloze card offers ending chips, checks answer and records FSRS rating`() {
+        val card = Card(
+            id = 1,
+            languageId = 1,
+            front = "Der Kasus nach Verb ist {{c1::-a}}.",
+            back = "Akkusativ nach transitivem Verb",
+            kind = CardKind.Cloze,
+            strictMarks = true,
+            answerChips = "-u / -a / -i",
+        )
+        val prompt = Prompt(card, CardPrompt(cardId = 1, promptKey = "c1", position = 0))
+        var rated: Rating? = null
+        Robolectric.buildActivity(ComponentActivity::class.java).setup().get().setContent {
+            Column {
+                CardFace(
+                    prompt = prompt,
+                    intervals = Rating.entries.associateWith { 1 },
+                    hint = false,
+                    enabled = true,
+                    onAnswer = { rated = it },
+                )
+            }
+        }
+
+        compose.onNodeWithText("Lückentext").assertExists()
+        compose.onNodeWithText("Der Kasus nach Verb ist [...].").assertExists()
+        compose.onNodeWithText("-a").performClick()
+        compose.onNodeWithText("Prüfen").performClick()
+
+        compose.onNodeWithText("Richtig").assertExists()
+        compose.onNodeWithText("Der Kasus nach Verb ist -a.").assertExists()
+        compose.onNodeWithText("Akkusativ nach transitivem Verb").assertExists()
+        assertTrue(
+            compose.onNodeWithText("Gut").fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+                .contains("vorgeschlagen"),
+        )
+        compose.onNodeWithText("Gut").performClick()
+        assertEquals(Rating.Good, rated)
+    }
+
+    @Test
+    fun `grammar cloze card with strict marks flags missing Arabic Harakat as error`() {
+        val card = Card(
+            id = 2,
+            languageId = 1,
+            front = "قَرَأَ الطَّالِبُ {{c1::الكِتَابَ}}",
+            back = "Akkusativ (Fatḥa)",
+            kind = CardKind.Cloze,
+            strictMarks = true,
+            answerChips = "ـُ / ـَ / ـِ",
+        )
+        val prompt = Prompt(card, CardPrompt(cardId = 2, promptKey = "c1", position = 0))
+        Robolectric.buildActivity(ComponentActivity::class.java).setup().get().setContent {
+            Column {
+                CardFace(
+                    prompt = prompt,
+                    intervals = Rating.entries.associateWith { 1 },
+                    hint = false,
+                    enabled = true,
+                    onAnswer = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Antwort").performTextInput("الكتاب")
+        compose.onNodeWithText("Prüfen").performClick()
+
+        compose.onNodeWithText("Vokalzeichen oder Shadda falsch").assertExists()
+        compose.onNodeWithText("الكِتَابَ").assertExists()
+        assertTrue(
+            compose.onNodeWithText("Nochmal").fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+                .contains("vorgeschlagen"),
+        )
+    }
+
+    @Test
+    fun `pure Arabic mark chip appends vowel mark to typed stem`() {
+        val card = Card(
+            id = 3,
+            languageId = 1,
+            front = "قَرَأَ {{c1::كتابَ}}",
+            back = "Endung -a",
+            kind = CardKind.Cloze,
+            strictMarks = true,
+            answerChips = "ـُ / ـَ / ـِ",
+        )
+        val prompt = Prompt(card, CardPrompt(cardId = 3, promptKey = "c1", position = 0))
+        Robolectric.buildActivity(ComponentActivity::class.java).setup().get().setContent {
+            Column {
+                CardFace(
+                    prompt = prompt,
+                    intervals = Rating.entries.associateWith { 1 },
+                    hint = false,
+                    enabled = true,
+                    onAnswer = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Antwort").performTextInput("كتاب")
+        compose.onNodeWithText("ـَ").performClick()
+        compose.onNodeWithText("Prüfen").performClick()
+
+        compose.onNodeWithText("Richtig").assertExists()
+    }
+
+    @Test
+    fun `regular vocab typing stays tolerant of missing Arabic vowel marks`() {
+        val card = Card(id = 4, languageId = 1, front = "كِتَاب", back = "Buch", bothWays = true)
+        Robolectric.buildActivity(ComponentActivity::class.java).setup().get().setContent {
+            Column {
+                CardFace(
+                    prompt = Prompt(card, reverse = true),
+                    intervals = Rating.entries.associateWith { 1 },
+                    hint = false,
+                    enabled = true,
+                    answering = Answering(typed = true),
+                    onAnswer = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Antwort").performTextInput("كتاب")
+        compose.onNodeWithText("Prüfen").performClick()
+
+        compose.onNodeWithText("Richtig, bis auf die Vokalzeichen").assertExists()
+        compose.onNodeWithText("Vokalzeichen oder Shadda falsch").assertDoesNotExist()
     }
 }
