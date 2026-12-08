@@ -374,4 +374,232 @@ class LearningTest {
         learning.setSubjectArchived(subjectId, true)
         assertNull(learning.observeEvaluation(subjectId, evalDay).first()?.preview)
     }
+
+    @Test
+    fun `Lerndatei sync performs first import creating topics, keywords, source, edition, and subquestions`() = runBlocking {
+        val subjectId = (learning.createSubject("Physiologie") as SubjectSaveResult.Saved).id
+        val file = LearningFiles.read(
+            """
+            {
+              "karten": [
+                {
+                  "id": "phys-01",
+                  "text": "Das HZV beträgt {{c1::5 L/min}} bei {{c2::70/min}}.",
+                  "notiz": "Ruhewert",
+                  "quelle": "Silbernagl S. 190",
+                  "stand": "2024-03",
+                  "thema": "Herz-Kreislauf",
+                  "schlagwoerter": ["Kreislauf", "Leitlinie"],
+                  "anspruch": "schwer",
+                  "teilfragen": [{ "schluessel": "c1", "anspruch": "leicht" }]
+                }
+              ]
+            }
+            """.trimIndent().toByteArray(),
+        ) as LearningFile.Read
+
+        val plan = learning.evaluateSync(subjectId, file)
+        assertEquals(1, plan.added.size)
+        assertTrue(plan.changed.isEmpty())
+        assertEquals(0, plan.unchanged)
+        assertTrue(plan.missingInFile.isEmpty())
+        assertEquals(listOf("Herz-Kreislauf"), plan.newTopics)
+        assertEquals(listOf("Kreislauf", "Leitlinie"), plan.newKeywords)
+
+        val applied = learning.applySync(subjectId, file)
+        assertEquals(LearningSyncApplied(created = 1, changed = 0, rescheduled = 0, archived = 0, deleted = 0), applied)
+
+        val cards = learning.observeCards(subjectId).first()
+        assertEquals(1, cards.size)
+        val summary = cards.single()
+        assertEquals("phys-01", summary.card.learnKey)
+        assertEquals("Silbernagl S. 190", summary.card.source)
+        assertEquals("2024-03", summary.card.edition)
+        assertEquals("Herz-Kreislauf", summary.topicName)
+        assertEquals(listOf("Kreislauf", "Leitlinie"), summary.keywords.map { it.name })
+        assertEquals(
+            mapOf("c1" to de.emilyshub.learningcore.Demand.Easy, "c2" to de.emilyshub.learningcore.Demand.Hard),
+            summary.activeSubquestions.associate { it.subquestionKey to it.demand },
+        )
+
+        // Second sync with identical file is completely unchanged.
+        val secondPlan = learning.evaluateSync(subjectId, file)
+        assertTrue(secondPlan.upToDate)
+        assertEquals(1, secondPlan.unchanged)
+    }
+
+    @Test
+    fun `Lerndatei sync updates card preserving FSRS by default, resets FSRS on Neu einplanen, and deactivates dropped subquestions keeping review log`() = runBlocking {
+        val subjectId = (learning.createSubject("Notfallmedizin") as SubjectSaveResult.Saved).id
+        val v1 = LearningFiles.read(
+            """
+            {
+              "karten": [
+                {
+                  "id": "erc-01",
+                  "text": "Herzdruckmassage: {{c1::100-120/min}} und {{c2::5-6 cm}} Tiefe.",
+                  "quelle": "ERC 2021",
+                  "stand": "2021"
+                },
+                {
+                  "id": "erc-02",
+                  "text": "Adrenalin i.v. alle {{c1::3-5 min}}.",
+                  "quelle": "ERC 2021",
+                  "stand": "2021"
+                }
+              ]
+            }
+            """.trimIndent().toByteArray(),
+        ) as LearningFile.Read
+        learning.applySync(subjectId, v1)
+
+        val cards = database.learning().cardsOf(subjectId).associateBy { it.learnKey }
+        val card1 = checkNotNull(cards["erc-01"])
+        val card2 = checkNotNull(cards["erc-02"])
+        val subs1 = database.learning().subquestionsOfCard(card1.id).associateBy { it.subquestionKey }
+        val sub1c1 = checkNotNull(subs1["c1"])
+        val sub1c2 = checkNotNull(subs1["c2"])
+        val sub2c1 = database.learning().subquestionsOfCard(card2.id).single()
+
+        // Answer all three subquestions so they have FSRS plans and review log entries.
+        learning.answer(sub1c1.id, Rating.Good)
+        learning.answer(sub1c2.id, Rating.Easy)
+        learning.answer(sub2c1.id, Rating.Good)
+        val c1PlanBefore = checkNotNull(database.learning().subquestion(sub1c1.id)).plan
+        assertFalse(c1PlanBefore.isNew)
+
+        // v2: erc-01 drops c2 and updates text/stand (no reschedule); erc-02 updates text with neu_einplanen=true.
+        val v2 = LearningFiles.read(
+            """
+            {
+              "karten": [
+                {
+                  "id": "erc-01",
+                  "text": "Herzdruckmassage: Frequenz {{c1::100-120/min}}.",
+                  "quelle": "ERC 2025",
+                  "stand": "2025"
+                },
+                {
+                  "id": "erc-02",
+                  "text": "Adrenalin 1 mg i.v. alle {{c1::3-5 min}} bei nicht-schockbarem Rhythmus.",
+                  "quelle": "ERC 2025",
+                  "stand": "2025",
+                  "neu_einplanen": true
+                }
+              ]
+            }
+            """.trimIndent().toByteArray(),
+        ) as LearningFile.Read
+
+        val plan = learning.evaluateSync(subjectId, v2)
+        assertEquals(0, plan.added.size)
+        assertEquals(2, plan.changed.size)
+        assertEquals(0, plan.unchanged)
+
+        val change1 = plan.changed.first { it.card.id == card1.id }
+        assertEquals(listOf("c2"), change1.droppedSubquestions)
+        assertFalse(change1.defaultReschedule)
+        assertTrue(change1.fields.any { it.field == LearningField.Source && it.old == "ERC 2021" && it.new == "ERC 2025" })
+
+        val change2 = plan.changed.first { it.card.id == card2.id }
+        assertTrue(change2.defaultReschedule)
+
+        // Apply: reschedule only card2.
+        val applied = learning.applySync(subjectId, v2, rescheduleCardIds = setOf(card2.id))
+        assertEquals(LearningSyncApplied(created = 0, changed = 2, rescheduled = 1, archived = 0, deleted = 0), applied)
+
+        // card1 c1 kept its exact FSRS plan; c2 was deactivated (not deleted!) and its review log is preserved.
+        val updatedC1 = checkNotNull(database.learning().subquestion(sub1c1.id))
+        assertEquals(c1PlanBefore, updatedC1.plan)
+        val updatedC2 = checkNotNull(database.learning().subquestion(sub1c2.id))
+        assertFalse(updatedC2.active)
+        val reviews = database.learning().observeReviewsOfSubject(subjectId).first()
+        assertTrue("Historical review log of dropped subquestion must be preserved", reviews.any { it.subquestionId == sub1c2.id })
+
+        // card2 c1 was rescheduled (plan reset to new), while its historical review log is still preserved.
+        val updatedCard2Sub = checkNotNull(database.learning().subquestion(sub2c1.id))
+        assertTrue(updatedCard2Sub.plan.isNew)
+        assertTrue(reviews.any { it.subquestionId == sub2c1.id })
+    }
+
+    @Test
+    fun `Lerndatei sync never silently deletes missing cards and supports explicit archive or delete`() = runBlocking {
+        val subjectId = (learning.createSubject("Pharmakologie") as SubjectSaveResult.Saved).id
+        // Manual card (no learnKey) must never be reported as missing.
+        val manualId = (learning.saveCard(
+            null,
+            LearningCardDraft(subjectId, text = "Manuelle Karte {{c1::Test}}."),
+        ) as CardSaveResult.Saved).id
+
+        val v1 = LearningFiles.read(
+            """
+            {
+              "karten": [
+                { "id": "ph-1", "text": "ASS hemmt {{c1::COX-1}}." },
+                { "id": "ph-2", "text": "Heparin aktiviert {{c1::Antithrombin III}}." },
+                { "id": "ph-3", "text": "Metformin hemmt {{c1::Gluconeogenese}}." }
+              ]
+            }
+            """.trimIndent().toByteArray(),
+        ) as LearningFile.Read
+        learning.applySync(subjectId, v1)
+
+        val byKey = database.learning().cardsOf(subjectId).associateBy { it.learnKey }
+        val ph1 = checkNotNull(byKey["ph-1"])
+        val ph2 = checkNotNull(byKey["ph-2"])
+        val ph3 = checkNotNull(byKey["ph-3"])
+
+        // v2 keeps only ph-1; ph-2 and ph-3 are missing.
+        val v2 = LearningFiles.read(
+            """
+            {
+              "karten": [
+                { "id": "ph-1", "text": "ASS hemmt {{c1::COX-1}}." }
+              ]
+            }
+            """.trimIndent().toByteArray(),
+        ) as LearningFile.Read
+
+        val plan = learning.evaluateSync(subjectId, v2)
+        assertEquals(setOf(ph2.id, ph3.id), plan.missingInFile.map { it.id }.toSet())
+        assertFalse(plan.missingInFile.any { it.id == manualId })
+
+        // Default apply keeps all missing cards untouched.
+        learning.applySync(subjectId, v2)
+        assertNotNull(learning.card(ph2.id))
+        assertFalse(learning.card(ph2.id)!!.archived)
+        assertNotNull(learning.card(ph3.id))
+
+        // Explicit archive on ph-2 and delete on ph-3.
+        val applied = learning.applySync(
+            subjectId,
+            v2,
+            missingCardActions = mapOf(
+                ph2.id to MissingCardAction.Archive,
+                ph3.id to MissingCardAction.Delete,
+            ),
+        )
+        assertEquals(LearningSyncApplied(created = 0, changed = 0, rescheduled = 0, archived = 1, deleted = 1), applied)
+        assertTrue(learning.card(ph2.id)!!.archived)
+        assertNull(learning.card(ph3.id))
+        // Archived card is excluded from active cards list and home workloads.
+        assertEquals(setOf(manualId, ph1.id), learning.observeCards(subjectId).first().map { it.card.id }.toSet())
+
+        // Reappearing in v3 unarchives ph-2 automatically.
+        val v3 = LearningFiles.read(
+            """
+            {
+              "karten": [
+                { "id": "ph-1", "text": "ASS hemmt {{c1::COX-1}}." },
+                { "id": "ph-2", "text": "Heparin aktiviert {{c1::Antithrombin III}}." }
+              ]
+            }
+            """.trimIndent().toByteArray(),
+        ) as LearningFile.Read
+        val plan3 = learning.evaluateSync(subjectId, v3)
+        assertEquals(listOf(ph2.id), plan3.changed.map { it.card.id })
+        learning.applySync(subjectId, v3)
+        assertFalse(learning.card(ph2.id)!!.archived)
+    }
 }
+

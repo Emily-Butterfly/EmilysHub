@@ -3,6 +3,7 @@ package de.emilyshub.learning
 import androidx.room.withTransaction
 import de.emilyshub.data.HubDatabase
 import de.emilyshub.data.InputText
+import de.emilyshub.languages.LessonDocuments
 import de.emilyshub.learningcore.AskedToday
 import de.emilyshub.learningcore.Demand
 import de.emilyshub.learningcore.MissedSubquestions
@@ -311,6 +312,7 @@ class Learning(
     private val database: () -> HubDatabase,
     private val clock: Clock,
     private val io: CoroutineContext = Dispatchers.IO,
+    private val documents: LessonDocuments? = null,
 ) {
 
     // --- Subjects (Fächer) ---
@@ -663,7 +665,7 @@ class Learning(
             val kwIdsByTopic = topicKeywords.groupBy({ it.topicId }, { it.keywordId })
             val kwIdsByCard = cardKeywords.groupBy({ it.cardId }, { it.keywordId })
 
-            cards.map { card ->
+            cards.filter { !it.archived }.map { card ->
                 val effectiveKwIds = buildSet {
                     addAll(kwIdsByCard[card.id].orEmpty())
                     card.topicId?.let { addAll(kwIdsByTopic[it].orEmpty()) }
@@ -810,11 +812,13 @@ class Learning(
         val dao = database().learning()
         return combine(
             dao.observeSubject(subjectId),
+            dao.observeCards(subjectId),
             dao.observeSubquestionsOfSubject(subjectId),
             dao.observeReviewsOfSubject(subjectId),
-        ) { subject, subquestions, reviews ->
+        ) { subject, cards, subquestions, reviews ->
             subject ?: return@combine null
-            val activeSubs = subquestions.filter { it.active }
+            val activeCardIds = cards.filter { !it.archived }.mapTo(mutableSetOf()) { it.id }
+            val activeSubs = subquestions.filter { it.active && it.cardId in activeCardIds }
             val stuckKeys = Stuck.stuckKeys(reviews.map { it.toCore() })
             LearningEvaluation(
                 subject = subject,
@@ -845,12 +849,14 @@ class Learning(
             dao.observeReviewsSince(startOfDay),
             db.routines().observeIsRestDay(today),
         ) { subjects, cards, subquestions, reviews, isRestDay ->
-            val cardsById = cards.associateBy { it.id }
-            val cardsBySubject = cards.groupBy { it.subjectId }
+            val allCardsById = cards.associateBy { it.id }
+            val activeCards = cards.filter { !it.archived }
+            val cardsById = activeCards.associateBy { it.id }
+            val cardsBySubject = activeCards.groupBy { it.subjectId }
             val activeSubsBySubject = subquestions
-                .filter { it.active }
+                .filter { it.active && it.cardId in cardsById }
                 .groupBy { sub -> cardsById[sub.cardId]?.subjectId }
-            val reviewsBySubject = reviews.groupBy { rev -> cardsById[rev.cardId]?.subjectId }
+            val reviewsBySubject = reviews.groupBy { rev -> allCardsById[rev.cardId]?.subjectId }
 
             subjects
                 .filter { !it.archived }
@@ -953,8 +959,9 @@ class Learning(
             @Suppress("UNCHECKED_CAST")
             val cardKeywords = values[9] as List<LearningCardKeyword>
 
-            val cardsById = cards.associateBy { it.id }
-            val subjectReviews = allReviews.filter { it.cardId in cardsById }.map { it.toCore() }
+            val allCardsById = cards.associateBy { it.id }
+            val cardsById = cards.filter { !it.archived }.associateBy { it.id }
+            val subjectReviews = allReviews.filter { it.cardId in allCardsById }.map { it.toCore() }
             val activeSubs = subquestions.filter { it.active && it.cardId in cardsById }
             val subById = activeSubs.associateBy { it.id }
 
@@ -1070,7 +1077,8 @@ class Learning(
 
             val matchingCards = cards
                 .filter { card ->
-                    card.subjectId in activeSubjectIds &&
+                    !card.archived &&
+                        card.subjectId in activeSubjectIds &&
                         (card.id in cardIdsWithKw || (card.topicId != null && card.topicId in topicIdsWithKw))
                 }
                 .associateBy { it.id }
@@ -1114,7 +1122,7 @@ class Learning(
         topicKeywords: List<LearningTopicKeyword>,
     ): List<TopicSummary> {
         val subsByCard = subquestions.filter { it.active }.groupBy { it.cardId }
-        val cardsByTopic = cards.groupBy { it.topicId }
+        val cardsByTopic = cards.filter { !it.archived }.groupBy { it.topicId }
         val keywordsById = keywords.associateBy { it.id }
         val kwIdsByTopic = topicKeywords.groupBy({ it.topicId }, { it.keywordId })
         return topics
@@ -1182,6 +1190,316 @@ class Learning(
             dao.updateSubquestion(sub.withPlan(record.previousPlan))
             dao.deleteReview(record.reviewId)
         }
+    }
+
+    /** Archives or unarchives a single card, keeping its FSRS state and historical review logs intact. */
+    suspend fun setCardArchived(id: Long, archived: Boolean) = withContext(io) {
+        val dao = database().learning()
+        val existing = dao.card(id) ?: return@withContext
+        if (existing.archived != archived) {
+            dao.updateCard(existing.copy(archived = archived))
+        }
+    }
+
+    // --- Lerndatei-Abgleich (#200) ---
+
+    /** Reads and strictly validates a JSON **Lerndatei** from [address] (up to 5 MB, recognized by content). */
+    suspend fun readLearningFile(address: String): LearningFile = withContext(io) {
+        val picked = documents?.read(address, LearningFiles.MAX_BYTES + 1) ?: return@withContext LearningFile.NotLearningFile
+        LearningFiles.read(picked.bytes)
+    }
+
+    /**
+     * Computes a non-destructive preview of reconciling [read] against [subjectId]:
+     * matches cards by stable `learn_key`, computes field diffs (`alt → neu`), lists dropped/added Teilfragen,
+     * pre-selects „Neu einplanen“ where requested, and lists cards missing from the file without deleting them.
+     */
+    suspend fun evaluateSync(subjectId: Long, read: LearningFile.Read): LearningSyncPlan = withContext(io) {
+        val dao = database().learning()
+        computeSyncPlan(dao, subjectId, read)
+    }
+
+    /**
+     * Applies a validated **Lerndatei** [read] to [subjectId] in a single transaction:
+     * creates missing topics and Schlagwörter, inserts new cards, updates changed cards while preserving FSRS-6
+     * scheduling by default (or resetting it for cards in [rescheduleCardIds]), deactivates dropped Teilfragen
+     * while preserving historical `lern_protokoll`, and applies explicit [missingCardActions] (defaulting to
+     * [MissingCardAction.Keep] so no card is ever silently deleted).
+     */
+    suspend fun applySync(
+        subjectId: Long,
+        read: LearningFile.Read,
+        rescheduleCardIds: Set<Long> = emptySet(),
+        missingCardActions: Map<Long, MissingCardAction> = emptyMap(),
+    ): LearningSyncApplied = withContext(io) {
+        val db = database()
+        val dao = db.learning()
+        db.withTransaction {
+            val plan = computeSyncPlan(dao, subjectId, read)
+            val now = clock.instant()
+
+            val topicsByKey = dao.topicsOf(subjectId)
+                .associateBy { InputText.comparable(it.name) }
+                .toMutableMap()
+            val keywordsByKey = dao.allKeywords()
+                .associateBy { InputText.comparable(it.name) }
+                .toMutableMap()
+
+            suspend fun ensureTopic(name: String?): Long? {
+                if (name == null) return null
+                val key = InputText.comparable(name)
+                topicsByKey[key]?.let { return it.id }
+                val id = dao.insertTopic(LearningTopic(subjectId = subjectId, name = name, createdAt = now))
+                topicsByKey[key] = LearningTopic(id = id, subjectId = subjectId, name = name, createdAt = now)
+                return id
+            }
+
+            suspend fun ensureKeywords(names: List<String>): List<Long> = names.map { name ->
+                val key = InputText.comparable(name)
+                keywordsByKey[key]?.id ?: run {
+                    val id = dao.insertKeyword(LearningKeyword(name = name, createdAt = now))
+                    keywordsByKey[key] = LearningKeyword(id = id, name = name, createdAt = now)
+                    id
+                }
+            }
+
+            var created = 0
+            for (incoming in plan.added) {
+                val topicId = ensureTopic(incoming.topic)
+                val keywordIds = ensureKeywords(incoming.keywords)
+                val parsed = ClozeText.parse(incoming.text)
+                val cardId = dao.insertCard(
+                    LearningCard(
+                        subjectId = subjectId,
+                        topicId = topicId,
+                        kind = incoming.kind,
+                        text = incoming.text,
+                        note = incoming.note,
+                        source = incoming.source,
+                        edition = incoming.edition,
+                        searchText = parsed.plainText,
+                        createdAt = now,
+                        learnKey = incoming.id,
+                        archived = false,
+                    ),
+                )
+                for (group in parsed.groups) {
+                    val demand = incoming.subquestionDemands[group.key] ?: incoming.demand
+                    dao.insertSubquestion(
+                        LearningSubquestion(
+                            cardId = cardId,
+                            subquestionKey = group.key,
+                            demand = demand,
+                            active = true,
+                        ),
+                    )
+                }
+                keywordIds.forEach { kwId -> dao.insertCardKeyword(LearningCardKeyword(cardId, kwId)) }
+                created++
+            }
+
+            var changed = 0
+            var rescheduled = 0
+            for (change in plan.changed) {
+                val incoming = change.incoming
+                val topicId = ensureTopic(incoming.topic)
+                val keywordIds = ensureKeywords(incoming.keywords)
+                val parsed = ClozeText.parse(incoming.text)
+                dao.updateCard(
+                    change.card.copy(
+                        topicId = topicId,
+                        kind = incoming.kind,
+                        text = incoming.text,
+                        note = incoming.note,
+                        source = incoming.source,
+                        edition = incoming.edition,
+                        searchText = parsed.plainText,
+                        learnKey = incoming.id,
+                        archived = false,
+                    ),
+                )
+
+                val existingSubs = dao.subquestionsOfCard(change.card.id).associateBy { it.subquestionKey }
+                val incomingKeys = parsed.groups.mapTo(mutableSetOf()) { it.key }
+                val shouldReschedule = change.card.id in rescheduleCardIds
+
+                for (group in parsed.groups) {
+                    val demand = incoming.subquestionDemands[group.key] ?: incoming.demand
+                    val prev = existingSubs[group.key]
+                    if (prev == null) {
+                        dao.insertSubquestion(
+                            LearningSubquestion(
+                                cardId = change.card.id,
+                                subquestionKey = group.key,
+                                demand = demand,
+                                active = true,
+                            ),
+                        )
+                    } else {
+                        val updated = if (shouldReschedule) {
+                            prev.withPlan(SubquestionPlan()).copy(active = true, demand = demand)
+                        } else {
+                            prev.copy(active = true, demand = demand)
+                        }
+                        if (updated != prev) dao.updateSubquestion(updated)
+                    }
+                }
+                for ((key, prev) in existingSubs) {
+                    if (key !in incomingKeys && prev.active) {
+                        // Always deactivate rather than delete so historical lern_protokoll stays intact.
+                        dao.updateSubquestion(prev.copy(active = false))
+                    }
+                }
+
+                dao.clearCardKeywords(change.card.id)
+                keywordIds.forEach { kwId -> dao.insertCardKeyword(LearningCardKeyword(change.card.id, kwId)) }
+                changed++
+                if (shouldReschedule) rescheduled++
+            }
+
+            var archived = 0
+            var deleted = 0
+            for (missing in plan.missingInFile) {
+                when (missingCardActions[missing.id] ?: MissingCardAction.Keep) {
+                    MissingCardAction.Keep -> Unit
+                    MissingCardAction.Archive -> {
+                        dao.updateCard(missing.copy(archived = true))
+                        archived++
+                    }
+                    MissingCardAction.Delete -> {
+                        dao.deleteCard(missing.id)
+                        deleted++
+                    }
+                }
+            }
+
+            LearningSyncApplied(
+                created = created,
+                changed = changed,
+                rescheduled = rescheduled,
+                archived = archived,
+                deleted = deleted,
+            )
+        }
+    }
+
+    private suspend fun computeSyncPlan(
+        dao: LearningDao,
+        subjectId: Long,
+        read: LearningFile.Read,
+    ): LearningSyncPlan {
+        val existingCards = dao.cardsOf(subjectId)
+        val existingTopics = dao.topicsOf(subjectId)
+        val existingKeywords = dao.allKeywords()
+
+        val cardsByKey = existingCards
+            .filter { it.learnKey != null }
+            .associateBy { InputText.comparable(it.learnKey!!) }
+        val topicNameById = existingTopics.associate { it.id to it.name }
+        val existingTopicKeys = existingTopics.mapTo(mutableSetOf()) { InputText.comparable(it.name) }
+        val keywordNameById = existingKeywords.associate { it.id to it.name }
+        val existingKeywordKeys = existingKeywords.mapTo(mutableSetOf()) { InputText.comparable(it.name) }
+
+        val added = mutableListOf<LearningFileCard>()
+        val changed = mutableListOf<LearningCardChange>()
+        var unchanged = 0
+
+        val newTopicsByKey = linkedMapOf<String, String>()
+        val newKeywordsByKey = linkedMapOf<String, String>()
+
+        for (incoming in read.cards) {
+            incoming.topic?.let { topicName ->
+                val tKey = InputText.comparable(topicName)
+                if (tKey !in existingTopicKeys) newTopicsByKey.putIfAbsent(tKey, topicName)
+            }
+            for (kwName in incoming.keywords) {
+                val kwKey = InputText.comparable(kwName)
+                if (kwKey !in existingKeywordKeys) newKeywordsByKey.putIfAbsent(kwKey, kwName)
+            }
+
+            val existing = cardsByKey[InputText.comparable(incoming.id)]
+            if (existing == null) {
+                added += incoming
+                continue
+            }
+
+            val fields = mutableListOf<LearningFieldChange>()
+            if (existing.text != incoming.text) {
+                fields += LearningFieldChange(LearningField.Text, existing.text, incoming.text)
+            }
+            if (existing.note != incoming.note) {
+                fields += LearningFieldChange(LearningField.Note, existing.note, incoming.note)
+            }
+            if (existing.source != incoming.source) {
+                fields += LearningFieldChange(LearningField.Source, existing.source, incoming.source)
+            }
+            if (existing.edition != incoming.edition) {
+                fields += LearningFieldChange(LearningField.Edition, existing.edition, incoming.edition)
+            }
+
+            val oldTopicName = existing.topicId?.let(topicNameById::get).orEmpty()
+            val newTopicName = incoming.topic.orEmpty()
+            if (InputText.comparable(oldTopicName) != InputText.comparable(newTopicName)) {
+                fields += LearningFieldChange(LearningField.Topic, oldTopicName, newTopicName)
+            }
+
+            val oldKwNames = dao.cardKeywordIds(existing.id)
+                .mapNotNull(keywordNameById::get)
+                .sortedWith(InputText.byName)
+            val newKwNames = incoming.keywords.sortedWith(InputText.byName)
+            if (oldKwNames.map(InputText::comparable).toSet() != newKwNames.map(InputText::comparable).toSet()) {
+                fields += LearningFieldChange(
+                    LearningField.Keywords,
+                    oldKwNames.joinToString(", "),
+                    newKwNames.joinToString(", "),
+                )
+            }
+
+            val existingSubs = dao.subquestionsOfCard(existing.id)
+            val existingActiveByKey = existingSubs.filter { it.active }.associateBy { it.subquestionKey }
+            val parsed = ClozeText.parse(incoming.text)
+            val incomingKeys = parsed.groups.map { it.key }
+            val incomingKeySet = incomingKeys.toSet()
+
+            val dropped = existingActiveByKey.keys.filter { it !in incomingKeySet }
+            val addedSubs = incomingKeys.filter { it !in existingActiveByKey }
+            val demandChanged = parsed.groups.any { group ->
+                val targetDemand = incoming.subquestionDemands[group.key] ?: incoming.demand
+                val prev = existingActiveByKey[group.key]
+                prev != null && prev.demand != targetDemand
+            }
+
+            if (fields.isEmpty() && dropped.isEmpty() && addedSubs.isEmpty() && !demandChanged && !existing.archived && existing.learnKey == incoming.id) {
+                unchanged++
+            } else {
+                changed += LearningCardChange(
+                    card = existing,
+                    incoming = incoming,
+                    fields = fields,
+                    droppedSubquestions = dropped,
+                    addedSubquestions = addedSubs,
+                    defaultReschedule = incoming.reschedule,
+                )
+            }
+        }
+
+        val fileKeys = read.cards.mapTo(mutableSetOf()) { InputText.comparable(it.id) }
+        val duplicateKeys = read.duplicate.mapTo(mutableSetOf()) { InputText.comparable(it.id) }
+        val missingInFile = existingCards.filter { card ->
+            !card.archived &&
+                card.learnKey != null &&
+                InputText.comparable(card.learnKey) !in fileKeys &&
+                InputText.comparable(card.learnKey) !in duplicateKeys
+        }
+
+        return LearningSyncPlan(
+            added = added,
+            changed = changed,
+            unchanged = unchanged,
+            missingInFile = missingInFile,
+            newTopics = newTopicsByKey.values.sortedWith(InputText.byName),
+            newKeywords = newKeywordsByKey.values.sortedWith(InputText.byName),
+        )
     }
 
     companion object {
