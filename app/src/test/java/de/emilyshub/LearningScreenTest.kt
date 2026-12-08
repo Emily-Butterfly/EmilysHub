@@ -141,6 +141,135 @@ class LearningScreenTest {
         }
     }
 
+    @Test
+    fun `exams show pace banner, practise assigned topics via Prüfung üben, and mark taken with result`() {
+        val today = app.day.today()
+        runBlocking {
+            val subjectId = (app.learning.createSubject("Physiologie") as SubjectSaveResult.Saved).id
+            val examId = (app.learning.createExam(
+                subjectId,
+                de.emilyshub.learning.LearningExamDraft("Klausur Atmung", today.plusDays(21)),
+            ) as de.emilyshub.learning.LearningExamSaveResult.Saved).id
+            val topicId = (app.learning.createTopic(subjectId, "Gasaustausch", examId = examId) as de.emilyshub.learning.TopicSaveResult.Saved).id
+            app.learning.saveCard(
+                null,
+                LearningCardDraft(
+                    subjectId = subjectId,
+                    topicId = topicId,
+                    text = "O2 diffundiert durch die {{c1::Alveolarmembran}}.",
+                ),
+            )
+        }
+
+        launchApp().use {
+            openLearning()
+            compose.onNodeWithText("Physiologie").performClick()
+
+            // Next exam banner with pace is shown on Themen tab.
+            compose.onNodeWithText("Nächste Prüfung: Klausur Atmung", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("noch 21 Tage · 1 von 1 offen", substring = true).assertIsDisplayed()
+
+            // Practise exam via "Prüfung üben".
+            compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
+                .performScrollToNode(hasText("Prüfung üben"))
+            compose.onNodeWithText("Prüfung üben").performClick()
+            compose.onNodeWithText("Klausur Atmung").assertIsDisplayed()
+            compose.onNodeWithText("Aufdecken").performClick()
+            compose.onNodeWithText("Gut").performClick()
+            compose.onNodeWithText("Runde geschafft").assertIsDisplayed()
+            compose.onNodeWithText("Fertig").performClick()
+        }
+    }
+
+    @Test
+    fun `cards filter by topic, Schlagwort, and Hakt, and Schlagwort üben practises across subjects`() {
+        runBlocking {
+            val physio = (app.learning.createSubject("Physiologie") as SubjectSaveResult.Saved).id
+            val pharma = (app.learning.createSubject("Pharmakologie") as SubjectSaveResult.Saved).id
+            val kwId = (app.learning.createKeyword("Leitsymptom: Dyspnoe") as de.emilyshub.learning.KeywordSaveResult.Saved).id
+            val topicA = (app.learning.createTopic(physio, "Atmung", keywordIds = setOf(kwId)) as de.emilyshub.learning.TopicSaveResult.Saved).id
+            val topicB = (app.learning.createTopic(physio, "Niere") as de.emilyshub.learning.TopicSaveResult.Saved).id
+
+            val cardA = (app.learning.saveCard(
+                null,
+                LearningCardDraft(physio, topicA, "Bei {{c1::Dyspnoe}} steigt die Atemfrequenz."),
+            ) as de.emilyshub.learning.CardSaveResult.Saved).id
+            app.learning.saveCard(
+                null,
+                LearningCardDraft(physio, topicB, "Die {{c1::GFR}} misst die Nierenleistung."),
+            )
+            // Second subject card with the same Schlagwort directly attached.
+            app.learning.saveCard(
+                null,
+                LearningCardDraft(pharma, null, "{{c1::Salbutamol}} erweitert die Bronchien.", keywordIds = setOf(kwId)),
+            )
+
+            // Make cardA "stuck" (2× Again).
+            val subA = app.testDatabase.learning().subquestionsOfCard(cardA).single().id
+            app.learning.answer(subA, de.emilyshub.learningcore.Rating.Again, inWorkload = false)
+            app.learning.answer(subA, de.emilyshub.learningcore.Rating.Again, inWorkload = false)
+        }
+
+        launchApp().use {
+            openLearning()
+            compose.onNodeWithText("Physiologie").performClick()
+            compose.onNodeWithText("Karten").performClick()
+
+            // Both Physiologie cards exist (scroll LazyColumn to verify the second card).
+            compose.onNodeWithText("Atemfrequenz", substring = true).assertIsDisplayed()
+            compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
+                .performScrollToNode(hasText("Nierenleistung", substring = true))
+            compose.onNodeWithText("Nierenleistung", substring = true).assertIsDisplayed()
+
+            // Scroll back up to filters and filter by Hakt -> only stuck card remains.
+            compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
+                .performScrollToNode(hasText("Hakt"))
+            compose.onNodeWithText("Hakt").performClick()
+            compose.onNodeWithText("Atemfrequenz", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("Nierenleistung", substring = true).assertDoesNotExist()
+            compose.onNodeWithText("Hakt").performClick()
+
+            // Filter by Schlagwort -> shows "Schlagwort üben" button.
+            compose.onNode(hasText("Leitsymptom: Dyspnoe") and hasClickAction()).performClick()
+            compose.onNodeWithText("Schlagwort üben").assertIsDisplayed().performClick()
+
+            // Cross-subject round contains 2 Teilfragen (from Physiologie AND Pharmakologie).
+            compose.onNodeWithText("Leitsymptom: Dyspnoe").assertIsDisplayed()
+            compose.onNodeWithText("1 von 2").assertIsDisplayed()
+            compose.onNodeWithText("Aufdecken").performClick()
+            compose.onNodeWithText("Gut").performClick()
+            compose.onNodeWithText("2 von 2").assertIsDisplayed()
+            compose.onNodeWithText("Aufdecken").performClick()
+            compose.onNodeWithText("Gut").performClick()
+            compose.onNodeWithText("Runde geschafft").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `Auswertung tab shows Teilfragen counts, practised days, known rate, and 7-day preview`() {
+        runBlocking {
+            val subjectId = (app.learning.createSubject("Anatomie") as SubjectSaveResult.Saved).id
+            val cardId = (app.learning.saveCard(
+                null,
+                LearningCardDraft(subjectId, null, "Der {{c1::Nervus vagus}} ist der X. Hirnnerv."),
+            ) as de.emilyshub.learning.CardSaveResult.Saved).id
+            val subId = app.testDatabase.learning().subquestionsOfCard(cardId).single().id
+            app.learning.answer(subId, de.emilyshub.learningcore.Rating.Good)
+            app.learning.answer(subId, de.emilyshub.learningcore.Rating.Good)
+        }
+
+        launchApp().use {
+            openLearning()
+            compose.onNodeWithText("Anatomie").performClick()
+            compose.onNodeWithText("Auswertung").performClick()
+
+            compose.onNodeWithText("1 Teilfragen", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("Diesen Monat", substring = true).assertIsDisplayed()
+            compose.onAllNodes(hasText("100 % gewusst", substring = true))[0].assertIsDisplayed()
+            compose.onNodeWithText("Morgen", substring = true).assertIsDisplayed()
+        }
+    }
+
     private fun openLearning() {
         tab("Sonstiges").performClick()
         compose.onNode(hasText("Lernen") and hasClickAction()).performClick()

@@ -461,6 +461,13 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
                     onOpenSubject = { open(Destination.LearningSubjectPage(it)) },
                     onBack = back,
                 )
+                Destination.LearningKeywordList -> de.emilyshub.ui.learning.LearningKeywordsScreen(
+                    learning = hub.learning,
+                    onPractiseKeyword = { kwId ->
+                        open(Destination.LearningPractice(subjectId = null, selection = de.emilyshub.learning.LearningSelection.Keyword(kwId)))
+                    },
+                    onBack = back,
+                )
                 is Destination.LearningSubjectPage -> de.emilyshub.ui.learning.SubjectPageScreen(
                     learning = hub.learning,
                     day = hub.day,
@@ -470,6 +477,9 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
                     onOpenCard = { open(Destination.LearningCardEditor(de.emilyshub.ui.learning.LearningCardEditorTarget.Edit(it))) },
                     onPractice = { open(Destination.LearningPractice(top.subjectId, options = it)) },
                     onPractiseSelection = { open(Destination.LearningPractice(top.subjectId, selection = it)) },
+                    onPractiseKeyword = { kwId ->
+                        open(Destination.LearningPractice(subjectId = null, selection = de.emilyshub.learning.LearningSelection.Keyword(kwId)))
+                    },
                     onBack = back,
                 )
                 is Destination.LearningCardEditor -> de.emilyshub.ui.learning.LearningCardEditorScreen(
@@ -684,6 +694,7 @@ private fun TopLevelScaffold(
                         if (moreOpen == MoreEntry.Learning) {
                             de.emilyshub.ui.learning.LearningMenu(
                                 onManageSubjects = { open(Destination.LearningSubjectList) },
+                                onManageKeywords = { open(Destination.LearningKeywordList) },
                             )
                         }
                         // Mein Warum is looked at without buttons but the pen, which edits it (SPEC.md §18).
@@ -848,6 +859,9 @@ private fun TopLevelScaffold(
                     onOpenSubject = { open(Destination.LearningSubjectPage(it)) },
                     onPractice = { id, opts -> open(Destination.LearningPractice(id, options = opts)) },
                     onPractiseMissed = { open(Destination.LearningPractice(it, selection = de.emilyshub.learning.LearningSelection.Missed)) },
+                    onPractiseKeyword = { kwId ->
+                        open(Destination.LearningPractice(subjectId = null, selection = de.emilyshub.learning.LearningSelection.Keyword(kwId)))
+                    },
                 )
                 MoreEntry.Doku -> DokuArea(
                     hub = hub,

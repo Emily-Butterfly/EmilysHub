@@ -203,7 +203,7 @@ fun LearningPracticeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (data.missedOpenCount > 0 && selection != LearningSelection.Missed) {
+                    if (subjectId != null && data.missedOpenCount > 0 && selection != LearningSelection.Missed) {
                         OutlinedButton(onClick = onPractiseMissed) {
                             Text(stringResource(R.string.learning_practise_missed, data.missedOpenCount))
                         }

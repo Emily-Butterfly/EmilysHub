@@ -177,15 +177,18 @@ sealed interface Destination : Serializable {
     /** All subjects (**Fächer**) of Lernen, active and archived, to manage (#197). */
     data object LearningSubjectList : Destination
 
-    /** A subject's page in Lernen with its Themen and Karten tabs (#197). */
+    /** All **Schlagwörter** of Lernen (strictly separate from everyday tags), to manage and practise (#198). */
+    data object LearningKeywordList : Destination
+
+    /** A subject's page in Lernen with its Themen, Karten, and Auswertung tabs (#197, #198). */
     data class LearningSubjectPage(val subjectId: Long, val cards: Boolean = false) : Destination
 
     /** Editor for a Lückentext card in Lernen (#197). */
     data class LearningCardEditor(override val target: LearningCardEditorTarget) : Editor
 
-    /** Practising a subject's Tagespensum, topic, or missed Teilfragen in Lernen (#197). */
+    /** Practising a subject's Tagespensum, topic, exam, cross-subject Schlagwort, or missed Teilfragen in Lernen (#197, #198). */
     data class LearningPractice(
-        val subjectId: Long,
+        val subjectId: Long?,
         val selection: de.emilyshub.learning.LearningSelection? = null,
         val options: de.emilyshub.learningcore.RoundOptions = de.emilyshub.learningcore.RoundOptions.Default,
     ) : Destination {

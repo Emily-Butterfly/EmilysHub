@@ -75,6 +75,7 @@ fun LearningCardEditorScreen(
     var note by rememberSaveable(target) { mutableStateOf("") }
     var source by rememberSaveable(target) { mutableStateOf("") }
     var edition by rememberSaveable(target) { mutableStateOf("") }
+    var selectedKeywordIds by rememberSaveable(target) { mutableStateOf(emptySet<Long>()) }
     var loaded by rememberSaveable(target) { mutableStateOf(target is LearningCardEditorTarget.New) }
     var error by remember { mutableStateOf<Int?>(null) }
     var duplicateHint by remember { mutableStateOf(false) }
@@ -95,6 +96,7 @@ fun LearningCardEditorScreen(
             note = existing.note
             source = existing.source
             edition = existing.edition
+            selectedKeywordIds = learning.cardKeywordIds(target.cardId)
             loaded = true
         }
     }
@@ -103,6 +105,7 @@ fun LearningCardEditorScreen(
     val topics by remember(learning, currentSubjectId) {
         if (currentSubjectId != null) learning.observeTopics(currentSubjectId) else kotlinx.coroutines.flow.flowOf(emptyList())
     }.collectAsState(initial = emptyList())
+    val keywords by remember(learning) { learning.observeKeywords() }.collectAsState(initial = emptyList())
 
     val parsed = remember(text) { ClozeText.parse(text) }
 
@@ -130,6 +133,7 @@ fun LearningCardEditorScreen(
                     note = note,
                     source = source,
                     edition = edition,
+                    keywordIds = selectedKeywordIds,
                 ),
             )
             when (result) {
@@ -279,6 +283,15 @@ fun LearningCardEditorScreen(
                 label = { Text(stringResource(R.string.learning_card_edition_label)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
+            )
+
+            KeywordPickerSection(
+                keywords = keywords,
+                selectedIds = selectedKeywordIds,
+                onToggle = { id ->
+                    selectedKeywordIds = if (id in selectedKeywordIds) selectedKeywordIds - id else selectedKeywordIds + id
+                },
+                onCreateKeyword = { learning.createKeyword(it) },
             )
 
             Row(

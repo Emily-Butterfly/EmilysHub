@@ -56,10 +56,13 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flatMapLatest
 
 /**
- * Top-bar menu for **Lernen** under Sonstiges (#197): opens subject management (including archived subjects).
+ * Top-bar menu for **Lernen** under Sonstiges (#197, #198): opens subject management and **Schlagwörter** management.
  */
 @Composable
-fun LearningMenu(onManageSubjects: () -> Unit) {
+fun LearningMenu(
+    onManageSubjects: () -> Unit,
+    onManageKeywords: () -> Unit,
+) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) {
@@ -73,16 +76,23 @@ fun LearningMenu(onManageSubjects: () -> Unit) {
                     onManageSubjects()
                 },
             )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.learning_keywords_manage)) },
+                onClick = {
+                    expanded = false
+                    onManageKeywords()
+                },
+            )
         }
     }
 }
 
 /**
- * Start page of **Lernen** under Sonstiges (CONTEXT.md; #197):
+ * Start page of **Lernen** under Sonstiges (CONTEXT.md; #197, #198):
  * shows each active **Fach** with today's due and new Teilfragen separately and direct "Üben" / "5 Teilfragen" /
- * "Nicht gewusste üben" actions. Archived subjects are excluded from this list.
+ * "Nicht gewusste üben" actions, plus cross-subject **Schlagwörter** when present. Archived subjects are excluded.
  */
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun LearningHomeScreen(
     learning: Learning,
@@ -91,10 +101,12 @@ fun LearningHomeScreen(
     onOpenSubject: (Long) -> Unit,
     onPractice: (Long, RoundOptions) -> Unit,
     onPractiseMissed: (Long) -> Unit,
+    onPractiseKeyword: (Long) -> Unit,
 ) {
     val workloads by remember(learning, day) {
         day.dates().flatMapLatest(learning::observeHomeWorkloads)
     }.collectAsState(initial = null)
+    val keywords by remember(learning) { learning.observeKeywords() }.collectAsState(initial = emptyList())
     var createOpen by rememberSaveable { mutableStateOf(false) }
 
     Box(
@@ -131,6 +143,32 @@ fun LearningHomeScreen(
                                 onSmallRound = { onPractice(workload.subject.id, RoundOptions.Small) },
                                 onPractiseMissed = { onPractiseMissed(workload.subject.id) },
                             )
+                        }
+                    }
+                }
+                if (keywords.isNotEmpty()) {
+                    item(key = "keywords") {
+                        ElevatedCard(Modifier.fillMaxWidth()) {
+                            Column(
+                                Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.learning_keywords_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.semantics { heading() },
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    keywords.forEach { kw ->
+                                        OutlinedButton(onClick = { onPractiseKeyword(kw.id) }) {
+                                            Text(kw.name)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
