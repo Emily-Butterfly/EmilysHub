@@ -148,5 +148,140 @@ class CsvToLerndateiClozeTest(unittest.TestCase):
         self.assertEqual(["c1", "c2", "c3"], [t["schluessel"] for t in d2["karten"][0]["teilfragen"]])
 
 
+class CsvToLerndateiPreparedTemplatesTest(unittest.TestCase):
+    def _convert(self, csv_text: str):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = pathlib.Path(tmp)
+            src = tmp_path / "vorlage.csv"
+            dst = tmp_path / "out.json"
+            src.write_text(csv_text, encoding="utf-8")
+            stderr = io.StringIO()
+            code = csv_to_lerndatei.main([str(src), "-o", str(dst)], stdout=io.StringIO(), stderr=stderr)
+            data = json.loads(dst.read_text(encoding="utf-8")) if dst.exists() else None
+            return code, data, stderr.getvalue()
+
+    def test_converts_reihenfolge_template(self):
+        csv_text = (
+            "id,typ,text,schritte,quelle,stand\n"
+            'notfall-abcde,reihenfolge,"ABCDE-Schema in Reihenfolge","A – Atemweg | B – Beatmung | C – Kreislauf | D – Neurologie | E – Exposition","ERC 2021",2021\n'
+        )
+        code, data, err = self._convert(csv_text)
+        self.assertEqual(0, code, err)
+        card = data["karten"][0]
+        self.assertEqual("notfall-abcde", card["id"])
+        self.assertEqual("reihenfolge", card["typ"])
+        self.assertEqual("ABCDE-Schema in Reihenfolge", card["text"])
+        self.assertEqual(
+            ["A – Atemweg", "B – Beatmung", "C – Kreislauf", "D – Neurologie", "E – Exposition"],
+            card["schritte"],
+        )
+
+    def test_converts_tabelle_template(self):
+        csv_text = (
+            "id,typ,text,modus,spalten,zeilen,quelle,stand\n"
+            'pharma-diuretika,tabelle,"Diuretika-Klassen",zellenweise,"Klasse | Wirkort | Kalium",'
+            '"Schleifendiuretika | Henle-Schleife | ↓\nThiazide | Distaler Tubulus | ↓","Karow",2024\n'
+        )
+        code, data, err = self._convert(csv_text)
+        self.assertEqual(0, code, err)
+        card = data["karten"][0]
+        self.assertEqual("tabelle", card["typ"])
+        self.assertEqual("zellenweise", card["modus"])
+        self.assertEqual(["Klasse", "Wirkort", "Kalium"], card["spalten"])
+        self.assertEqual(
+            [
+                ["Schleifendiuretika", "Henle-Schleife", "↓"],
+                ["Thiazide", "Distaler Tubulus", "↓"],
+            ],
+            card["zeilen"],
+        )
+
+    def test_converts_regelkreis_template(self):
+        csv_text = (
+            "id,typ,text,knoten,pfeile,stoergroesse,phase,erwartung,quelle,stand\n"
+            'phys-baro,regelkreis,"Barorezeptorreflex bei Blutverlust","Blutvolumen | MAP | Sympathikus | HF",'
+            '"Blutvolumen -> MAP (+) | MAP -> Sympathikus (-) | Sympathikus -> HF (+)",'
+            '"Blutvolumen ↓",RR,"MAP:↓;Sympathikus:↑;HF:↑","Silbernagl",2024\n'
+        )
+        code, data, err = self._convert(csv_text)
+        self.assertEqual(0, code, err)
+        card = data["karten"][0]
+        self.assertEqual("regelkreis", card["typ"])
+        self.assertEqual(["Blutvolumen", "MAP", "Sympathikus", "HF"], card["knoten"])
+        self.assertEqual(
+            [
+                {"von": "Blutvolumen", "nach": "MAP", "vorzeichen": "+"},
+                {"von": "MAP", "nach": "Sympathikus", "vorzeichen": "-"},
+                {"von": "Sympathikus", "nach": "HF", "vorzeichen": "+"},
+            ],
+            card["pfeile"],
+        )
+        self.assertEqual(
+            [
+                {
+                    "stoergroesse": "Blutvolumen ↓",
+                    "phase": "RR",
+                    "erwartung": {"MAP": "↓", "Sympathikus": "↑", "HF": "↑"},
+                }
+            ],
+            card["szenarien"],
+        )
+
+    def test_converts_screening_template(self):
+        csv_text = (
+            "id,typ,triage,leitsymptom,hinweise,diagnose,dd,unterscheidung,quelle,stand\n"
+            'scr-thorax-01,screening,notfall,"Akuter Thoraxschmerz",'
+            '"Vernichtungsschmerz | Ausstrahlung linker Arm | Kaltschweißigkeit",'
+            '"Akutes Koronarsyndrom","Lungenembolie; Aortendissektion","EKG-ST-Hebung & Troponin",'
+            '"AWMF 019-013",2024-05\n'
+        )
+        code, data, err = self._convert(csv_text)
+        self.assertEqual(0, code, err)
+        card = data["karten"][0]
+        self.assertEqual("screening", card["typ"])
+        self.assertEqual("notfall", card["triage"])
+        self.assertEqual("Akuter Thoraxschmerz", card["leitsymptom"])
+        self.assertEqual(
+            ["Vernichtungsschmerz", "Ausstrahlung linker Arm", "Kaltschweißigkeit"],
+            card["hinweise"],
+        )
+        self.assertEqual("Akutes Koronarsyndrom", card["diagnose"])
+        self.assertEqual(["Lungenembolie", "Aortendissektion"], card["dd"])
+        self.assertEqual("EKG-ST-Hebung & Troponin", card["unterscheidung"])
+
+    def test_rejects_invalid_prepared_template_rows(self):
+        cases = [
+            ("reihenfolge_too_few_steps", "id,typ,schritte,quelle,stand\nr1,reihenfolge,Nur ein Schritt,Q,2025\n"),
+            ("tabelle_mismatched_cols", "id,typ,spalten,zeilen,quelle,stand\nt1,tabelle,A | B,1 | 2 | 3,Q,2025\n"),
+            ("tabelle_bad_modus", "id,typ,modus,spalten,zeilen,quelle,stand\nt1,tabelle,falsch,A | B,1 | 2,Q,2025\n"),
+            (
+                "regelkreis_bad_phase",
+                'id,typ,knoten,pfeile,stoergroesse,phase,erwartung,quelle,stand\n'
+                'rk1,regelkreis,A | B,A -> B (+),A ↓,XX,B:↓,Q,2025\n',
+            ),
+            (
+                "regelkreis_bad_direction",
+                'id,typ,knoten,pfeile,stoergroesse,phase,erwartung,quelle,stand\n'
+                'rk1,regelkreis,A | B,A -> B (+),A ↓,DR,B:hoch,Q,2025\n',
+            ),
+            (
+                "screening_bad_triage",
+                'id,typ,triage,leitsymptom,hinweise,diagnose,quelle,stand\n'
+                's1,screening,mittel,Husten,Fieber,Infekt,Q,2025\n',
+            ),
+            (
+                "screening_missing_diagnose",
+                'id,typ,triage,leitsymptom,hinweise,diagnose,quelle,stand\n'
+                's1,screening,red_flag,Husten,Fieber,,Q,2025\n',
+            ),
+        ]
+        for name, csv_text in cases:
+            with self.subTest(name):
+                code, data, err = self._convert(csv_text)
+                self.assertNotEqual(0, code)
+                self.assertIsNone(data)
+                self.assertTrue(len(err.strip()) > 0)
+
+
 if __name__ == "__main__":
     unittest.main()

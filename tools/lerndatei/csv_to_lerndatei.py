@@ -110,6 +110,206 @@ def _build_cloze_card(row: dict[str, str], card_id: str, meta: dict[str, Any], c
     return card
 
 
+_TABLE_MODES = frozenset({"zeilenweise", "zellenweise"})
+_PHASES = frozenset({"DR", "RR", "SS"})
+_DIRECTIONS = frozenset({"↑", "↓", "=", "unbestimmt"})
+_TRIAGE_LEVELS = frozenset({"notfall", "red_flag", "kein_red_flag"})
+
+
+def _check_field_len(value: str, field_name: str, context: str, limit: int = schema.TEXT_MAX) -> None:
+    schema.check_no_nul(value, f"{context} ({field_name})")
+    if len(value) > limit:
+        raise schema.ConversionError(
+            f"{context}: '{field_name}' überschreitet {limit} Zeichen ({len(value)})."
+        )
+
+
+def _split_pipe_or_lines(raw: str) -> list[str]:
+    if "|" in raw:
+        parts = raw.split("|")
+    else:
+        parts = raw.splitlines()
+    return [p.strip() for p in parts if p.strip()]
+
+
+def _build_reihenfolge_card(row: dict[str, str], card_id: str, meta: dict[str, Any], context: str) -> dict[str, Any]:
+    raw_steps = row.get("schritte", "")
+    _check_field_len(raw_steps, "schritte", context)
+    steps = _split_pipe_or_lines(raw_steps)
+    if len(steps) < 2:
+        raise schema.ConversionError(
+            f"{context}: Reihenfolge benötigt mindestens 2 Schritte in 'schritte' (getrennt durch '|')."
+        )
+    text = row.get("text", "")
+    _check_field_len(text, "text", context)
+
+    card: dict[str, Any] = {"id": card_id, "typ": "reihenfolge"}
+    if schema.is_visible(text):
+        card["text"] = text
+    card["schritte"] = steps
+    card.update(meta)
+    return card
+
+
+def _build_tabelle_card(row: dict[str, str], card_id: str, meta: dict[str, Any], context: str) -> dict[str, Any]:
+    raw_modus = schema.single_line(row.get("modus", "")).lower() or "zeilenweise"
+    if raw_modus not in _TABLE_MODES:
+        raise schema.ConversionError(
+            f"{context}: Ungültiger Tabellen-Modus '{row.get('modus', '')}' (erlaubt: zeilenweise, zellenweise)."
+        )
+    raw_cols = row.get("spalten", "")
+    _check_field_len(raw_cols, "spalten", context)
+    columns = [c.strip() for c in raw_cols.split("|") if c.strip()]
+    if len(columns) < 2:
+        raise schema.ConversionError(f"{context}: Tabelle benötigt mindestens 2 Spalten in 'spalten'.")
+
+    raw_rows = row.get("zeilen", "")
+    _check_field_len(raw_rows, "zeilen", context)
+    row_lines = [line for line in raw_rows.splitlines() if line.strip()]
+    if not row_lines:
+        raise schema.ConversionError(f"{context}: Tabelle benötigt mindestens eine Datenzeile in 'zeilen'.")
+
+    rows: list[list[str]] = []
+    for idx, line in enumerate(row_lines, start=1):
+        cells = [cell.strip() for cell in line.split("|")]
+        if len(cells) != len(columns):
+            raise schema.ConversionError(
+                f"{context}: Tabellenzeile {idx} hat {len(cells)} Zellen, erwartet {len(columns)}."
+            )
+        rows.append(cells)
+
+    text = row.get("text", "")
+    _check_field_len(text, "text", context)
+
+    card: dict[str, Any] = {"id": card_id, "typ": "tabelle"}
+    if schema.is_visible(text):
+        card["text"] = text
+    card["modus"] = raw_modus
+    card["spalten"] = columns
+    card["zeilen"] = rows
+    card.update(meta)
+    return card
+
+
+def _build_regelkreis_card(row: dict[str, str], card_id: str, meta: dict[str, Any], context: str) -> dict[str, Any]:
+    raw_nodes = row.get("knoten", "")
+    _check_field_len(raw_nodes, "knoten", context)
+    nodes = [n.strip() for n in raw_nodes.split("|") if n.strip()]
+    if len(nodes) < 2:
+        raise schema.ConversionError(f"{context}: Regelkreis benötigt mindestens 2 Knoten in 'knoten'.")
+
+    raw_edges = row.get("pfeile", "")
+    _check_field_len(raw_edges, "pfeile", context)
+    edges: list[dict[str, str]] = []
+    for part in [p.strip() for p in raw_edges.split("|") if p.strip()]:
+        if "->" not in part:
+            raise schema.ConversionError(
+                f"{context}: Ungültiger Pfeil '{part}' (erwartet 'Von -> Nach (+)' oder 'Von -> Nach (-)')."
+            )
+        left, right = part.split("->", 1)
+        von = left.strip()
+        right = right.strip()
+        if right.endswith("(+)") or right.endswith("(-)"):
+            sign = right[-2]
+            nach = right[:-3].strip()
+        else:
+            raise schema.ConversionError(
+                f"{context}: Pfeil '{part}' benötigt Vorzeichen '(+)' oder '(-)'."
+            )
+        if not schema.is_visible(von) or not schema.is_visible(nach):
+            raise schema.ConversionError(f"{context}: Pfeil '{part}' hat leeren Start- oder Zielknoten.")
+        edges.append({"von": von, "nach": nach, "vorzeichen": sign})
+    if not edges:
+        raise schema.ConversionError(f"{context}: Regelkreis benötigt mindestens einen Pfeil in 'pfeile'.")
+
+    stoergroesse = row.get("stoergroesse", "").strip()
+    _check_field_len(stoergroesse, "stoergroesse", context)
+    if not schema.is_visible(stoergroesse):
+        raise schema.ConversionError(f"{context}: Pflichtfeld 'stoergroesse' fehlt.")
+
+    phase = schema.single_line(row.get("phase", "")).upper()
+    if phase not in _PHASES:
+        raise schema.ConversionError(
+            f"{context}: Ungültige Phase '{row.get('phase', '')}' (erlaubt: DR, RR, SS)."
+        )
+
+    raw_expected = row.get("erwartung", "")
+    _check_field_len(raw_expected, "erwartung", context)
+    expected: dict[str, str] = {}
+    for entry in _split_list(raw_expected, ";"):
+        if ":" not in entry:
+            raise schema.ConversionError(
+                f"{context}: Ungültige Erwartung '{entry}' (erwartet 'Knoten:↑|↓|=|unbestimmt')."
+            )
+        target, direction = entry.split(":", 1)
+        target = target.strip()
+        direction = direction.strip()
+        if not schema.is_visible(target) or direction not in _DIRECTIONS:
+            raise schema.ConversionError(
+                f"{context}: Ungültige Richtung '{direction}' für '{target}' (erlaubt: ↑, ↓, =, unbestimmt)."
+            )
+        expected[target] = direction
+    if not expected:
+        raise schema.ConversionError(f"{context}: Regelkreis benötigt mindestens eine Erwartung in 'erwartung'.")
+
+    text = row.get("text", "")
+    _check_field_len(text, "text", context)
+
+    card: dict[str, Any] = {"id": card_id, "typ": "regelkreis"}
+    if schema.is_visible(text):
+        card["text"] = text
+    card["knoten"] = nodes
+    card["pfeile"] = edges
+    card["szenarien"] = [{"stoergroesse": stoergroesse, "phase": phase, "erwartung": expected}]
+    card.update(meta)
+    return card
+
+
+def _build_screening_card(row: dict[str, str], card_id: str, meta: dict[str, Any], context: str) -> dict[str, Any]:
+    triage = schema.single_line(row.get("triage", "")).lower()
+    if triage not in _TRIAGE_LEVELS:
+        raise schema.ConversionError(
+            f"{context}: Ungültige Triage '{row.get('triage', '')}' (erlaubt: notfall, red_flag, kein_red_flag)."
+        )
+    leitsymptom = row.get("leitsymptom", "").strip()
+    _check_field_len(leitsymptom, "leitsymptom", context)
+    if not schema.is_visible(leitsymptom):
+        raise schema.ConversionError(f"{context}: Pflichtfeld 'leitsymptom' fehlt.")
+
+    raw_hints = row.get("hinweise", "")
+    _check_field_len(raw_hints, "hinweise", context)
+    hints = _split_pipe_or_lines(raw_hints)
+    if not hints:
+        raise schema.ConversionError(f"{context}: Pflichtfeld 'hinweise' benötigt mindestens einen Hinweis.")
+
+    diagnose = row.get("diagnose", "").strip()
+    _check_field_len(diagnose, "diagnose", context)
+    if not schema.is_visible(diagnose):
+        raise schema.ConversionError(f"{context}: Pflichtfeld 'diagnose' fehlt.")
+
+    dd_raw = row.get("dd", "")
+    _check_field_len(dd_raw, "dd", context)
+    dd = _split_list(dd_raw.replace("|", ";"), ";")
+
+    unterscheidung = row.get("unterscheidung", "").strip()
+    _check_field_len(unterscheidung, "unterscheidung", context)
+
+    card: dict[str, Any] = {
+        "id": card_id,
+        "typ": "screening",
+        "triage": triage,
+        "leitsymptom": leitsymptom,
+        "hinweise": hints,
+        "diagnose": diagnose,
+    }
+    if dd:
+        card["dd"] = dd
+    if schema.is_visible(unterscheidung):
+        card["unterscheidung"] = unterscheidung
+    card.update(meta)
+    return card
+
+
 def convert_csv_bytes(
     raw_bytes: bytes,
     *,
@@ -183,8 +383,14 @@ def convert_csv_bytes(
 
         if typ == "lueckentext":
             cards.append(_build_cloze_card(row, card_id, meta, context))
-        else:
-            raise schema.ConversionError(f"{context}: Kartentyp '{typ}' noch nicht implementiert.")
+        elif typ == "reihenfolge":
+            cards.append(_build_reihenfolge_card(row, card_id, meta, context))
+        elif typ == "tabelle":
+            cards.append(_build_tabelle_card(row, card_id, meta, context))
+        elif typ == "regelkreis":
+            cards.append(_build_regelkreis_card(row, card_id, meta, context))
+        elif typ == "screening":
+            cards.append(_build_screening_card(row, card_id, meta, context))
 
     if not cards:
         raise schema.ConversionError("Eingabedatei enthält keine Kartenzeilen.")
