@@ -17,6 +17,9 @@ enum class MoreEntry(val emoji: String, @param:StringRes val label: Int, val loc
     /** Sprachen (SPEC.md §15): the lessons held, by language and teacher. */
     Languages("🗣️", R.string.destination_languages),
 
+    /** Lernen (CONTEXT.md; ADR 0005; #197): non-language subjects behind the normal app lock. */
+    Learning("📚", R.string.destination_learning),
+
     /** Locked, with a password of its own apart from the Doku's (SPEC.md §17), and the name tells nothing. */
     Tracking("📈", R.string.destination_tracking, locks = true),
 

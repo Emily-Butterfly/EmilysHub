@@ -242,6 +242,33 @@ class SearchTest {
         assertEquals(inbox.entries().first().last().id, found.single { it.area == SearchArea.Inbox }.hits.single().id)
     }
 
+    @Test
+    fun `Lernen cards are found by plaintext without cloze markup, note, source, edition, and subject name`() = runBlocking {
+        val learning = de.emilyshub.learning.Learning({ database }, clock, Dispatchers.Unconfined)
+        val physio = (learning.createSubject("Physiologie") as de.emilyshub.learning.SubjectSaveResult.Saved).id
+        val cardId = (learning.saveCard(
+            null,
+            de.emilyshub.learning.LearningCardDraft(
+                subjectId = physio,
+                text = "Der normale arterielle pH liegt bei {{c1::7,35–7,45::Bereich}}.",
+                note = "Säure-Basen-Haushalt",
+                source = "Silbernagl",
+                edition = "2024",
+            ),
+        ) as de.emilyshub.learning.CardSaveResult.Saved).id
+
+        // Found by cloze answer text (without {{c1:: markup).
+        val byAnswer = search.find("7,35")
+        assertEquals(listOf(cardId), byAnswer.single { it.area == SearchArea.Learning }.hits.map { it.id })
+        assertTrue(byAnswer.single { it.area == SearchArea.Learning }.hits.single().title.contains("Physiologie"))
+        // Cloze syntax itself is stripped from search_text.
+        assertTrue(search.find("{{c1::").none { it.area == SearchArea.Learning })
+        // Found by note, source, edition, and subject name.
+        assertEquals(listOf(cardId), search.find("säure-basen").single { it.area == SearchArea.Learning }.hits.map { it.id })
+        assertEquals(listOf(cardId), search.find("silbernagl 2024").single { it.area == SearchArea.Learning }.hits.map { it.id })
+        assertEquals(listOf(cardId), search.find("physiologie").single { it.area == SearchArea.Learning }.hits.map { it.id })
+    }
+
     private fun List<SearchGroup>.cardIds() = single { it.area == SearchArea.Cards }.hits.map { it.id }
 
     private fun List<SearchGroup>.lessonIds() = single { it.area == SearchArea.Lessons }.hits.map { it.id }

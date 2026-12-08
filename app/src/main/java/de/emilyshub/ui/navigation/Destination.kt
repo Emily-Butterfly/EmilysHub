@@ -14,6 +14,7 @@ import de.emilyshub.ui.inbox.SortInto
 import de.emilyshub.ui.languages.CardEditorTarget
 import de.emilyshub.ui.languages.LessonEditorTarget
 import de.emilyshub.ui.languages.TeacherEditorTarget
+import de.emilyshub.ui.learning.LearningCardEditorTarget
 import de.emilyshub.ui.ledger.BookingEditorTarget
 import de.emilyshub.ui.ledger.RecurringEditorTarget
 import de.emilyshub.ui.ledger.SubscriptionEditorTarget
@@ -173,6 +174,24 @@ sealed interface Destination : Serializable {
     /** A teacher's editor (SPEC.md §15). */
     data class TeacherEditor(override val target: TeacherEditorTarget) : Editor
 
+    /** All subjects (**Fächer**) of Lernen, active and archived, to manage (#197). */
+    data object LearningSubjectList : Destination
+
+    /** A subject's page in Lernen with its Themen and Karten tabs (#197). */
+    data class LearningSubjectPage(val subjectId: Long, val cards: Boolean = false) : Destination
+
+    /** Editor for a Lückentext card in Lernen (#197). */
+    data class LearningCardEditor(override val target: LearningCardEditorTarget) : Editor
+
+    /** Practising a subject's Tagespensum, topic, or missed Teilfragen in Lernen (#197). */
+    data class LearningPractice(
+        val subjectId: Long,
+        val selection: de.emilyshub.learning.LearningSelection? = null,
+        val options: de.emilyshub.learningcore.RoundOptions = de.emilyshub.learningcore.RoundOptions.Default,
+    ) : Destination {
+        override val stateKey get() = toString()
+    }
+
     /** The Eingang, the thoughts captured to be sorted in (SPEC.md §16). */
     data object Inbox : Destination
 
@@ -208,6 +227,7 @@ sealed interface Destination : Serializable {
             SearchArea.Subscriptions -> SubscriptionEditor(SubscriptionEditorTarget.Edit(id))
             SearchArea.Lessons -> LessonEditor(LessonEditorTarget.Edit(id))
             SearchArea.Cards -> CardEditor(CardEditorTarget.Edit(id))
+            SearchArea.Learning -> LearningCardEditor(LearningCardEditorTarget.Edit(id))
             // The inbox as a whole, where it is sorted in.
             SearchArea.Inbox -> Inbox
         }

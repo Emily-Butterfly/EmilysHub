@@ -9,7 +9,7 @@ import java.time.LocalDate
 import kotlin.coroutines.CoroutineContext
 
 /** The areas the search looks through, in the order their results show in. */
-enum class SearchArea { Routines, Todos, Wishes, Notes, Bookings, Subscriptions, Lessons, Cards, Inbox }
+enum class SearchArea { Routines, Todos, Wishes, Notes, Bookings, Subscriptions, Lessons, Cards, Learning, Inbox }
 
 /** An entry found, by its [title], and its [date] where it has one, such as a lesson: [id] opens it in its area. */
 data class SearchHit(val id: Long, val title: String, val date: LocalDate? = null)
@@ -68,10 +68,17 @@ class Search(
             }
             .map { SearchHit(it.id, it.title) }
             .sortedWith(compareBy(InputText.byName) { it.title })
+        val learning = SearchArea.Learning to dao.learningCards(pattern).filter { matches(it.text) }
+            .map { candidate ->
+                val firstLine = candidate.title.lineSequence().first().trim()
+                val preview = if (firstLine.length > MAX_LEARNING_TITLE) firstLine.take(MAX_LEARNING_TITLE) + "…" else firstLine
+                SearchHit(candidate.id, preview)
+            }
+            .sortedWith(compareBy(InputText.byName) { it.title })
         val inbox = SearchArea.Inbox to dao.inbox(pattern).filter { matches(it.text) }
             .sortedByDescending { it.id }
             .map { SearchHit(it.id, it.title.lineSequence().first()) }
-        (byTitle + lessons + cards + inbox).mapNotNull { (area, hits) ->
+        (byTitle + lessons + cards + learning + inbox).mapNotNull { (area, hits) ->
             if (hits.isEmpty()) null else SearchGroup(area, hits.take(MAX_HITS), more = maxOf(hits.size - MAX_HITS, 0))
         }
     }
@@ -81,6 +88,9 @@ class Search(
 
         /** As long as a search term need be. */
         const val MAX_LENGTH = 100
+
+        /** Maximum preview length for a Lernen card title in search results. */
+        const val MAX_LEARNING_TITLE = 80
 
         /** As many per area as make sense to scroll through. */
         const val MAX_HITS = 50

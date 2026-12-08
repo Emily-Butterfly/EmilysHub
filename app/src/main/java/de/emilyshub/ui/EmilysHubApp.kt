@@ -456,6 +456,41 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
                 Destination.TeacherList ->
                     TeacherListScreen(hub.languages, onOpen = { open(Destination.TeacherEditor(it)) }, onBack = back)
                 is Destination.TeacherEditor -> TeacherEditorScreen(hub.languages, top.target, onClose = back)
+                Destination.LearningSubjectList -> de.emilyshub.ui.learning.SubjectListScreen(
+                    learning = hub.learning,
+                    onOpenSubject = { open(Destination.LearningSubjectPage(it)) },
+                    onBack = back,
+                )
+                is Destination.LearningSubjectPage -> de.emilyshub.ui.learning.SubjectPageScreen(
+                    learning = hub.learning,
+                    day = hub.day,
+                    subjectId = top.subjectId,
+                    initialCardsTab = top.cards,
+                    onCreateCard = { open(Destination.LearningCardEditor(de.emilyshub.ui.learning.LearningCardEditorTarget.New(it))) },
+                    onOpenCard = { open(Destination.LearningCardEditor(de.emilyshub.ui.learning.LearningCardEditorTarget.Edit(it))) },
+                    onPractice = { open(Destination.LearningPractice(top.subjectId, options = it)) },
+                    onPractiseSelection = { open(Destination.LearningPractice(top.subjectId, selection = it)) },
+                    onBack = back,
+                )
+                is Destination.LearningCardEditor -> de.emilyshub.ui.learning.LearningCardEditorScreen(
+                    learning = hub.learning,
+                    target = top.target,
+                    onClose = back,
+                )
+                is Destination.LearningPractice -> de.emilyshub.ui.learning.LearningPracticeScreen(
+                    learning = hub.learning,
+                    day = hub.day,
+                    subjectId = top.subjectId,
+                    selection = top.selection,
+                    options = top.options,
+                    onEditCard = { open(Destination.LearningCardEditor(de.emilyshub.ui.learning.LearningCardEditorTarget.Edit(it))) },
+                    onPractiseMissed = {
+                        stack = stack.replaceTop(
+                            Destination.LearningPractice(top.subjectId, selection = de.emilyshub.learning.LearningSelection.Missed),
+                        )
+                    },
+                    onBack = back,
+                )
                 Destination.Capture -> CaptureScreen(hub.inbox, onBack = back)
                 Destination.HealthRationale -> HealthRationaleScreen(onBack = back)
                 Destination.Inbox -> InboxScreen(
@@ -646,6 +681,11 @@ private fun TopLevelScaffold(
                                 onManageTeachers = { open(Destination.TeacherList) },
                             )
                         }
+                        if (moreOpen == MoreEntry.Learning) {
+                            de.emilyshub.ui.learning.LearningMenu(
+                                onManageSubjects = { open(Destination.LearningSubjectList) },
+                            )
+                        }
                         // Mein Warum is looked at without buttons but the pen, which edits it (SPEC.md §18).
                         if (moreOpen == MoreEntry.Warum) {
                             val editing = tabs.warumEditing
@@ -800,6 +840,14 @@ private fun TopLevelScaffold(
                     onPractice = { open(Destination.Practice(it)) },
                     onCreateLesson = { open(Destination.LessonEditor(LessonEditorTarget.New())) },
                     onPractiseMissed = { open(Destination.Practice(it, CardSelection.Missed)) },
+                )
+                MoreEntry.Learning -> de.emilyshub.ui.learning.LearningHomeScreen(
+                    learning = hub.learning,
+                    day = hub.day,
+                    contentPadding = contentPadding,
+                    onOpenSubject = { open(Destination.LearningSubjectPage(it)) },
+                    onPractice = { id, opts -> open(Destination.LearningPractice(id, options = opts)) },
+                    onPractiseMissed = { open(Destination.LearningPractice(it, selection = de.emilyshub.learning.LearningSelection.Missed)) },
                 )
                 MoreEntry.Doku -> DokuArea(
                     hub = hub,

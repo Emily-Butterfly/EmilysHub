@@ -157,6 +157,7 @@ private val SearchArea.label: Int
         SearchArea.Lessons -> R.string.destination_languages
         // In the area Sprachen too, each with its language (#107).
         SearchArea.Cards -> R.string.search_cards
+        SearchArea.Learning -> R.string.destination_learning
         SearchArea.Inbox -> R.string.inbox_title
     }
 

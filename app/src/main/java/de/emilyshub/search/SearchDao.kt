@@ -82,6 +82,14 @@ interface SearchDao {
     /** The entries of the Eingang (SPEC.md §16), by their text, which [Search] titles by its first line. */
     @Query("SELECT id, text AS title, text FROM inbox WHERE text LIKE :pattern ESCAPE '\\'")
     suspend fun inbox(pattern: String): List<Candidate>
+
+    /** Cards of Lernen (#197), by their stripped plaintext search column and subject name. */
+    @Query(
+        "SELECT k.id, f.name || ' · ' || k.search_text AS title, k.search_text || ' ' || f.name AS text " +
+            "FROM lern_karten k INNER JOIN lern_faecher f ON f.id = k.subject_id " +
+            "WHERE k.search_text LIKE :pattern ESCAPE '\\' OR f.name LIKE :pattern ESCAPE '\\'",
+    )
+    suspend fun learningCards(pattern: String): List<Candidate>
 }
 
 /** A lesson of Sprachen the database found (SPEC.md §15): its [date], [language] and [teacher], and all its text in one. */
