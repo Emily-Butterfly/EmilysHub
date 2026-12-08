@@ -9,6 +9,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.media.ExifInterface
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import de.emilyshub.vault.Vault
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -76,7 +78,7 @@ object LearningImageProcessor {
 
     /** Flattens [source] onto an opaque white background so transparent PNGs stay readable in dark mode. */
     fun flattenOnWhite(source: Bitmap): Bitmap {
-        val out = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val out = createBitmap(source.width, source.height)
         val canvas = Canvas(out)
         canvas.drawColor(Color.WHITE)
         canvas.drawBitmap(source, 0f, 0f, null)
@@ -136,7 +138,7 @@ object LearningImageProcessor {
         if (!hasRotation) {
             val w = (decoded.width * scale).roundToInt().coerceAtLeast(1)
             val h = (decoded.height * scale).roundToInt().coerceAtLeast(1)
-            return Bitmap.createScaledBitmap(decoded, w, h, true)
+            return decoded.scale(w, h)
         }
         matrix.postScale(scale, scale)
         return Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
