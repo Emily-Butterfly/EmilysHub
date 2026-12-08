@@ -1809,6 +1809,61 @@ class HubDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun `version 80 moves to version 81 adding Lernen limits, routine learning_subject_id and wish learning columns`() {
+        createAtVersion(80) { db ->
+            db.execSQL(
+                "INSERT INTO `lern_faecher` (`id`, `name`, `archived`, `new_per_day`, `created_at`) " +
+                    "VALUES (1, 'Physiologie', 0, 10, '2026-10-23T06:00:00Z')",
+            )
+            db.execSQL(
+                "INSERT INTO `lern_pruefungen` (`id`, `subject_id`, `name`, `date`, `taken`, `result`, `created_at`) " +
+                    "VALUES (1, 1, 'Physikum', '2027-03-15', 0, '', '2026-10-23T06:00:00Z')",
+            )
+            db.execSQL(
+                "INSERT INTO `routines` (`id`, `name`, `description`, `times`, `repetition`, `planned_from`) " +
+                    "VALUES (1, 'Physiologie lernen', '', '08:00', 'daily', '2026-10-23T06:00:00Z')",
+            )
+            db.execSQL(
+                "INSERT INTO `wishes` (`id`, `title`, `description`, `period`, `status`) " +
+                    "VALUES (1, 'Physikum bestehen', '', '2027', 'open')",
+            )
+        }
+
+        withMigratedDatabase { database ->
+            val ldao = database.learning()
+            val subject = checkNotNull(ldao.subject(1L))
+            assertEquals(null, subject.dailyLimit)
+            assertEquals(null, ldao.settings())
+
+            ldao.updateSubject(subject.copy(dailyLimit = 80))
+            ldao.setSettings(de.emilyshub.learning.LearningSettings(dailyLimit = 200))
+            assertEquals(80, ldao.subject(1L)?.dailyLimit)
+            assertEquals(200, ldao.settings()?.dailyLimit)
+
+            val routine = checkNotNull(database.routines().get(1L))
+            assertEquals(null, routine.learningSubjectId)
+
+            val wish = checkNotNull(database.wishes().get(1L))
+            assertEquals(null, wish.learningExamId)
+            assertEquals(null, wish.learningCardsSubjectId)
+            assertEquals(null, wish.learningCardsTarget)
+
+            database.wishes().update(
+                wish.copy(learningExamId = 1L, learningCardsSubjectId = 1L, learningCardsTarget = 100),
+            )
+            val updatedWish = checkNotNull(database.wishes().get(1L))
+            assertEquals(1L, updatedWish.learningExamId)
+            assertEquals(1L, updatedWish.learningCardsSubjectId)
+            assertEquals(100, updatedWish.learningCardsTarget)
+
+            ldao.deleteExam(1L)
+            assertEquals("ON DELETE SET NULL clears wish learning_exam_id", null, database.wishes().get(1L)?.learningExamId)
+            ldao.deleteSubject(1L)
+            assertEquals("ON DELETE SET NULL clears wish learning_cards_subject_id", null, database.wishes().get(1L)?.learningCardsSubjectId)
+        }
+    }
+
     /** Every to-do, open or ticked off, with its checklist, tags and places. */
     private suspend fun HubDatabase.allTodos(): List<TodoWithDetails> = todos().observeOpenOrDoneSince(Instant.EPOCH).first()
 

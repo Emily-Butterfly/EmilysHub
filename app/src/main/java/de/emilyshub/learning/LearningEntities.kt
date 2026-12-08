@@ -23,12 +23,29 @@ data class Subject(
     val archived: Boolean = false,
     @ColumnInfo(name = "new_per_day") val newPerDay: Int = DEFAULT_NEW_PER_DAY,
     @ColumnInfo(name = "created_at") val createdAt: Instant,
+    /** Per-subject daily backlog limit (20–500, step 10; #199); null means no per-subject limit. */
+    @ColumnInfo(name = "daily_limit") val dailyLimit: Int? = null,
 ) {
     companion object {
         const val NAME_MAX = 100
         const val DEFAULT_NEW_PER_DAY = 10
         const val MIN_NEW_PER_DAY = 0
         const val MAX_NEW_PER_DAY = 200
+    }
+}
+
+/**
+ * Overall settings for **Lernen** across all subjects (#199), persisted in backups separately from device settings:
+ * [dailyLimit] caps the total subquestions asked across all active subjects per day (20–1000, step 10; null = no limit),
+ * strictly independent of Sprachen (`card_settings`).
+ */
+@Entity(tableName = "lern_settings")
+data class LearningSettings(
+    @PrimaryKey val id: Int = ONLY,
+    @ColumnInfo(name = "daily_limit") val dailyLimit: Int? = null,
+) {
+    companion object {
+        const val ONLY = 1
     }
 }
 

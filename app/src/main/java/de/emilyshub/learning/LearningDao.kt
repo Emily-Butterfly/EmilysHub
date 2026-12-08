@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 
@@ -224,4 +225,15 @@ interface LearningDao {
 
     @Query("DELETE FROM lern_bilder WHERE id = :id")
     suspend fun deleteImage(id: Long)
+
+    // --- Overall Lernen settings (included in backups, #199) ---
+
+    @Query("SELECT * FROM lern_settings WHERE id = ${LearningSettings.ONLY}")
+    fun observeSettings(): Flow<LearningSettings?>
+
+    @Query("SELECT * FROM lern_settings WHERE id = ${LearningSettings.ONLY}")
+    suspend fun settings(): LearningSettings?
+
+    @Upsert
+    suspend fun setSettings(settings: LearningSettings)
 }

@@ -81,6 +81,11 @@ data class Routine(
     @ColumnInfo(name = "opens_tracking") val opensTracking: OpensTracking? = null,
     /** How much each of its occurrences asks of the day ("Energie", SPEC.md §2; #183); none: it counts nothing. */
     val energy: Energy? = null,
+    /**
+     * The Lernen subject whose day's workload, once done, automatically completes this routine's open occurrence of
+     * that day (#199); none: ticked off by hand (or by vocabulary). Cleared when that subject is archived or deleted.
+     */
+    @ColumnInfo(name = "learning_subject_id") val learningSubjectId: Long? = null,
 ) {
     /** The times it is due on [date]; none if its repetition skips that day, or it has ended by then. */
     fun timesOn(date: LocalDate): List<LocalTime> =

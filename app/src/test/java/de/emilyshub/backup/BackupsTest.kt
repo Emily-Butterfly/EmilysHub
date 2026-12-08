@@ -1063,7 +1063,7 @@ class BackupsTest {
             setOf(
                 "lern_faecher", "lern_themen", "lern_karten", "lern_teilfragen", "lern_protokoll",
                 "lern_pruefungen", "lern_schlagwoerter", "lern_thema_schlagwoerter", "lern_karte_schlagwoerter",
-                "lern_bilder",
+                "lern_bilder", "lern_settings",
             ),
             added,
         )
@@ -1083,14 +1083,18 @@ class BackupsTest {
         val restored = everything()
         val added = tablesSince(76)
         assertEquals(
-            setOf("lern_pruefungen", "lern_schlagwoerter", "lern_thema_schlagwoerter", "lern_karte_schlagwoerter", "lern_bilder"),
+            setOf(
+                "lern_pruefungen", "lern_schlagwoerter", "lern_thema_schlagwoerter", "lern_karte_schlagwoerter",
+                "lern_bilder", "lern_settings",
+            ),
             added,
         )
         added.forEach { table -> assertTrue("Expected $table empty", restored.getValue(table).isEmpty()) }
-        // lern_themen had no exam_id in v76, so migrated rows have exam_id = null.
+        // lern_themen had no exam_id in v76, so migrated rows have exam_id = null; lern_faecher had no daily_limit.
         val migratedTopics = runBlocking { app.testDatabase.learning().topicsOf(1L) }
         assertTrue(migratedTopics.all { it.examId == null })
-        assertEquals(made.getValue("lern_faecher"), restored.getValue("lern_faecher"))
+        val migratedSubjects = runBlocking { app.testDatabase.learning().allSubjects() }
+        assertTrue(migratedSubjects.all { it.dailyLimit == null })
         assertEquals(made.getValue("lern_teilfragen"), restored.getValue("lern_teilfragen"))
         assertEquals(made.getValue("lern_protokoll"), restored.getValue("lern_protokoll"))
     }
@@ -1108,7 +1112,10 @@ class BackupsTest {
         val cards = runBlocking { app.testDatabase.learning().cardsOf(1L) }
         assertTrue(cards.isNotEmpty())
         assertTrue(cards.all { it.learnKey == null && !it.archived && it.imageId == null })
-        assertEquals(made - setOf("lern_bilder", "lern_karten"), restored - setOf("lern_bilder", "lern_karten"))
+        assertEquals(
+            made - setOf("lern_bilder", "lern_karten", "lern_settings", "lern_faecher"),
+            restored - setOf("lern_bilder", "lern_karten", "lern_settings", "lern_faecher"),
+        )
     }
 
     @Test
@@ -1123,7 +1130,10 @@ class BackupsTest {
         val restored = everything()
         val reviews = runBlocking { app.testDatabase.backup().learningReviews() }
         assertTrue(reviews.all { it.origin == de.emilyshub.learning.LearningReview.ORIGIN_CARD })
-        assertEquals(made - setOf("lern_bilder", "lern_karten"), restored - setOf("lern_bilder", "lern_karten"))
+        assertEquals(
+            made - setOf("lern_bilder", "lern_karten", "lern_settings", "lern_faecher"),
+            restored - setOf("lern_bilder", "lern_karten", "lern_settings", "lern_faecher"),
+        )
     }
 
     @Test
@@ -1136,12 +1146,30 @@ class BackupsTest {
         restore(old)
 
         val restored = everything()
-        assertEquals(setOf("lern_bilder"), tablesSince(79))
+        assertEquals(setOf("lern_bilder", "lern_settings"), tablesSince(79))
         assertTrue(restored.getValue("lern_bilder").isEmpty())
         val cards = runBlocking { app.testDatabase.learning().cardsOf(1L) }
         assertTrue(cards.isNotEmpty())
         assertTrue(cards.all { it.imageId == null && it.occlusionJson == null })
-        assertEquals(made - setOf("lern_bilder", "lern_karten"), restored - setOf("lern_bilder", "lern_karten"))
+        assertEquals(made - setOf("lern_bilder", "lern_karten", "lern_settings", "lern_faecher"), restored - setOf("lern_bilder", "lern_karten", "lern_settings", "lern_faecher"))
+    }
+
+    @Test
+    fun `a backup of version 80 restores cleanly with empty lern_settings and null Lernen limits`() {
+        val made = someOfEverything()
+        val file = exported()
+        val old = sealed(asOf(80, contentOf(file)), attachmentsOf(file))
+
+        changeEverything()
+        restore(old)
+
+        val restored = everything()
+        assertEquals(setOf("lern_settings"), tablesSince(80))
+        assertTrue(restored.getValue("lern_settings").isEmpty())
+        val subjects = runBlocking { app.testDatabase.learning().allSubjects() }
+        assertTrue(subjects.isNotEmpty())
+        assertTrue(subjects.all { it.dailyLimit == null })
+        assertEquals(made - setOf("lern_settings", "lern_faecher"), restored - setOf("lern_settings", "lern_faecher"))
     }
 
     @Test
@@ -1268,8 +1296,9 @@ class BackupsTest {
             )
             val ldao = app.testDatabase.learning()
             val subjectId = ldao.insertSubject(
-                de.emilyshub.learning.Subject(name = "Physiologie", createdAt = app.clock.now),
+                de.emilyshub.learning.Subject(name = "Physiologie", createdAt = app.clock.now, dailyLimit = 80),
             )
+            ldao.setSettings(de.emilyshub.learning.LearningSettings(dailyLimit = 240))
             val examId = ldao.insertExam(
                 de.emilyshub.learning.LearningExam(
                     subjectId = subjectId,

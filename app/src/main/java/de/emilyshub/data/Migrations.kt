@@ -1245,3 +1245,33 @@ val MIGRATION_79_80 = object : Migration(79, 80) {
     }
 }
 
+/**
+ * 80 → 81: Lernen integration into Heute, Routinen, Ziele & own backlog limits (#199):
+ * per-subject `daily_limit` on `lern_faecher`, overall `lern_settings` table (included in backups),
+ * `learning_subject_id` on `routines`, and `learning_exam_id`, `learning_cards_subject_id`, `learning_cards_target` on `wishes`.
+ */
+val MIGRATION_80_81 = object : Migration(80, 81) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `lern_faecher` ADD COLUMN `daily_limit` INTEGER")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `lern_settings` (`id` INTEGER NOT NULL, `daily_limit` INTEGER, PRIMARY KEY(`id`))",
+        )
+        db.execSQL("ALTER TABLE `routines` ADD COLUMN `learning_subject_id` INTEGER")
+        db.execSQL(
+            "ALTER TABLE `wishes` ADD COLUMN `learning_exam_id` INTEGER " +
+                "REFERENCES `lern_pruefungen`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL",
+        )
+        db.execSQL(
+            "ALTER TABLE `wishes` ADD COLUMN `learning_cards_subject_id` INTEGER " +
+                "REFERENCES `lern_faecher`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL",
+        )
+        db.execSQL("ALTER TABLE `wishes` ADD COLUMN `learning_cards_target` INTEGER")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_wishes_learning_exam_id` ON `wishes` (`learning_exam_id`)")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_wishes_learning_cards_subject_id` " +
+                "ON `wishes` (`learning_cards_subject_id`)",
+        )
+    }
+}
+
+

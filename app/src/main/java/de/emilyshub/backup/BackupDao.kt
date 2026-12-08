@@ -251,4 +251,7 @@ interface BackupDao {
 
     @Query("SELECT * FROM lern_bilder")
     fun learningImages(): List<de.emilyshub.learning.LearningImage>
+
+    @Query("SELECT * FROM lern_settings")
+    fun learningSettings(): List<de.emilyshub.learning.LearningSettings>
 }

@@ -7,6 +7,8 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
+import de.emilyshub.learning.LearningExam
+import de.emilyshub.learning.Subject
 import de.emilyshub.tags.Tag
 import java.time.LocalDate
 
@@ -23,8 +25,14 @@ enum class WishStatus(val stored: String) { Open("open"), InProgress("in_progres
     tableName = "wishes",
     foreignKeys = [
         ForeignKey(entity = Wish::class, parentColumns = ["id"], childColumns = ["parent_id"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = LearningExam::class, parentColumns = ["id"], childColumns = ["learning_exam_id"], onDelete = ForeignKey.SET_NULL),
+        ForeignKey(entity = Subject::class, parentColumns = ["id"], childColumns = ["learning_cards_subject_id"], onDelete = ForeignKey.SET_NULL),
     ],
-    indices = [Index(value = ["parent_id"])],
+    indices = [
+        Index(value = ["parent_id"]),
+        Index(value = ["learning_exam_id"]),
+        Index(value = ["learning_cards_subject_id"]),
+    ],
 )
 data class Wish(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -38,6 +46,12 @@ data class Wish(
     @ColumnInfo(name = "parent_id") val parentId: Long? = null,
     /** How far it has come in percent, if set by hand; none: worked out from its parts. */
     @ColumnInfo(name = "manual_progress") val manualProgress: Int? = null,
+    /** Optional Lernen exam whose topics/taken state count as a progress part of this goal (#199). */
+    @ColumnInfo(name = "learning_exam_id") val learningExamId: Long? = null,
+    /** Optional Lernen subject for a "N sichere Teilfragen" progress part of this goal (#199). */
+    @ColumnInfo(name = "learning_cards_subject_id") val learningCardsSubjectId: Long? = null,
+    /** Target count of sure subquestions for [learningCardsSubjectId] (#199). */
+    @ColumnInfo(name = "learning_cards_target") val learningCardsTarget: Int? = null,
 )
 
 /** A tag given to a wish: the wishes' link to the shared tags (SPEC.md §8). */
