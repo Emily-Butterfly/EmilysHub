@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -69,6 +70,7 @@ fun LearningFilePreviewDialog(
     var taking by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val shown = plan
 
@@ -249,7 +251,7 @@ fun LearningFilePreviewDialog(
                             )
                             Toast.makeText(
                                 context,
-                                context.getString(R.string.learning_file_taken, applied.created, applied.changed),
+                                resources.getString(R.string.learning_file_taken, applied.created, applied.changed),
                                 Toast.LENGTH_LONG,
                             ).show()
                             onDismiss()
