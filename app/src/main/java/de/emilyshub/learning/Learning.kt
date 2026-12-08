@@ -15,11 +15,15 @@ import de.emilyshub.learningcore.SubquestionWorkload
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import java.io.Serializable
 import java.time.Clock
 import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import kotlin.coroutines.CoroutineContext
 
 /** Result of creating or renaming a [Subject] (**Fach**). */
@@ -38,6 +42,59 @@ sealed interface TopicSaveResult {
     data object Duplicate : TopicSaveResult
 }
 
+/** Draft values for creating or updating a [LearningExam] (**Prüfung**). */
+data class LearningExamDraft(
+    val name: String,
+    val date: LocalDate,
+)
+
+/** Result of creating or updating a [LearningExam]. */
+sealed interface LearningExamSaveResult {
+    data class Saved(val id: Long) : LearningExamSaveResult
+    data object Blank : LearningExamSaveResult
+    data object TooLong : LearningExamSaveResult
+}
+
+/** Pace required to finish an upcoming exam's open topics: [PerWeek] until the final week, then [Total]. */
+sealed interface LearningExamPace {
+    data class PerWeek(val topics: Int) : LearningExamPace
+    data class Total(val topics: Int) : LearningExamPace
+}
+
+/** Status of a [LearningExam] as of a given day: days left, open/total topics, and card/Teilfrage counts. */
+data class LearningExamStatus(
+    val exam: LearningExam,
+    val days: Long,
+    val open: Int,
+    val topics: Int,
+    val cardCount: Int,
+    val subquestionCount: Int,
+    val sureCount: Int,
+) {
+    /** Pace needed to finish all [open] topics before [exam]'s date; null if taken, none open, or on/past exam day. */
+    val pace: LearningExamPace?
+        get() = when {
+            exam.taken || open == 0 || days <= 0 -> null
+            days <= DAYS_PER_WEEK -> LearningExamPace.Total(open)
+            else -> {
+                val weeks = (days / DAYS_PER_WEEK).coerceAtLeast(1)
+                LearningExamPace.PerWeek(((open + weeks - 1) / weeks).toInt())
+            }
+        }
+
+    companion object {
+        private const val DAYS_PER_WEEK = 7L
+    }
+}
+
+/** Result of creating or renaming a [LearningKeyword] (**Schlagwort**). */
+sealed interface KeywordSaveResult {
+    data class Saved(val id: Long) : KeywordSaveResult
+    data object Blank : KeywordSaveResult
+    data object TooLong : KeywordSaveResult
+    data object Duplicate : KeywordSaveResult
+}
+
 /** Draft values for creating or editing a [LearningCard]. */
 data class LearningCardDraft(
     val subjectId: Long,
@@ -46,6 +103,7 @@ data class LearningCardDraft(
     val note: String = "",
     val source: String = "",
     val edition: String = "",
+    val keywordIds: Set<Long> = emptySet(),
 )
 
 /** Result of saving a [LearningCard]. */
@@ -58,20 +116,44 @@ sealed interface CardSaveResult {
     data object EditionTooLong : CardSaveResult
 }
 
-/** Summary of a [LearningTopic] with its card and Teilfrage counts. */
+/** Summary of a [LearningTopic] with its card, Teilfrage counts, and attached **Schlagwörter**. */
 data class TopicSummary(
     val topic: LearningTopic,
     val cardCount: Int,
     val subquestionCount: Int,
     val sureCount: Int,
+    val keywords: List<LearningKeyword> = emptyList(),
 )
 
-/** Summary of a [LearningCard] with its topic name, active Teilfragen, and "hakt" state. */
+/** A group of topics assigned to one [exam], or without an exam (`exam == null`). */
+data class LearningTopicGroup(
+    val exam: LearningExamStatus?,
+    val topics: List<TopicSummary>,
+)
+
+/** Structured **Themen** tab plan for a **Fach**: [next] upcoming exam, [upcoming] exams, [withoutExam], and [taken]. */
+data class LearningTopicsPlan(
+    val next: LearningExamStatus?,
+    val upcoming: List<LearningTopicGroup>,
+    val withoutExam: LearningTopicGroup,
+    val taken: List<LearningTopicGroup>,
+) {
+    /** All exams of the subject by id. */
+    val exams: Map<Long, LearningExam>
+        get() = (upcoming + taken).mapNotNull { it.exam?.exam }.associateBy { it.id }
+
+    /** All upcoming (non-taken) exams in date order. */
+    val openExams: List<LearningExam>
+        get() = upcoming.mapNotNull { it.exam?.exam }
+}
+
+/** Summary of a [LearningCard] with its topic name, active Teilfragen, "hakt" state, and effective **Schlagwörter**. */
 data class CardSummary(
     val card: LearningCard,
     val topicName: String?,
     val subquestions: List<LearningSubquestion>,
     val stuck: Boolean,
+    val keywords: List<LearningKeyword> = emptyList(),
 ) {
     /** Active Teilfragen of this card. */
     val activeSubquestions: List<LearningSubquestion> get() = subquestions.filter { it.active }
@@ -85,6 +167,73 @@ data class CardSummary(
     /** Whether all active Teilfragen on this card are "sicher". */
     val isAllSure: Boolean get() = totalSubquestions > 0 && sureCount == totalSubquestions
 }
+
+/** Practice regularity for a **Fach** in [month], [year], and [total] (without each Teilfrage's very first answer). */
+data class LearningPractised(
+    val month: Tally,
+    val daysOfMonth: Int,
+    val year: Tally,
+    val total: Tally,
+) {
+    /** Distinct practised [days], total [answers], and [knownPercent] rounded down (excluding 1st answer per Teilfrage). */
+    data class Tally(val days: Int, val answers: Int, val knownPercent: Int?)
+
+    companion object {
+        fun of(reviews: List<LearningReview>, today: LocalDate, zone: ZoneId): LearningPractised {
+            val firstIds = reviews
+                .groupBy { it.subquestionId }
+                .mapNotNull { (_, ofSub) -> ofSub.minWithOrNull(compareBy<LearningReview> { it.at }.thenBy { it.id })?.id }
+                .toSet()
+            val dated = reviews.map { it to it.at.atZone(zone).toLocalDate() }
+            fun tally(within: (LocalDate) -> Boolean): Tally {
+                val those = dated.filter { (_, day) -> within(day) }
+                val counted = those.map { it.first }.filter { it.id !in firstIds }
+                return Tally(
+                    days = those.map { it.second }.distinct().size,
+                    answers = those.size,
+                    knownPercent = counted.takeIf { it.isNotEmpty() }?.let { all ->
+                        all.count { it.grade != Rating.Again.grade } * 100 / all.size
+                    },
+                )
+            }
+            val month = YearMonth.from(today)
+            return LearningPractised(
+                month = tally { YearMonth.from(it) == month },
+                daysOfMonth = today.dayOfMonth,
+                year = tally { it.year == today.year },
+                total = tally { true },
+            )
+        }
+    }
+}
+
+/** Forecast of active Teilfragen due [tomorrow] and within the next 7 days ([nextWeek]). */
+data class LearningDuePreview(val tomorrow: Int, val nextWeek: Int) {
+    companion object {
+        private const val PREVIEW_DAYS = 7L
+
+        fun of(activeSubquestions: List<LearningSubquestion>, today: LocalDate): LearningDuePreview {
+            val dues = activeSubquestions.mapNotNull { it.due }
+            val tomorrow = today.plusDays(1)
+            val end = today.plusDays(PREVIEW_DAYS)
+            return LearningDuePreview(
+                tomorrow = dues.count { it == tomorrow },
+                nextWeek = dues.count { !it.isBefore(tomorrow) && !it.isAfter(end) },
+            )
+        }
+    }
+}
+
+/** Quiet **Auswertung** of a single **Fach** (#198): counts, practised days/known rate, and 7-day preview (active only). */
+data class LearningEvaluation(
+    val subject: Subject,
+    val totalSubquestions: Int,
+    val sureSubquestions: Int,
+    val dueTodaySubquestions: Int,
+    val stuckSubquestions: Int,
+    val practised: LearningPractised,
+    val preview: LearningDuePreview?,
+)
 
 /** A single Teilfrage ready to be shown in a **Runde** (with its owning [card]). */
 data class LearningPrompt(
@@ -102,6 +251,12 @@ data class LearningPrompt(
 sealed interface LearningSelection : Serializable {
     /** All active Teilfragen of a single topic (**Thema üben**), outside the Tagespensum. */
     data class Topic(val topicId: Long) : LearningSelection
+
+    /** All active Teilfragen of topics assigned to an exam (**Prüfung üben**), outside the Tagespensum. */
+    data class Exam(val examId: Long) : LearningSelection
+
+    /** All active Teilfragen matching a **Schlagwort** (**Schlagwort üben**), cross-subject, outside the Tagespensum. */
+    data class Keyword(val keywordId: Long) : LearningSelection
 
     /** Teilfragen answered "Nochmal" today (**Nicht gewusste üben**). */
     data object Missed : LearningSelection
@@ -127,10 +282,10 @@ data class SubjectWorkload(
     val done: Boolean get() = remaining.isEmpty()
 }
 
-/** Live data observed by the Lernen practice screen for a [subject]. */
+/** Live data observed by the Lernen practice screen. */
 data class LearningRoundData(
     val subject: Subject?,
-    val topicName: String?,
+    val selectionTitle: String?,
     val remaining: List<LearningPrompt>,
     val doneToday: List<LearningPrompt>,
     val balance: RoundBalance,
@@ -233,44 +388,111 @@ class Learning(
         database().learning().deleteSubject(id)
     }
 
-    // --- Topics (Themen) ---
+    // --- Topics (Themen) & Exams (Prüfungen) ---
 
-    /** Observes all topics of [subjectId] with card and "sicher" Teilfrage counts, open topics first. */
+    /** Observes all topics of [subjectId] with card, "sicher" Teilfrage counts, and **Schlagwörter**, open first. */
     fun observeTopics(subjectId: Long): Flow<List<TopicSummary>> {
         val dao = database().learning()
         return combine(
             dao.observeTopics(subjectId),
             dao.observeCards(subjectId),
             dao.observeSubquestionsOfSubject(subjectId),
-        ) { topics, cards, subquestions ->
-            val subsByCard = subquestions.filter { it.active }.groupBy { it.cardId }
-            val cardsByTopic = cards.groupBy { it.topicId }
-            topics
-                .sortedWith(compareBy<LearningTopic> { it.done }.then(compareBy(InputText.byName) { it.name }))
-                .map { topic ->
-                    val topicCards = cardsByTopic[topic.id].orEmpty()
-                    val topicSubs = topicCards.flatMap { subsByCard[it.id].orEmpty() }
-                    TopicSummary(
-                        topic = topic,
-                        cardCount = topicCards.size,
-                        subquestionCount = topicSubs.size,
-                        sureCount = topicSubs.count { it.plan.isSure },
-                    )
-                }
+            dao.observeKeywords(),
+            dao.observeAllTopicKeywords(),
+        ) { topics, cards, subquestions, keywords, topicKeywords ->
+            buildTopicSummaries(topics, cards, subquestions, keywords, topicKeywords)
         }.flowOn(io)
     }
 
-    /** Creates a new **Thema** under [subjectId]. */
-    suspend fun createTopic(subjectId: Long, name: String): TopicSaveResult = withContext(io) {
+    /**
+     * Observes the structured **Themen** tab plan for [subjectId] on [today]: the next upcoming exam on top,
+     * upcoming exams ordered by date, topics without an exam, and taken exams (latest first).
+     */
+    fun observeTopicsPlan(subjectId: Long, today: LocalDate): Flow<LearningTopicsPlan> {
+        val dao = database().learning()
+        return combine(
+            dao.observeTopics(subjectId),
+            dao.observeExams(subjectId),
+            dao.observeCards(subjectId),
+            dao.observeSubquestionsOfSubject(subjectId),
+            dao.observeKeywords(),
+            dao.observeAllTopicKeywords(),
+        ) { values ->
+            @Suppress("UNCHECKED_CAST")
+            val topics = values[0] as List<LearningTopic>
+            @Suppress("UNCHECKED_CAST")
+            val exams = values[1] as List<LearningExam>
+            @Suppress("UNCHECKED_CAST")
+            val cards = values[2] as List<LearningCard>
+            @Suppress("UNCHECKED_CAST")
+            val subquestions = values[3] as List<LearningSubquestion>
+            @Suppress("UNCHECKED_CAST")
+            val keywords = values[4] as List<LearningKeyword>
+            @Suppress("UNCHECKED_CAST")
+            val topicKeywords = values[5] as List<LearningTopicKeyword>
+
+            val summaries = buildTopicSummaries(topics, cards, subquestions, keywords, topicKeywords)
+            val summariesByExam = summaries.groupBy { it.topic.examId }
+
+            fun statusOf(exam: LearningExam): LearningExamStatus {
+                val examSummaries = summariesByExam[exam.id].orEmpty()
+                return LearningExamStatus(
+                    exam = exam,
+                    days = ChronoUnit.DAYS.between(today, exam.date),
+                    open = examSummaries.count { !it.topic.done },
+                    topics = examSummaries.size,
+                    cardCount = examSummaries.sumOf { it.cardCount },
+                    subquestionCount = examSummaries.sumOf { it.subquestionCount },
+                    sureCount = examSummaries.sumOf { it.sureCount },
+                )
+            }
+
+            fun groupOf(exam: LearningExam): LearningTopicGroup = LearningTopicGroup(
+                exam = statusOf(exam),
+                topics = summariesByExam[exam.id].orEmpty(),
+            )
+
+            val byDate = compareBy<LearningExam> { it.date }.thenBy { it.id }
+            val upcoming = exams.filterNot { it.taken }.sortedWith(byDate).map(::groupOf)
+            val taken = exams.filter { it.taken }.sortedWith(byDate.reversed()).map(::groupOf)
+            val withoutExam = LearningTopicGroup(exam = null, topics = summariesByExam[null].orEmpty())
+            LearningTopicsPlan(
+                next = upcoming.firstOrNull()?.exam,
+                upcoming = upcoming,
+                withoutExam = withoutExam,
+                taken = taken,
+            )
+        }.flowOn(io)
+    }
+
+    /** Creates a new **Thema** under [subjectId], optionally assigned to [examId] and tagged with [keywordIds]. */
+    suspend fun createTopic(
+        subjectId: Long,
+        name: String,
+        examId: Long? = null,
+        keywordIds: Set<Long> = emptySet(),
+    ): TopicSaveResult = withContext(io) {
         val clean = InputText.singleLine(name)
         if (!InputText.isVisible(clean)) return@withContext TopicSaveResult.Blank
         if (clean.length > LearningTopic.NAME_MAX) return@withContext TopicSaveResult.TooLong
-        val dao = database().learning()
+        val db = database()
+        val dao = db.learning()
         val key = InputText.searchable(clean)
         if (dao.topicsOf(subjectId).any { InputText.searchable(it.name) == key }) {
             return@withContext TopicSaveResult.Duplicate
         }
-        val id = dao.insertTopic(LearningTopic(subjectId = subjectId, name = clean, createdAt = clock.instant()))
+        val id = db.withTransaction {
+            val insertedId = dao.insertTopic(
+                LearningTopic(
+                    subjectId = subjectId,
+                    name = clean,
+                    createdAt = clock.instant(),
+                    examId = examId,
+                ),
+            )
+            keywordIds.forEach { kwId -> dao.insertTopicKeyword(LearningTopicKeyword(insertedId, kwId)) }
+            insertedId
+        }
         TopicSaveResult.Saved(id)
     }
 
@@ -296,14 +518,118 @@ class Learning(
         dao.updateTopic(existing.copy(done = done))
     }
 
+    /** Assigns [topicId] to [examId] (or removes it from any exam when `examId == null`). */
+    suspend fun moveTopicToExam(topicId: Long, examId: Long?) = withContext(io) {
+        val dao = database().learning()
+        val existing = dao.topic(topicId) ?: return@withContext
+        dao.updateTopic(existing.copy(examId = examId))
+    }
+
+    /** Replaces the **Schlagwörter** attached to [topicId]. */
+    suspend fun setTopicKeywords(topicId: Long, keywordIds: Set<Long>) = withContext(io) {
+        val db = database()
+        val dao = db.learning()
+        db.withTransaction {
+            dao.clearTopicKeywords(topicId)
+            keywordIds.forEach { kwId -> dao.insertTopicKeyword(LearningTopicKeyword(topicId, kwId)) }
+        }
+    }
+
+    /** Loads the **Schlagwort** IDs directly attached to [topicId]. */
+    suspend fun topicKeywordIds(topicId: Long): Set<Long> = withContext(io) {
+        database().learning().topicKeywordIds(topicId).toSet()
+    }
+
     /** Deletes a **Thema**; its cards stay intact with `topicId = null` (`ON DELETE SET NULL`). */
     suspend fun deleteTopic(id: Long) = withContext(io) {
         database().learning().deleteTopic(id)
     }
 
+    /** Creates a new **Prüfung** under [subjectId]. */
+    suspend fun createExam(subjectId: Long, draft: LearningExamDraft): LearningExamSaveResult = withContext(io) {
+        val clean = InputText.singleLine(draft.name)
+        if (!InputText.isVisible(clean)) return@withContext LearningExamSaveResult.Blank
+        if (clean.length > LearningExam.NAME_MAX) return@withContext LearningExamSaveResult.TooLong
+        val id = database().learning().insertExam(
+            LearningExam(
+                subjectId = subjectId,
+                name = clean,
+                date = draft.date,
+                createdAt = clock.instant(),
+            ),
+        )
+        LearningExamSaveResult.Saved(id)
+    }
+
+    /** Updates name and date of an existing **Prüfung** [examId]. */
+    suspend fun updateExam(examId: Long, draft: LearningExamDraft): LearningExamSaveResult = withContext(io) {
+        val clean = InputText.singleLine(draft.name)
+        if (!InputText.isVisible(clean)) return@withContext LearningExamSaveResult.Blank
+        if (clean.length > LearningExam.NAME_MAX) return@withContext LearningExamSaveResult.TooLong
+        val dao = database().learning()
+        val existing = dao.exam(examId) ?: return@withContext LearningExamSaveResult.Blank
+        dao.updateExam(existing.copy(name = clean, date = draft.date))
+        LearningExamSaveResult.Saved(examId)
+    }
+
+    /** Marks a **Prüfung** [examId] as taken (with optional free-text [result]) or reopens it. */
+    suspend fun setExamTaken(examId: Long, taken: Boolean, result: String = "") = withContext(io) {
+        val dao = database().learning()
+        val existing = dao.exam(examId) ?: return@withContext
+        val cleanResult = if (taken) result.trim().take(LearningExam.RESULT_MAX) else ""
+        dao.updateExam(existing.copy(taken = taken, result = cleanResult))
+    }
+
+    /** Deletes a **Prüfung**; its topics stay intact with `examId = null` (`ON DELETE SET NULL`). */
+    suspend fun deleteExam(examId: Long) = withContext(io) {
+        database().learning().deleteExam(examId)
+    }
+
+    // --- Keywords (bereichsinterne Schlagwörter) ---
+
+    /** Observes all **Schlagwörter** in **Lernen** (strictly separate from everyday tags), ordered by name. */
+    fun observeKeywords(): Flow<List<LearningKeyword>> =
+        database().learning().observeKeywords().combine(flowOf(Unit)) { list, _ ->
+            list.sortedWith(compareBy(InputText.byName) { it.name })
+        }.flowOn(io)
+
+    /** Creates a new **Schlagwort** in **Lernen**. */
+    suspend fun createKeyword(name: String): KeywordSaveResult = withContext(io) {
+        val clean = InputText.singleLine(name)
+        if (!InputText.isVisible(clean)) return@withContext KeywordSaveResult.Blank
+        if (clean.length > LearningKeyword.NAME_MAX) return@withContext KeywordSaveResult.TooLong
+        val dao = database().learning()
+        val key = InputText.searchable(clean)
+        if (dao.allKeywords().any { InputText.searchable(it.name) == key }) {
+            return@withContext KeywordSaveResult.Duplicate
+        }
+        val id = dao.insertKeyword(LearningKeyword(name = clean, createdAt = clock.instant()))
+        KeywordSaveResult.Saved(id)
+    }
+
+    /** Renames an existing **Schlagwort** [id]. */
+    suspend fun renameKeyword(id: Long, name: String): KeywordSaveResult = withContext(io) {
+        val clean = InputText.singleLine(name)
+        if (!InputText.isVisible(clean)) return@withContext KeywordSaveResult.Blank
+        if (clean.length > LearningKeyword.NAME_MAX) return@withContext KeywordSaveResult.TooLong
+        val dao = database().learning()
+        val existing = dao.keyword(id) ?: return@withContext KeywordSaveResult.Blank
+        val key = InputText.searchable(clean)
+        if (dao.allKeywords().any { it.id != id && InputText.searchable(it.name) == key }) {
+            return@withContext KeywordSaveResult.Duplicate
+        }
+        dao.updateKeyword(existing.copy(name = clean))
+        KeywordSaveResult.Saved(id)
+    }
+
+    /** Deletes a **Schlagwort** and cascades its topic/card links. */
+    suspend fun deleteKeyword(id: Long) = withContext(io) {
+        database().learning().deleteKeyword(id)
+    }
+
     // --- Cards (Lückentext-Karten) ---
 
-    /** Observes all cards of [subjectId] with their topic name, Teilfragen, and "hakt" state. */
+    /** Observes all cards of [subjectId] with their topic name, Teilfragen, "hakt" state, and effective **Schlagwörter**. */
     fun observeCards(subjectId: Long): Flow<List<CardSummary>> {
         val dao = database().learning()
         return combine(
@@ -311,16 +637,46 @@ class Learning(
             dao.observeTopics(subjectId),
             dao.observeSubquestionsOfSubject(subjectId),
             dao.observeReviewsOfSubject(subjectId),
-        ) { cards, topics, subquestions, reviews ->
+            dao.observeKeywords(),
+            dao.observeAllTopicKeywords(),
+            dao.observeAllCardKeywords(),
+        ) { values ->
+            @Suppress("UNCHECKED_CAST")
+            val cards = values[0] as List<LearningCard>
+            @Suppress("UNCHECKED_CAST")
+            val topics = values[1] as List<LearningTopic>
+            @Suppress("UNCHECKED_CAST")
+            val subquestions = values[2] as List<LearningSubquestion>
+            @Suppress("UNCHECKED_CAST")
+            val reviews = values[3] as List<LearningReview>
+            @Suppress("UNCHECKED_CAST")
+            val keywords = values[4] as List<LearningKeyword>
+            @Suppress("UNCHECKED_CAST")
+            val topicKeywords = values[5] as List<LearningTopicKeyword>
+            @Suppress("UNCHECKED_CAST")
+            val cardKeywords = values[6] as List<LearningCardKeyword>
+
             val topicNames = topics.associate { it.id to it.name }
             val subsByCard = subquestions.groupBy { it.cardId }
             val stuckCards = Stuck.stuckCards(reviews.map { it.toCore() })
+            val keywordsById = keywords.associateBy { it.id }
+            val kwIdsByTopic = topicKeywords.groupBy({ it.topicId }, { it.keywordId })
+            val kwIdsByCard = cardKeywords.groupBy({ it.cardId }, { it.keywordId })
+
             cards.map { card ->
+                val effectiveKwIds = buildSet {
+                    addAll(kwIdsByCard[card.id].orEmpty())
+                    card.topicId?.let { addAll(kwIdsByTopic[it].orEmpty()) }
+                }
+                val effectiveKeywords = effectiveKwIds
+                    .mapNotNull(keywordsById::get)
+                    .sortedWith(compareBy(InputText.byName) { it.name })
                 CardSummary(
                     card = card,
                     topicName = card.topicId?.let(topicNames::get),
                     subquestions = subsByCard[card.id].orEmpty(),
                     stuck = card.id in stuckCards,
+                    keywords = effectiveKeywords,
                 )
             }
         }.flowOn(io)
@@ -329,6 +685,11 @@ class Learning(
     /** Loads a single card by [id] for editing. */
     suspend fun card(id: Long): LearningCard? = withContext(io) {
         database().learning().card(id)
+    }
+
+    /** Loads the **Schlagwort** IDs directly attached to [cardId]. */
+    suspend fun cardKeywordIds(cardId: Long): Set<Long> = withContext(io) {
+        database().learning().cardKeywordIds(cardId).toSet()
     }
 
     /**
@@ -345,9 +706,8 @@ class Learning(
     }
 
     /**
-     * Creates (`cardId == null`) or updates (`cardId != null`) a Lückentext card and reconciles its **Teilfragen**
-     * (`lern_teilfragen`): unchanged cloze keys preserve their FSRS-6 scheduling, new keys are added, and removed
-     * keys are deactivated (if already reviewed) or removed (if never reviewed).
+     * Creates (`cardId == null`) or updates (`cardId != null`) a Lückentext card, reconciles its **Teilfragen**
+     * (`lern_teilfragen`), and updates its direct **Schlagwörter** (`lern_karte_schlagwoerter`).
      */
     suspend fun saveCard(cardId: Long?, draft: LearningCardDraft): CardSaveResult = withContext(io) {
         val rawText = draft.text.trim()
@@ -425,6 +785,9 @@ class Learning(
                     }
                 }
             }
+
+            dao.clearCardKeywords(id)
+            draft.keywordIds.forEach { kwId -> dao.insertCardKeyword(LearningCardKeyword(id, kwId)) }
             id
         } ?: return@withContext CardSaveResult.NoCloze
 
@@ -434,6 +797,35 @@ class Learning(
     /** Deletes a card and cascades to its Teilfragen and review logs. */
     suspend fun deleteCard(id: Long) = withContext(io) {
         database().learning().deleteCard(id)
+    }
+
+    // --- Evaluation (Auswertung) ---
+
+    /**
+     * Observes the quiet **Auswertung** for [subjectId] as of [today]: total, sure, due today, and stuck Teilfragen,
+     * practised days/answers/known-rate (excluding each Teilfrage's very first answer), and 7-day preview (omitted for
+     * archived subjects).
+     */
+    fun observeEvaluation(subjectId: Long, today: LocalDate): Flow<LearningEvaluation?> {
+        val dao = database().learning()
+        return combine(
+            dao.observeSubject(subjectId),
+            dao.observeSubquestionsOfSubject(subjectId),
+            dao.observeReviewsOfSubject(subjectId),
+        ) { subject, subquestions, reviews ->
+            subject ?: return@combine null
+            val activeSubs = subquestions.filter { it.active }
+            val stuckKeys = Stuck.stuckKeys(reviews.map { it.toCore() })
+            LearningEvaluation(
+                subject = subject,
+                totalSubquestions = activeSubs.size,
+                sureSubquestions = activeSubs.count { it.plan.isSure },
+                dueTodaySubquestions = activeSubs.count { it.plan.dueOn(today) },
+                stuckSubquestions = activeSubs.count { it.id in stuckKeys },
+                practised = LearningPractised.of(reviews, today, clock.zone),
+                preview = if (subject.archived) null else LearningDuePreview.of(activeSubs, today),
+            )
+        }.flowOn(io)
     }
 
     // --- Workloads & Practice (Runde) ---
@@ -499,44 +891,78 @@ class Learning(
     }
 
     /**
-     * Observes the live round data for [subjectId] with optional [selection] (null = daily Tagespensum,
-     * [LearningSelection.Topic] = Thema üben, [LearningSelection.Missed] = Nicht gewusste üben).
+     * Observes the live round data for [subjectId] (or cross-subject when `subjectId == null` with
+     * [LearningSelection.Keyword]) and optional [selection]:
+     * - `null`: daily Tagespensum of [subjectId]
+     * - [LearningSelection.Topic]: Thema üben (outside Tagespensum)
+     * - [LearningSelection.Exam]: Prüfung üben (all topics of that exam, outside Tagespensum)
+     * - [LearningSelection.Keyword]: Schlagwort üben (across all active subjects when `subjectId == null`, outside Tagespensum)
+     * - [LearningSelection.Missed]: Nicht gewusste üben
      */
     fun observeRound(
-        subjectId: Long,
+        subjectId: Long?,
         selection: LearningSelection?,
         today: LocalDate,
         askedInRound: Collection<Long> = emptyList(),
     ): Flow<LearningRoundData> {
+        if (selection is LearningSelection.Keyword && subjectId == null) {
+            return observeKeywordRound(selection.keywordId, today, askedInRound)
+        }
+        val sid = subjectId ?: return flowOf(
+            LearningRoundData(
+                subject = null,
+                selectionTitle = null,
+                remaining = emptyList(),
+                doneToday = emptyList(),
+                balance = RoundBalance(0, 0),
+                missedOpenCount = 0,
+                isRestDay = false,
+            ),
+        )
         val db = database()
         val dao = db.learning()
         val startOfDay = today.atStartOfDay(clock.zone).toInstant()
         return combine(
-            dao.observeSubject(subjectId),
-            dao.observeTopics(subjectId),
-            dao.observeCards(subjectId),
-            dao.observeSubquestionsOfSubject(subjectId),
+            dao.observeSubject(sid),
+            dao.observeTopics(sid),
+            dao.observeExams(sid),
+            dao.observeCards(sid),
+            dao.observeSubquestionsOfSubject(sid),
             dao.observeReviewsSince(startOfDay),
             db.routines().observeIsRestDay(today),
+            dao.observeKeywords(),
+            dao.observeAllTopicKeywords(),
+            dao.observeAllCardKeywords(),
         ) { values ->
             val subject = values[0] as Subject?
             @Suppress("UNCHECKED_CAST")
             val topics = values[1] as List<LearningTopic>
             @Suppress("UNCHECKED_CAST")
-            val cards = values[2] as List<LearningCard>
+            val exams = values[2] as List<LearningExam>
             @Suppress("UNCHECKED_CAST")
-            val subquestions = values[3] as List<LearningSubquestion>
+            val cards = values[3] as List<LearningCard>
             @Suppress("UNCHECKED_CAST")
-            val allReviews = values[4] as List<LearningReview>
-            val isRestDay = values[5] as Boolean
+            val subquestions = values[4] as List<LearningSubquestion>
+            @Suppress("UNCHECKED_CAST")
+            val allReviews = values[5] as List<LearningReview>
+            val isRestDay = values[6] as Boolean
+            @Suppress("UNCHECKED_CAST")
+            val keywords = values[7] as List<LearningKeyword>
+            @Suppress("UNCHECKED_CAST")
+            val topicKeywords = values[8] as List<LearningTopicKeyword>
+            @Suppress("UNCHECKED_CAST")
+            val cardKeywords = values[9] as List<LearningCardKeyword>
 
             val cardsById = cards.associateBy { it.id }
             val subjectReviews = allReviews.filter { it.cardId in cardsById }.map { it.toCore() }
             val activeSubs = subquestions.filter { it.active && it.cardId in cardsById }
             val subById = activeSubs.associateBy { it.id }
 
-            val topicName = (selection as? LearningSelection.Topic)?.let { sel ->
-                topics.firstOrNull { it.id == sel.topicId }?.name
+            val selectionTitle = when (selection) {
+                is LearningSelection.Topic -> topics.firstOrNull { it.id == selection.topicId }?.name
+                is LearningSelection.Exam -> exams.firstOrNull { it.id == selection.examId }?.name
+                is LearningSelection.Keyword -> keywords.firstOrNull { it.id == selection.keywordId }?.name
+                LearningSelection.Missed, null -> null
             }
 
             val allCore = activeSubs.map { it.toCore() }
@@ -561,6 +987,24 @@ class Learning(
                         .map { it.toCore() }
                     SubquestionWorkload.ofSelection(topicSubs, askedInRound, today)
                 }
+                is LearningSelection.Exam -> {
+                    val examTopicIds = topics.filter { it.examId == selection.examId }.mapTo(mutableSetOf()) { it.id }
+                    val examSubs = activeSubs
+                        .filter { cardsById[it.cardId]?.topicId in examTopicIds }
+                        .map { it.toCore() }
+                    SubquestionWorkload.ofSelection(examSubs, askedInRound, today)
+                }
+                is LearningSelection.Keyword -> {
+                    val topicIdsWithKw = topicKeywords.filter { it.keywordId == selection.keywordId }.mapTo(mutableSetOf()) { it.topicId }
+                    val cardIdsWithKw = cardKeywords.filter { it.keywordId == selection.keywordId }.mapTo(mutableSetOf()) { it.cardId }
+                    val kwSubs = activeSubs
+                        .filter { sub ->
+                            val card = cardsById[sub.cardId] ?: return@filter false
+                            card.id in cardIdsWithKw || (card.topicId != null && card.topicId in topicIdsWithKw)
+                        }
+                        .map { it.toCore() }
+                    SubquestionWorkload.ofSelection(kwSubs, askedInRound, today)
+                }
                 LearningSelection.Missed -> SubquestionWorkload.ofMissed(missedAll, askedInRound)
             }
 
@@ -577,7 +1021,7 @@ class Learning(
             }
             LearningRoundData(
                 subject = subject,
-                topicName = topicName,
+                selectionTitle = selectionTitle,
                 remaining = toPrompts(workload.remaining),
                 doneToday = toPrompts(workload.doneToday),
                 balance = RoundBalance.of(balanceKeys, subjectReviews, today, clock.zone),
@@ -585,6 +1029,110 @@ class Learning(
                 isRestDay = isRestDay,
             )
         }.flowOn(io)
+    }
+
+    private fun observeKeywordRound(
+        keywordId: Long,
+        today: LocalDate,
+        askedInRound: Collection<Long>,
+    ): Flow<LearningRoundData> {
+        val db = database()
+        val dao = db.learning()
+        val startOfDay = today.atStartOfDay(clock.zone).toInstant()
+        return combine(
+            dao.observeSubjects(),
+            dao.observeAllCards(),
+            dao.observeAllSubquestions(),
+            dao.observeReviewsSince(startOfDay),
+            db.routines().observeIsRestDay(today),
+            dao.observeKeyword(keywordId),
+            dao.observeAllTopicKeywords(),
+            dao.observeAllCardKeywords(),
+        ) { values ->
+            @Suppress("UNCHECKED_CAST")
+            val subjects = values[0] as List<Subject>
+            @Suppress("UNCHECKED_CAST")
+            val cards = values[1] as List<LearningCard>
+            @Suppress("UNCHECKED_CAST")
+            val subquestions = values[2] as List<LearningSubquestion>
+            @Suppress("UNCHECKED_CAST")
+            val allReviews = values[3] as List<LearningReview>
+            val isRestDay = values[4] as Boolean
+            val keyword = values[5] as LearningKeyword?
+            @Suppress("UNCHECKED_CAST")
+            val topicKeywords = values[6] as List<LearningTopicKeyword>
+            @Suppress("UNCHECKED_CAST")
+            val cardKeywords = values[7] as List<LearningCardKeyword>
+
+            val activeSubjectIds = subjects.filterNot { it.archived }.mapTo(mutableSetOf()) { it.id }
+            val topicIdsWithKw = topicKeywords.filter { it.keywordId == keywordId }.mapTo(mutableSetOf()) { it.topicId }
+            val cardIdsWithKw = cardKeywords.filter { it.keywordId == keywordId }.mapTo(mutableSetOf()) { it.cardId }
+
+            val matchingCards = cards
+                .filter { card ->
+                    card.subjectId in activeSubjectIds &&
+                        (card.id in cardIdsWithKw || (card.topicId != null && card.topicId in topicIdsWithKw))
+                }
+                .associateBy { it.id }
+
+            val activeSubs = subquestions.filter { it.active && it.cardId in matchingCards }
+            val subById = activeSubs.associateBy { it.id }
+            val matchingReviews = allReviews.filter { it.cardId in matchingCards }.map { it.toCore() }
+            val coreItems = activeSubs.map { it.toCore() }
+
+            val workload = SubquestionWorkload.ofSelection(coreItems, askedInRound, today)
+            val missedAll = MissedSubquestions.of(coreItems, matchingReviews, today, clock.zone)
+
+            fun toPrompts(list: List<Subquestion<Long>>): List<LearningPrompt> = list.mapNotNull { item ->
+                val sub = subById[item.key] ?: return@mapNotNull null
+                val card = matchingCards[sub.cardId] ?: return@mapNotNull null
+                LearningPrompt(card, sub)
+            }
+
+            val balanceKeys = if (askedInRound.isNotEmpty()) {
+                askedInRound
+            } else {
+                workload.doneToday.map { it.key }
+            }
+            LearningRoundData(
+                subject = null,
+                selectionTitle = keyword?.name,
+                remaining = toPrompts(workload.remaining),
+                doneToday = toPrompts(workload.doneToday),
+                balance = RoundBalance.of(balanceKeys, matchingReviews, today, clock.zone),
+                missedOpenCount = missedAll.open.size,
+                isRestDay = isRestDay,
+            )
+        }.flowOn(io)
+    }
+
+    private fun buildTopicSummaries(
+        topics: List<LearningTopic>,
+        cards: List<LearningCard>,
+        subquestions: List<LearningSubquestion>,
+        keywords: List<LearningKeyword>,
+        topicKeywords: List<LearningTopicKeyword>,
+    ): List<TopicSummary> {
+        val subsByCard = subquestions.filter { it.active }.groupBy { it.cardId }
+        val cardsByTopic = cards.groupBy { it.topicId }
+        val keywordsById = keywords.associateBy { it.id }
+        val kwIdsByTopic = topicKeywords.groupBy({ it.topicId }, { it.keywordId })
+        return topics
+            .sortedWith(compareBy<LearningTopic> { it.done }.then(compareBy(InputText.byName) { it.name }))
+            .map { topic ->
+                val topicCards = cardsByTopic[topic.id].orEmpty()
+                val topicSubs = topicCards.flatMap { subsByCard[it.id].orEmpty() }
+                val topicKws = kwIdsByTopic[topic.id].orEmpty()
+                    .mapNotNull(keywordsById::get)
+                    .sortedWith(compareBy(InputText.byName) { it.name })
+                TopicSummary(
+                    topic = topic,
+                    cardCount = topicCards.size,
+                    subquestionCount = topicSubs.size,
+                    sureCount = topicSubs.count { it.plan.isSure },
+                    keywords = topicKws,
+                )
+            }
     }
 
     /**

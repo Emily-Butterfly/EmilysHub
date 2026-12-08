@@ -71,7 +71,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 fun LearningPracticeScreen(
     learning: Learning,
     day: Day,
-    subjectId: Long,
+    subjectId: Long?,
     selection: LearningSelection? = null,
     options: RoundOptions = RoundOptions.Default,
     onEditCard: (Long) -> Unit,
@@ -109,7 +109,7 @@ fun LearningPracticeScreen(
     }
 
     val titleText = when {
-        selection is LearningSelection.Topic && !data?.topicName.isNullOrEmpty() -> data.topicName
+        !data?.selectionTitle.isNullOrEmpty() -> data.selectionTitle
         else -> data?.subject?.name.orEmpty()
     }
 

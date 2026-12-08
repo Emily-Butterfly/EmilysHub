@@ -81,7 +81,7 @@ class LearningTest {
 
         // Practising by topic selects its Teilfragen.
         val round = learning.observeRound(subjectId, LearningSelection.Topic(topicId), today).first()
-        assertEquals("Herz", round.topicName)
+        assertEquals("Herz", round.selectionTitle)
         assertEquals(1, round.remaining.size)
 
         // Deleting the topic leaves the card intact without a topic.
@@ -199,5 +199,179 @@ class LearningTest {
         assertTrue(restDayHome.isRestDay)
         assertEquals(0, restDayHome.newCount)
         assertEquals(1, restDayHome.dueCount) // firstSub was rated Again -> due in 1 day
+    }
+
+    @Test
+    fun `exams can be created, assigned topics, show pace to next exam, practise exam cards, and be marked taken or deleted`() = runBlocking {
+        val subjectId = (learning.createSubject("Physiologie") as SubjectSaveResult.Saved).id
+        // Exam 1: 21 days from today (2026-10-23 -> 2026-11-13), 5 topics (1 done, 4 open -> ceil(4 / 3) = 2/week).
+        val exam1 = (learning.createExam(subjectId, LearningExamDraft("Klausur 1", today.plusDays(21))) as LearningExamSaveResult.Saved).id
+        // Exam 2: 5 days from today (within last week -> Total pace).
+        val exam2 = (learning.createExam(subjectId, LearningExamDraft("Testat", today.plusDays(5))) as LearningExamSaveResult.Saved).id
+
+        val t1 = (learning.createTopic(subjectId, "Atmung", examId = exam1) as TopicSaveResult.Saved).id
+        val t2 = (learning.createTopic(subjectId, "Herz", examId = exam1) as TopicSaveResult.Saved).id
+        val t3 = (learning.createTopic(subjectId, "Niere", examId = exam1) as TopicSaveResult.Saved).id
+        val t4 = (learning.createTopic(subjectId, "Blut", examId = exam1) as TopicSaveResult.Saved).id
+        val t5 = (learning.createTopic(subjectId, "ZNS", examId = exam1) as TopicSaveResult.Saved).id
+        learning.setTopicDone(t5, true)
+        val tTestat = (learning.createTopic(subjectId, "Membran", examId = exam2) as TopicSaveResult.Saved).id
+        val tFree = (learning.createTopic(subjectId, "Ohne Prüfung") as TopicSaveResult.Saved).id
+
+        learning.saveCard(null, LearningCardDraft(subjectId, topicId = t1, text = "pH liegt bei {{c1::7,4}}."))
+        learning.saveCard(null, LearningCardDraft(subjectId, topicId = t2, text = "HMV = {{c1::HF * SV}}."))
+        learning.saveCard(null, LearningCardDraft(subjectId, topicId = tFree, text = "Freie Karte {{c1::Antwort}}."))
+
+        val plan = learning.observeTopicsPlan(subjectId, today).first()
+        // Next exam is exam2 (earliest not taken).
+        assertEquals(exam2, plan.next?.exam?.id)
+        assertEquals(5L, plan.next?.days)
+        assertEquals(1, plan.next?.open)
+        assertEquals(1, plan.next?.topics)
+        assertEquals(LearningExamPace.Total(1), plan.next?.pace)
+
+        // Exam 1 has 4 open of 5 topics in 21 days (3 weeks) -> ceil(4/3) = 2 topics per week.
+        val exam1Group = plan.upcoming.single { it.exam?.exam?.id == exam1 }
+        assertEquals(21L, exam1Group.exam?.days)
+        assertEquals(4, exam1Group.exam?.open)
+        assertEquals(5, exam1Group.exam?.topics)
+        assertEquals(LearningExamPace.PerWeek(2), exam1Group.exam?.pace)
+        assertEquals(2, exam1Group.exam?.cardCount)
+
+        // "Prüfung üben" selects all active Teilfragen of topics assigned to exam1 (t1 + t2, NOT tFree).
+        val examRound = learning.observeRound(subjectId, LearningSelection.Exam(exam1), today).first()
+        assertEquals("Klausur 1", examRound.selectionTitle)
+        assertEquals(2, examRound.remaining.size)
+
+        // Answering in exam round (inWorkload = false) does not consume daily newPerDay budget.
+        learning.setSubjectNewPerDay(subjectId, 1)
+        learning.answer(examRound.remaining.first().key, Rating.Good, inWorkload = false)
+        val homeAfterExamAnswer = learning.observeHomeWorkloads(today).first().single()
+        assertEquals(1, homeAfterExamAnswer.newCount)
+
+        // Mark exam2 taken with result -> exam1 becomes next exam; exam2 moves to taken.
+        learning.setExamTaken(exam2, taken = true, result = "1,3 bestanden")
+        val planAfterTaken = learning.observeTopicsPlan(subjectId, today).first()
+        assertEquals(exam1, planAfterTaken.next?.exam?.id)
+        val takenExam = planAfterTaken.taken.single().exam!!
+        assertEquals(exam2, takenExam.exam.id)
+        assertEquals("1,3 bestanden", takenExam.exam.result)
+        assertNull(takenExam.pace)
+
+        // Move topic from exam1 to without exam, then delete exam1 -> remaining topics stay with examId = null.
+        learning.moveTopicToExam(t1, null)
+        assertNull(database.learning().topic(t1)?.examId)
+        learning.deleteExam(exam1)
+        assertNull(database.learning().topic(t2)?.examId)
+        assertNotNull(database.learning().topic(t2))
+        assertEquals(tTestat, planAfterTaken.taken.single().topics.single().topic.id)
+    }
+
+    @Test
+    fun `Schlagwörter are separate from everyday tags, attach to topics and cards, and practise cross-subject without affecting Tagespensum`() = runBlocking {
+        val physio = (learning.createSubject("Physiologie") as SubjectSaveResult.Saved).id
+        val klinik = (learning.createSubject("Krankheitslehre") as SubjectSaveResult.Saved).id
+        val archivedSubject = (learning.createSubject("Alt-Fach") as SubjectSaveResult.Saved).id
+        learning.setSubjectArchived(archivedSubject, true)
+
+        // Create everyday tag and Learning keyword -> strictly separate.
+        database.tags().insert(de.emilyshub.tags.Tag(name = "Alltag"))
+        val kw = (learning.createKeyword("Leitsymptom: Thoraxschmerz") as KeywordSaveResult.Saved).id
+        assertEquals(KeywordSaveResult.Duplicate, learning.createKeyword("leitsymptom: thoraxschmerz"))
+        assertEquals(listOf("Alltag"), database.tags().observeAll().first().map { it.name })
+        assertEquals(listOf("Leitsymptom: Thoraxschmerz"), learning.observeKeywords().first().map { it.name })
+
+        // Attach Schlagwort to a topic in Physiologie and directly to a card in Krankheitslehre & Alt-Fach.
+        val topicPhysio = (learning.createTopic(physio, "Koronarkreislauf") as TopicSaveResult.Saved).id
+        learning.setTopicKeywords(topicPhysio, setOf(kw))
+        val cPhysio = (learning.saveCard(
+            null,
+            LearningCardDraft(physio, topicId = topicPhysio, text = "Koronardurchblutung erfolgt primär in der {{c1::Diastole}}."),
+        ) as CardSaveResult.Saved).id
+        val cKlinik = (learning.saveCard(
+            null,
+            LearningCardDraft(klinik, text = "Bei {{c1::ACS}} sofort 12-Kanal-EKG.", keywordIds = setOf(kw)),
+        ) as CardSaveResult.Saved).id
+        learning.saveCard(
+            null,
+            LearningCardDraft(archivedSubject, text = "Archivierte Karte {{c1::X}}.", keywordIds = setOf(kw)),
+        )
+
+        // CardSummary includes inherited topic keywords as well as direct card keywords.
+        val physioCardSummary = learning.observeCards(physio).first().single()
+        assertEquals(listOf(kw), physioCardSummary.keywords.map { it.id })
+        val klinikCardSummary = learning.observeCards(klinik).first().single()
+        assertEquals(listOf(kw), klinikCardSummary.keywords.map { it.id })
+
+        // Cross-subject "Schlagwort üben" includes active subjects (Physiologie + Krankheitslehre), excludes archived.
+        val kwRound = learning.observeRound(null, LearningSelection.Keyword(kw), today).first()
+        assertEquals("Leitsymptom: Thoraxschmerz", kwRound.selectionTitle)
+        assertEquals(setOf(cPhysio, cKlinik), kwRound.remaining.map { it.card.id }.toSet())
+
+        // Answering in Schlagwort round (inWorkload = false) does not affect Tagespensum of either subject.
+        learning.setSubjectNewPerDay(physio, 1)
+        learning.saveCard(null, LearningCardDraft(physio, text = "Zweite Karte {{c1::Y}}."))
+        val physioPrompt = kwRound.remaining.first { it.card.id == cPhysio }
+        learning.answer(physioPrompt.key, Rating.Good, inWorkload = false)
+        assertEquals(1, learning.observeHomeWorkloads(today).first().single { it.subject.id == physio }.newCount)
+
+        // Rename & delete Schlagwort.
+        assertEquals(KeywordSaveResult.Saved(kw), learning.renameKeyword(kw, "Thoraxschmerz"))
+        assertEquals("Thoraxschmerz", learning.observeKeywords().first().single().name)
+        learning.deleteKeyword(kw)
+        assertTrue(learning.observeKeywords().first().isEmpty())
+        assertTrue(learning.observeCards(klinik).first().single().keywords.isEmpty())
+    }
+
+    @Test
+    fun `evaluation computes total, sure, due today, stuck, practised days, known rate excluding first answer, and 7-day preview`() = runBlocking {
+        val subjectId = (learning.createSubject("Notfallmedizin") as SubjectSaveResult.Saved).id
+        val card1 = (learning.saveCard(
+            null,
+            LearningCardDraft(subjectId, text = "{{c1::ABCDE}}-Schema und {{c2::SAMPLER}}-Anamnese."),
+        ) as CardSaveResult.Saved).id
+        val card2 = (learning.saveCard(
+            null,
+            LearningCardDraft(subjectId, text = "Defibrillation bei {{c1::Kammerflimmern}}."),
+        ) as CardSaveResult.Saved).id
+
+        val subs1 = database.learning().subquestionsOfCard(card1)
+        val subSure = subs1[0]
+        val subStuck = subs1[1]
+        val subDueTomorrow = database.learning().subquestionsOfCard(card2).single()
+
+        // Make subSure "sicher" (interval >= 21) via Easy ratings.
+        learning.answer(subSure.id, Rating.Easy)
+        clock.now = clock.now.plus(java.time.Duration.ofDays(1))
+        learning.answer(subSure.id, Rating.Easy)
+        clock.now = clock.now.plus(java.time.Duration.ofDays(1))
+        learning.answer(subSure.id, Rating.Easy)
+
+        // Make subStuck "hakt": 1st answer (excluded from known% and Stuck), then 4x Again -> stuck & due tomorrow.
+        learning.answer(subStuck.id, Rating.Good)
+        repeat(4) { learning.answer(subStuck.id, Rating.Again) }
+
+        // Answer subDueTomorrow once with Again -> 1st answer (excluded from known%), due tomorrow.
+        learning.answer(subDueTomorrow.id, Rating.Again)
+
+        val evalDay = clock.now.atZone(clock.zone).toLocalDate()
+        val eval = learning.observeEvaluation(subjectId, evalDay).first()!!
+
+        assertEquals(3, eval.totalSubquestions)
+        assertEquals(1, eval.sureSubquestions)
+        assertEquals(0, eval.dueTodaySubquestions)
+        assertEquals(1, eval.stuckSubquestions)
+        // Practised on 3 distinct days, 9 total answers.
+        assertEquals(3, eval.practised.total.days)
+        assertEquals(9, eval.practised.total.answers)
+        // Excluding 1st answer of each of the 3 Teilfragen -> 6 counted answers: 2 Easy (known) + 4 Again = 2/6 = 33%.
+        assertEquals(33, eval.practised.total.knownPercent)
+        // Preview: subStuck and subDueTomorrow are due tomorrow (+1 day); subSure is due > 7 days out.
+        assertEquals(2, eval.preview?.tomorrow)
+        assertEquals(2, eval.preview?.nextWeek)
+
+        // Archived subject omits forecast preview.
+        learning.setSubjectArchived(subjectId, true)
+        assertNull(learning.observeEvaluation(subjectId, evalDay).first()?.preview)
     }
 }
