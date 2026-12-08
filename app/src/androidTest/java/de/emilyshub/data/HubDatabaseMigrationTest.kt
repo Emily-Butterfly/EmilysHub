@@ -1810,7 +1810,7 @@ class HubDatabaseMigrationTest {
     }
 
     @Test
-    fun `version 80 moves to version 81 adding Lernen limits, routine learning_subject_id and wish learning columns`() {
+    fun `version 80 moves to version 81 adding Lernen limits and routine and wish learning columns`() {
         createAtVersion(80) { db ->
             db.execSQL(
                 "INSERT INTO `lern_faecher` (`id`, `name`, `archived`, `new_per_day`, `created_at`) " +
