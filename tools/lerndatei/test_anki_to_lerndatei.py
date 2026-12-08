@@ -222,5 +222,101 @@ class AnkiToLerndateiCoreTest(unittest.TestCase):
         self.assertIn("stand", err.lower())
 
 
+try:
+    from . import schema
+except ImportError:
+    import schema  # type: ignore[no-redef]
+
+
+class AnkiToLerndateiSecurityTest(unittest.TestCase):
+    def test_rejects_non_zip_and_corrupted_zip(self):
+        with self.assertRaises(schema.ConversionError):
+            anki_to_lerndatei.convert_apkg_bytes(b"definitely not a zip")
+
+        valid = build_apkg({"collection.anki2": b"not enough"})
+        with self.assertRaises(schema.ConversionError):
+            anki_to_lerndatei.convert_apkg_bytes(valid[:20])
+
+    def test_rejects_zip_slip_path_traversal_and_absolute_paths(self):
+        db = build_anki_sqlite(
+            notes=[(1, "g1", 100, "", "Test {{c1::ok}}\x1f")],
+            cards=[(1, 1, 1, 0)],
+        )
+        for bad_name in ("../evil.txt", "sub/../../escape", "/etc/passwd", "C:\\Windows\\win.ini"):
+            with self.subTest(bad_name):
+                apkg = build_apkg({"collection.anki21": db, bad_name: b"x"})
+                with self.assertRaises(schema.ConversionError) as ctx:
+                    anki_to_lerndatei.convert_apkg_bytes(apkg, quelle="Q", stand="2025")
+                self.assertTrue(
+                    "Zip-Slip" in str(ctx.exception) or "Unsicherer ZIP-Pfad" in str(ctx.exception),
+                    str(ctx.exception),
+                )
+
+    def test_rejects_oversized_archive_zip_bomb_and_too_many_entries(self):
+        db = build_anki_sqlite(
+            notes=[(1, "g1", 100, "", "Test {{c1::ok}}\x1f")],
+            cards=[(1, 1, 1, 0)],
+        )
+        apkg = build_apkg({"collection.anki21": db})
+
+        # Archive byte limit exceeded
+        with self.assertRaises(schema.ConversionError):
+            anki_to_lerndatei.convert_apkg_bytes(apkg, max_archive_bytes=10)
+
+        # Uncompressed DB byte limit exceeded (Zip Bomb simulation: highly compressed zeros)
+        bomb = build_apkg({"collection.anki21": b"\x00" * (2 * 1024 * 1024)})
+        self.assertLess(len(bomb), 50_000)
+        with self.assertRaises(schema.ConversionError) as ctx:
+            anki_to_lerndatei.convert_apkg_bytes(bomb, max_db_bytes=100_000)
+        self.assertIn("Limit", str(ctx.exception))
+
+        # Too many ZIP entries
+        many = build_apkg({f"f{i}": b"x" for i in range(12)} | {"collection.anki21": db})
+        with self.assertRaises(schema.ConversionError):
+            anki_to_lerndatei.convert_apkg_bytes(many, max_entries=5)
+
+    def test_rejects_corrupted_sqlite_missing_db_and_zstd_only_anki21b(self):
+        # Missing DB
+        with self.assertRaises(schema.ConversionError):
+            anki_to_lerndatei.convert_apkg_bytes(build_apkg({"media": b"{}"}))
+
+        # zstd-only collection.anki21b
+        with self.assertRaises(schema.ConversionError) as ctx:
+            anki_to_lerndatei.convert_apkg_bytes(build_apkg({"collection.anki21b": b"\x28\xb5\x2f\xfd"}))
+        self.assertIn("collection.anki21b", str(ctx.exception))
+
+        # Corrupted SQLite file
+        with self.assertRaises(schema.ConversionError):
+            anki_to_lerndatei.convert_apkg_bytes(build_apkg({"collection.anki21": b"not sqlite data"}))
+
+    def test_rejects_duplicate_guids_nul_bytes_and_oversized_fields(self):
+        # Duplicate GUIDs (case-insensitive)
+        dup_db = build_anki_sqlite(
+            notes=[
+                (1, "sameGUID", 100, "", "A {{c1::1}}\x1f"),
+                (2, "SAMEguid", 100, "", "B {{c1::2}}\x1f"),
+            ],
+            cards=[(1, 1, 1, 0), (2, 2, 1, 0)],
+        )
+        with self.assertRaises(schema.ConversionError):
+            anki_to_lerndatei.convert_apkg_bytes(build_apkg({"collection.anki21": dup_db}))
+
+        # NUL byte in field
+        nul_db = build_anki_sqlite(
+            notes=[(1, "g1", 100, "", "A {{c1::1}}\x00\x1f")],
+            cards=[(1, 1, 1, 0)],
+        )
+        with self.assertRaises(schema.ConversionError):
+            anki_to_lerndatei.convert_apkg_bytes(build_apkg({"collection.anki21": nul_db}))
+
+        # Oversized text > 10_000 chars
+        long_db = build_anki_sqlite(
+            notes=[(1, "g1", 100, "", "{{c1::" + ("x" * 10_000) + "}}\x1f")],
+            cards=[(1, 1, 1, 0)],
+        )
+        with self.assertRaises(schema.ConversionError):
+            anki_to_lerndatei.convert_apkg_bytes(build_apkg({"collection.anki21": long_db}))
+
+
 if __name__ == "__main__":
     unittest.main()
