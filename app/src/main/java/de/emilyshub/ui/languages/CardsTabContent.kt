@@ -124,6 +124,7 @@ internal fun CardsTabContent(
     var settingAnswering by rememberSaveable { mutableStateOf(false) }
     var settingVowelMarks by rememberSaveable { mutableStateOf(false) }
     var settingListening by rememberSaveable { mutableStateOf(false) }
+    var settingListeningInput by rememberSaveable { mutableStateOf(false) }
     var settingSlower by rememberSaveable { mutableStateOf(false) }
     var settingLimit by rememberSaveable { mutableStateOf(false) }
     // The Protokoll being exported (#178).
@@ -221,7 +222,10 @@ internal fun CardsTabContent(
                     // While its voice is on the phone or any card has imported audio; otherwise the practice reads (#175).
                     listening = answering.listening.takeIf { Listening.offered(answering.voice, voices.orEmpty(), hasAudio = hasAnyAudio) },
                     slowerPercent = answering.slowerPercent,
+                    listeningTarget = answering.listeningTarget,
+                    listeningStrictMarks = answering.listeningStrictMarks,
                     onSetListening = { settingListening = true },
+                    onSetListeningInput = { settingListeningInput = true },
                     onSetSlower = { settingSlower = true },
                     onRoots = { roots -> scope.launchNow { flashcards.setRootsShown(languageId, roots) } },
                     onSetNew = { settingNew = true },
@@ -381,6 +385,17 @@ internal fun CardsTabContent(
             onDismiss = { settingListening = false },
         )
     }
+    if (settingListeningInput) {
+        ListeningInputDialog(
+            target = answering.listeningTarget,
+            strictMarks = answering.listeningStrictMarks,
+            onChoose = { target, strictMarks ->
+                settingListeningInput = false
+                scope.launchNow { flashcards.setListeningInput(languageId, target, strictMarks) }
+            },
+            onDismiss = { settingListeningInput = false },
+        )
+    }
     if (settingSlower) {
         SlowerDialog(
             percent = answering.slowerPercent,
@@ -464,7 +479,10 @@ private fun CardsMenu(
     onSetVowelMarks: () -> Unit,
     listening: Boolean?,
     slowerPercent: Int,
+    listeningTarget: Boolean,
+    listeningStrictMarks: Boolean,
     onSetListening: () -> Unit,
+    onSetListeningInput: () -> Unit,
     onSetSlower: () -> Unit,
     onRoots: (Boolean) -> Unit,
     onSetNew: () -> Unit,
@@ -527,6 +545,20 @@ private fun CardsMenu(
                         onSetSlower()
                     },
                 )
+                if (listened) {
+                    val inputLabel = when {
+                        listeningTarget && listeningStrictMarks -> R.string.cards_listening_input_target_strict_value
+                        listeningTarget -> R.string.cards_listening_input_target_value
+                        else -> R.string.cards_listening_input_meaning_value
+                    }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(inputLabel)) },
+                        onClick = {
+                            expanded = false
+                            onSetListeningInput()
+                        },
+                    )
+                }
             }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.cards_roots)) },
@@ -668,6 +700,38 @@ private fun ListeningDialog(listening: Boolean, onChoose: (Boolean) -> Unit, onD
                 Text(stringResource(R.string.cards_listening_text), modifier = Modifier.padding(bottom = 8.dp))
                 RadioOption(stringResource(R.string.cards_listening_read), selected = !listening) { onChoose(false) }
                 RadioOption(stringResource(R.string.cards_listening_listen), selected = listening) { onChoose(true) }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/**
+ * Asks whether the Hör-Abfrage expects the German meaning or the heard target language typed (with or without
+ * strict vowel marks & Shadda, #203).
+ */
+@Composable
+private fun ListeningInputDialog(
+    target: Boolean,
+    strictMarks: Boolean,
+    onChoose: (target: Boolean, strictMarks: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.cards_listening_input)) },
+        text = {
+            Column(Modifier.selectableGroup()) {
+                Text(stringResource(R.string.cards_listening_input_text), modifier = Modifier.padding(bottom = 8.dp))
+                RadioOption(stringResource(R.string.cards_listening_input_meaning), selected = !target) {
+                    onChoose(false, false)
+                }
+                RadioOption(stringResource(R.string.cards_listening_input_target), selected = target && !strictMarks) {
+                    onChoose(true, false)
+                }
+                RadioOption(stringResource(R.string.cards_listening_input_target_strict), selected = target && strictMarks) {
+                    onChoose(true, true)
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },

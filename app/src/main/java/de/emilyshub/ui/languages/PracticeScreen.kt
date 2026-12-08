@@ -441,15 +441,16 @@ internal fun CardFace(
     // Typed, what was typed and how it compared once checked; none while not, or "Weiß nicht" pressed.
     var typed by rememberSaveable(card.id, prompt.promptKey, prompt.lastReview) { mutableStateOf("") }
     var verdict by rememberSaveable(card.id, prompt.promptKey, prompt.lastReview) { mutableStateOf<TypedAnswer?>(null) }
-    val typing = answering.typed || prompt.isCloze
+    val hearingTarget = listen != null && !prompt.reverse && !prompt.isCloze && answering.listeningTarget
+    val typing = answering.typed || prompt.isCloze || hearingTarget
     val chips = remember(card.answerChips, prompt.isCloze) {
         if (prompt.isCloze) AnswerChips.parse(card.answerChips) else emptyList()
     }
     val check = {
-        verdict = if (prompt.isCloze) {
-            TypedAnswer.checkAll(typed, prompt.clozeAnswers, strictMarks = card.strictMarks)
-        } else {
-            TypedAnswer.check(typed, prompt.answer)
+        verdict = when {
+            prompt.isCloze -> TypedAnswer.checkAll(typed, prompt.clozeAnswers, strictMarks = card.strictMarks)
+            hearingTarget -> TypedAnswer.check(typed, card.displayFront, strictMarks = answering.listeningStrictMarks)
+            else -> TypedAnswer.check(typed, prompt.answer)
         }
         revealed = true
     }
@@ -479,9 +480,9 @@ internal fun CardFace(
             } else if (prompt.isCloze) {
                 Text(stringResource(R.string.card_cloze_mark), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
-            if (hearing && listen != null) {
+            if (hearing) {
                 // Heard, not shown, until uncovered (#175).
-                ListenButtons(onAgain = { listen(card.displayFront, false) }, onSlower = { listen(card.displayFront, true) })
+                ListenButtons(onAgain = { listen.invoke(card.displayFront, false) }, onSlower = { listen.invoke(card.displayFront, true) })
             } else {
                 // Its side asked without its vowel marks, if so chosen, and with them once uncovered (#154, #174); the back
                 // as it is. Listened to, the marks play no part: it is shown only uncovered (#175).
@@ -496,8 +497,13 @@ internal fun CardFace(
             }
             if (example != null && exampleAsHelp) ExampleLine(example, word, covered = !revealed)
             if (typing && !revealed) {
-                // Asked from its back or as a grammar cloze, the side in the language is typed (#141, #203).
-                AnswerField(typed, onChange = { typed = it }, locale = answering.locale.takeIf { prompt.reverse || prompt.isCloze }, onDone = check)
+                // Asked from its back, as a grammar cloze, or in target-language listening, the target language is typed (#141, #203).
+                AnswerField(
+                    typed,
+                    onChange = { typed = it },
+                    locale = answering.locale.takeIf { prompt.reverse || prompt.isCloze || hearingTarget },
+                    onDone = check,
+                )
                 if (chips.isNotEmpty()) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),

@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -29,9 +30,12 @@ import de.emilyshub.languages.Language
 import de.emilyshub.languages.Prompt
 import de.emilyshub.languages.Rating
 import de.emilyshub.speech.FakeSpeech
+import de.emilyshub.speech.OfflineVoice
 import java.time.Instant
 import java.time.ZoneId
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -287,5 +291,94 @@ class GrammarClozeUiTest {
 
         compose.onNodeWithText("Richtig, bis auf die Vokalzeichen").assertExists()
         compose.onNodeWithText("Vokalzeichen oder Shadda falsch").assertDoesNotExist()
+    }
+
+    @Test
+    fun `cards tab menu configures target-language listening practice with strict vowel marks`() {
+        val database = inMemoryDatabase()
+        try {
+            val (flashcards, languageId) = flashcards(database)
+            val speech = FakeSpeech().apply { voices += OfflineVoice("ar-local", Locale.forLanguageTag("ar")) }
+            runBlocking {
+                database.languages().setVoice(languageId, "ar-local")
+                flashcards.setListening(languageId, listening = true)
+            }
+            Robolectric.buildActivity(ComponentActivity::class.java).setup().get().setContent {
+                CardsTabContent(flashcards, Day(clock), languageId, null, {}, {}, onPractice = {}, speech = speech)
+            }
+
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Hör-Antwort: Bedeutung").performClick()
+            compose.onNodeWithText("Gehörte Zielsprache (Vokalzeichen & Shadda zählen)").performClick()
+            compose.waitForIdle()
+
+            val answering = runBlocking { flashcards.answering(languageId).first() }
+            assertTrue(answering.listeningTarget)
+            assertTrue(answering.listeningStrictMarks)
+
+            compose.onNodeWithContentDescription("Mehr zu den Karten").performClick()
+            compose.onNodeWithText("Hör-Antwort: Zielsprache (Vokalzeichen)").assertExists()
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun `listening practice in target language checks heard front with strict vowel marks`() {
+        val card = Card(id = 5, languageId = 1, front = "كِتَاب", back = "Buch")
+        val heard = mutableListOf<Pair<String, Boolean>>()
+        Robolectric.buildActivity(ComponentActivity::class.java).setup().get().setContent {
+            Column {
+                CardFace(
+                    prompt = Prompt(card),
+                    intervals = Rating.entries.associateWith { 1 },
+                    hint = false,
+                    enabled = true,
+                    listen = { text, slower -> heard += text to slower },
+                    answering = Answering(listening = true, listeningTarget = true, listeningStrictMarks = true),
+                    onAnswer = {},
+                )
+            }
+        }
+
+        compose.waitForIdle()
+        assertEquals(listOf("كِتَاب" to false), heard)
+        compose.onNodeWithText("كِتَاب").assertDoesNotExist()
+        compose.onNodeWithText("Nochmal hören").assertExists()
+        compose.onNodeWithText("Antwort").performTextInput("كتاب")
+        compose.onNodeWithText("Prüfen").performClick()
+
+        compose.onNodeWithText("Vokalzeichen oder Shadda falsch").assertExists()
+        compose.onNodeWithText("كِتَاب").assertExists()
+        compose.onNodeWithText("Buch").assertExists()
+        assertTrue(
+            compose.onNodeWithText("Nochmal").fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+                .contains("vorgeschlagen"),
+        )
+    }
+
+    @Test
+    fun `listening practice in target language without strict marks accepts unvocalized input`() {
+        val card = Card(id = 6, languageId = 1, front = "كِتَاب", back = "Buch")
+        Robolectric.buildActivity(ComponentActivity::class.java).setup().get().setContent {
+            Column {
+                CardFace(
+                    prompt = Prompt(card),
+                    intervals = Rating.entries.associateWith { 1 },
+                    hint = false,
+                    enabled = true,
+                    listen = { _, _ -> },
+                    answering = Answering(listening = true, listeningTarget = true, listeningStrictMarks = false),
+                    onAnswer = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Antwort").performTextInput("كتاب")
+        compose.onNodeWithText("Prüfen").performClick()
+
+        compose.onNodeWithText("Richtig, bis auf die Vokalzeichen").assertExists()
+        compose.onNodeWithText("كِتَاب").assertExists()
+        compose.onNodeWithText("Buch").assertExists()
     }
 }

@@ -1643,6 +1643,14 @@
     <string name="cards_slower_value">Langsamer: %1$d %%</string>
     <string name="cards_slower_option">%1$d %%</string>
     <string name="cards_slower_text">Wie schnell „Langsamer“ beim Hören vorliest, gemessen am gewohnten Tempo.</string>
+    <string name="cards_listening_input">Hör-Abfrage: Antwort</string>
+    <string name="cards_listening_input_meaning_value">Hör-Antwort: Bedeutung</string>
+    <string name="cards_listening_input_target_value">Hör-Antwort: Zielsprache</string>
+    <string name="cards_listening_input_target_strict_value">Hör-Antwort: Zielsprache (Vokalzeichen)</string>
+    <string name="cards_listening_input_meaning">Deutsche Bedeutung</string>
+    <string name="cards_listening_input_target">Gehörte Zielsprache eintippen</string>
+    <string name="cards_listening_input_target_strict">Gehörte Zielsprache (Vokalzeichen &amp; Shadda zählen)</string>
+    <string name="cards_listening_input_text">Legt fest, ob in der Hör-Abfrage die deutsche Bedeutung oder das Gehörte in der Zielsprache eingetippt wird.</string>
     <string name="cards_today_due_new">Heute: %1$d fällig · %2$d neu</string>
     <string name="cards_today_due">Heute: %1$d fällig</string>
     <string name="cards_today_new">Heute: %1$d neu</string>
