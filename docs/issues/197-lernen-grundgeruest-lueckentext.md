@@ -13,11 +13,11 @@ Der neue Bereich Lernen erscheint als eigener Punkt unter Sonstiges (neben Sprac
 
 ## Akzeptanzkriterien
 
-- [ ] Im Tab Sonstiges erscheint der Eintrag „Lernen“; er bleibt beim Tab-Wechsel offen und liegt hinter der normalen App-Sperre ohne eigene Insel-Sperre.
-- [ ] Fächer lassen sich anlegen, umbenennen, archivieren und (leer bzw. nach ausdrücklicher Bestätigung) löschen; archivierte Fächer behalten ihre Daten, werden aber nicht abgefragt.
-- [ ] Die Startseite von Lernen zeigt je aktivem Fach getrennt die heute fälligen und neuen Teilfragen mit direktem Knopf „Üben“.
-- [ ] Je Fach stehen die Reiter Themen und Karten bereit; Themen lassen sich anlegen, abhaken, wieder öffnen und als „Thema üben“ abfragen; gelöschte Themen belassen ihre Karten ohne Thema.
-- [ ] Lückentext-Karten (1..n Lücken als einzeln geplante Teilfragen) lassen sich manuell anlegen („Speichern und neue“), bearbeiten und löschen, inklusive optionaler Felder Quelle und Stand, einer Klartext-Suchspalte und großzügigen Feldgrenzen (bis 10 000 Zeichen) ohne harte Text-Duplikatsperre (nur Hinweis bei identischem Text).
-- [ ] Status „sicher“ zählt bei mehrteiligen Lückentext-Karten je Teilfrage (z. B. „2 von 3 sicher“); die Runde unterstützt Aufdecken, Eintippen, Rückgängig, Stift „Karte ändern“, „Nicht gewusste üben“, kleine Runde („5 Teilfragen“) und Schontag (keine neuen Teilfragen).
-- [ ] Lernen ist vollständig von Dokumentation und Tracking isoliert, wird über die globale Suche gefunden und vollständig im Backup gesichert (inkl. Antwort-Protokoll im eigenen Protokoll-Record aus ADR 0006 sowie Schema- und Backup-Migration).
-- [ ] UI-Ende-zu-Ende-Tests und Modul-/Backup-Tests prüfen Anlegen, Üben, Suchen und Backup/Restore.
+- [x] Im Tab Sonstiges erscheint der Eintrag „Lernen“; er bleibt beim Tab-Wechsel offen und liegt hinter der normalen App-Sperre ohne eigene Insel-Sperre.
+- [x] Fächer lassen sich anlegen, umbenennen, archivieren und (leer bzw. nach ausdrücklicher Bestätigung) löschen; archivierte Fächer behalten ihre Daten, werden aber nicht abgefragt.
+- [x] Die Startseite von Lernen zeigt je aktivem Fach getrennt die heute fälligen und neuen Teilfragen mit direktem Knopf „Üben“.
+- [x] Je Fach stehen die Reiter Themen und Karten bereit; Themen lassen sich anlegen, abhaken, wieder öffnen und als „Thema üben“ abfragen; gelöschte Themen belassen ihre Karten ohne Thema.
+- [x] Lückentext-Karten (1..n Lücken als einzeln geplante Teilfragen) lassen sich manuell anlegen („Speichern und neue“), bearbeiten und löschen, inklusive optionaler Felder Quelle und Stand, einer Klartext-Suchspalte und großzügigen Feldgrenzen (bis 10 000 Zeichen) ohne harte Text-Duplikatsperre (nur Hinweis bei identischem Text).
+- [x] Status „sicher“ zählt bei mehrteiligen Lückentext-Karten je Teilfrage (z. B. „2 von 3 sicher“); die Runde unterstützt Aufdecken, Eintippen, Rückgängig, Stift „Karte ändern“, „Nicht gewusste üben“, kleine Runde („5 Teilfragen“) und Schontag (keine neuen Teilfragen).
+- [x] Lernen ist vollständig von Dokumentation und Tracking isoliert, wird über die globale Suche gefunden und vollständig im Backup gesichert (inkl. Antwort-Protokoll im eigenen Protokoll-Record aus ADR 0006 sowie Schema- und Backup-Migration).
+- [x] UI-Ende-zu-Ende-Tests und Modul-/Backup-Tests prüfen Anlegen, Üben, Suchen und Backup/Restore.
