@@ -18,6 +18,7 @@ import de.emilyshub.languages.FakeCardAudioPlayer
 import de.emilyshub.languages.FakeLessonDocuments
 import de.emilyshub.languages.FakeVocabFolder
 import de.emilyshub.languages.VocabFolder
+import de.emilyshub.learningcore.LearningRandom
 import de.emilyshub.places.FakeLocation
 import de.emilyshub.places.FakeWifi
 import de.emilyshub.reminders.FakeRinger
@@ -53,6 +54,9 @@ class TestApplication : EmilysHubApplication() {
 
     /** Friday, 23 October 2026, 07:00 in Berlin. */
     override val clock = TestClock(Instant.parse("2026-10-23T05:00:00Z"), ZoneId.of("Europe/Berlin"))
+
+    /** Deterministic randomness for learning-core shuffles, generators and control cases (#196). */
+    override var learningRandom: LearningRandom = LearningRandom.seeded(0L)
 
     /** On the spot, so that the tests and Compose see every change at once. */
     override val io = Dispatchers.Unconfined

@@ -47,6 +47,7 @@ import de.emilyshub.languages.LessonFiles
 import de.emilyshub.languages.PhoneLessonDocuments
 import de.emilyshub.languages.VocabFolder
 import de.emilyshub.languages.Workloads
+import de.emilyshub.learningcore.LearningRandom
 import de.emilyshub.ledger.Ledger
 import de.emilyshub.ledger.Subscriptions
 import de.emilyshub.notes.Notes
@@ -179,6 +180,9 @@ open class EmilysHubApplication : Application(), Hub {
 
     /** The phone's clock; the tests set their own. */
     open val clock: Clock = DeviceClock
+
+    /** Randomness seam for the learning core (shuffling, generators, control-case selection); tests seed it (#196). */
+    open val learningRandom: LearningRandom = LearningRandom.System
 
     /** Where the modules read and write. */
     protected open val io: CoroutineContext = Dispatchers.IO
