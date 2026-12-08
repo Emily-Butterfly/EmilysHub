@@ -4,6 +4,9 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import de.emilyshub.data.InputText
+import de.emilyshub.learningcore.AskedToday as CoreAskedToday
+import de.emilyshub.learningcore.BacklogItem
+import de.emilyshub.learningcore.BacklogShares
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -16,11 +19,8 @@ data class AskedToday(val inWorkload: Set<PromptKey> = emptySet(), val wasDue: S
     companion object {
         /** Of [reviews], those given on [today] as told in [zone]. */
         fun of(reviews: List<CardReview>, today: LocalDate, zone: ZoneId): AskedToday {
-            val todays = reviews.filter { it.at.atZone(zone).toLocalDate() == today }
-            return AskedToday(
-                inWorkload = todays.filter { it.inWorkload }.map { PromptKey(it.cardId, it.reverse) }.toSet(),
-                wasDue = todays.filter { it.wasDue }.map { PromptKey(it.cardId, it.reverse) }.toSet(),
-            )
+            val core = CoreAskedToday.of(reviews.map(CardReview::toCoreEntry), today, zone)
+            return AskedToday(inWorkload = core.inWorkload, wasDue = core.wasDue)
         }
     }
 }
@@ -43,32 +43,19 @@ object DailyLimits {
      * The backlog of a language's [cards] on [today]: the ways due and those answered today while due ([asked]), so
      * that it stays the same over the day as they are practised.
      */
-    fun backlog(cards: List<Card>, asked: AskedToday, today: LocalDate): Int {
-        val prompts = cards.flatMap { it.prompts }
-        val keys = prompts.map { it.key }.toSet()
-        return prompts.count { it.dueOn(today) && it.key !in asked.wasDue } + asked.wasDue.count { it in keys }
-    }
+    fun backlog(cards: List<Card>, asked: AskedToday, today: LocalDate): Int =
+        BacklogShares.backlog(cards.flatMap { it.prompts }.map(Prompt::toSubquestion), CoreAskedToday(asked.inWorkload, asked.wasDue), today)
 
     /**
      * The overall [limit] shared out by the [backlogs] of the languages not archived: each the limit times its backlog
      * over all of them, rounded so that the shares add up to the limit, the largest remainder first, by name if alike.
      * One without a backlog gets none.
      */
-    fun shares(limit: Int, backlogs: List<Backlog>): Map<Long, Int> {
-        val owing = backlogs.filter { it.backlog > 0 }
-        val total = owing.sumOf { it.backlog.toLong() }
-        if (total == 0L) return emptyMap()
-        val exact = owing.map { it to limit.toLong() * it.backlog }
-        val whole = exact.associate { (language, share) -> language.id to (share / total).toInt() }.toMutableMap()
-        val left = limit - whole.values.sum()
-        exact.sortedWith(compareByDescending<Pair<Backlog, Long>> { (_, share) -> share % total }.then(compareBy(InputText.byName) { it.first.name }))
-            .take(left)
-            .forEach { (language, _) -> whole[language.id] = whole.getValue(language.id) + 1 }
-        return whole
-    }
+    fun shares(limit: Int, backlogs: List<Backlog>): Map<Long, Int> =
+        BacklogShares.shares(limit, backlogs.map { BacklogItem(it.id, it.name, it.backlog) }, InputText.byName)
 
     /** A language's limit on a day: the smaller of its [own] and its [share]; none without either. */
-    fun limitOf(own: Int?, share: Int?): Int? = listOfNotNull(own, share).minOrNull()
+    fun limitOf(own: Int?, share: Int?): Int? = BacklogShares.limitOf(own, share)
 
     /**
      * The workload on [today] of each of the [languages] not archived, by its id: of its [cards], with what was
@@ -95,11 +82,11 @@ object DailyLimits {
         return open.associate { language ->
             language.id to Workload.of(
                 byLanguage[language.id].orEmpty(),
-                // A Schontag takes no new cards; what is due stays to practise, but need not be (#168).
-                if (restDay) 0 else language.newCardsPerDay,
+                language.newCardsPerDay,
                 today,
                 limit = limitOf(language.dailyLimit, shares[language.id]),
                 asked = asked.getValue(language.id),
+                restDay = restDay,
             )
         }
     }

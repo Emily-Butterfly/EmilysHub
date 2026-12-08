@@ -6,6 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import de.emilyshub.data.InputText
+import de.emilyshub.learningcore.Subquestion
 import de.emilyshub.learningcore.SubquestionPlan
 import de.emilyshub.wishes.Wish
 import java.io.Serializable
@@ -164,7 +165,17 @@ data class Prompt(val card: Card, val reverse: Boolean = false) : Serializable {
     /** Whether it is due on [today]: asked before and due then or earlier. */
     fun dueOn(today: LocalDate): Boolean = plan.dueOn(today)
 
+    /** This direction represented as a Teilfrage in the shared learning core (#196); front and back reveal each other. */
+    internal fun toSubquestion(): Subquestion<PromptKey> = Subquestion(
+        key = key,
+        cardId = id,
+        plan = plan,
+        conflictKey = VOCAB_CONFLICT,
+    )
+
     companion object {
+        private const val VOCAB_CONFLICT = "vocab"
+
         /** The due ones in the order asked: the longest due first, then in the order made, a card's front before its back. */
         val BY_DUE: Comparator<Prompt> = compareBy<Prompt>({ it.due }, { it.id }, { it.reverse })
 

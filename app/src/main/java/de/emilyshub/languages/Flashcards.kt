@@ -4,6 +4,11 @@ import androidx.room.withTransaction
 import de.emilyshub.data.HubDatabase
 import de.emilyshub.data.InputText
 import de.emilyshub.data.Saving
+import de.emilyshub.learningcore.AskedToday as CoreAskedToday
+import de.emilyshub.learningcore.MissedSubquestions
+import de.emilyshub.learningcore.RoundBalance as CoreRoundBalance
+import de.emilyshub.learningcore.Subquestion
+import de.emilyshub.learningcore.SubquestionWorkload
 import de.emilyshub.wishes.GoalWatch
 import de.emilyshub.wishes.watchingGoals
 import kotlinx.coroutines.Dispatchers
@@ -100,25 +105,41 @@ data class Workload(val remaining: List<Prompt>, val doneToday: List<Prompt>, va
          * [limit] (#156), the ways it takes on the day, those it [asked] already counted, each once: the longest due
          * first up to it, and new ones only while nothing due waits beyond it, as far as it reaches.
          */
-        fun of(cards: List<Card>, newPerDay: Int, today: LocalDate, limit: Int?, asked: AskedToday): Workload {
+        fun of(cards: List<Card>, newPerDay: Int, today: LocalDate, limit: Int?, asked: AskedToday, restDay: Boolean = false): Workload {
             val prompts = cards.flatMap { it.prompts }
-            val askedToday = prompts.filter { it.lastReview == today }
-            // A card asked one way today is not asked the other (#141).
-            val busy = askedToday.map { it.id }.toMutableSet()
-            val allDue = prompts.filter { it.dueOn(today) }.sortedWith(Prompt.BY_DUE).filter { busy.add(it.id) }
-            val keys = prompts.map { it.key }.toSet()
-            val room = limit?.let { (it - asked.inWorkload.count { key -> key in keys }).coerceAtLeast(0) } ?: Int.MAX_VALUE
-            val due = allDue.take(room)
-            val waiting = allDue.size - due.size
-            val newToday = prompts.count { it.firstReview == today }
-            // While a backlog waits beyond the limit, no new ones.
-            val newRoom = if (waiting > 0) 0 else minOf((newPerDay - newToday).coerceAtLeast(0), room - due.size)
-            val new = prompts.filter { it.new }.sortedWith(Prompt.BY_MADE)
-                .filter { busy.add(it.id) }
-                .take(newRoom)
-            // Asked on a day before, in the day's workload or in a topic.
-            val askedBefore = prompts.any { it.lastReview?.isBefore(today) == true }
-            return Workload(due + new, askedToday, firstTime = !askedBefore, waiting = waiting)
+            val byKey = prompts.associateBy { it.key }
+            val core = SubquestionWorkload.of(
+                items = prompts.map(Prompt::toSubquestion),
+                newPerDay = newPerDay,
+                today = today,
+                limit = limit,
+                asked = CoreAskedToday(asked.inWorkload, asked.wasDue),
+                restDay = restDay,
+                dueOrder = compareBy<Subquestion<PromptKey>>({ it.plan.due }, { it.cardId }, { it.key.reverse }),
+                newOrder = compareBy<Subquestion<PromptKey>>({ it.cardId }, { it.key.reverse }),
+            )
+            return Workload(
+                remaining = core.remaining.map { byKey.getValue(it.key) },
+                doneToday = core.doneToday.map { byKey.getValue(it.key) },
+                firstTime = core.firstTime,
+                waiting = core.waiting,
+            )
+        }
+
+        /**
+         * The ways not known today practised (#166): those of [missed] still open, each once, again only after "Nochmal";
+         * the others, known since, or in the [round] already, done.
+         */
+        fun ofMissed(missed: Missed, round: Round): Workload {
+            val byKey = missed.cards.associateBy { it.key }
+            val core = SubquestionWorkload.ofMissed(
+                MissedSubquestions(missed.cards.map(Prompt::toSubquestion), missed.open),
+                round.asked,
+            )
+            return Workload(
+                remaining = core.remaining.map { byKey.getValue(it.key) },
+                doneToday = core.doneToday.map { byKey.getValue(it.key) },
+            )
         }
 
         /**
@@ -127,19 +148,13 @@ data class Workload(val remaining: List<Prompt>, val doneToday: List<Prompt>, va
          * once, again only after "Nochmal", and a round taken up again goes on where it was; of a card asked both ways,
          * one way a day (#141).
          */
-        /**
-         * The ways not known today practised (#166): those of [missed] still open, each once, again only after "Nochmal";
-         * the others, known since, or in the [round] already, done.
-         */
-        fun ofMissed(missed: Missed, round: Round): Workload {
-            val asked = round.asked.toSet() + missed.cards.map { it.key }.filter { it !in missed.open }
-            return Workload(missed.cards.filter { it.key !in asked }, missed.cards.filter { it.key in asked })
-        }
-
         fun ofSelection(cards: List<Prompt>, round: Round, today: LocalDate): Workload {
-            val asked = round.asked.toSet() + cards.filter { it.lastReview == today }.map { it.key }
-            val busy = cards.filter { it.key in asked }.map { it.id }.toMutableSet()
-            return Workload(cards.filter { it.key !in asked && busy.add(it.id) }, cards.filter { it.key in asked })
+            val byKey = cards.associateBy { it.key }
+            val core = SubquestionWorkload.ofSelection(cards.map(Prompt::toSubquestion), round.asked, today)
+            return Workload(
+                remaining = core.remaining.map { byKey.getValue(it.key) },
+                doneToday = core.doneToday.map { byKey.getValue(it.key) },
+            )
         }
     }
 }
@@ -153,14 +168,12 @@ data class Missed(val cards: List<Prompt>, val open: Set<PromptKey>) {
     companion object {
         /** Of [cards] and the [reviews] given on [today] in [zone], the ways not known today, by language. */
         fun of(cards: List<Card>, reviews: List<CardReview>, today: LocalDate, zone: ZoneId): Map<Long, Missed> {
-            val todays = reviews.filter { it.at.atZone(zone).toLocalDate() == today }.sortedWith(compareBy({ it.at }, { it.id }))
-            val again = todays.filter { it.grade == Rating.Again.grade }.map { PromptKey(it.cardId, it.reverse) }.distinct()
-            val last = todays.associateBy { PromptKey(it.cardId, it.reverse) }
-            val open = again.filter { last[it]?.grade == Rating.Again.grade }.toSet()
-            val prompts = cards.flatMap { it.prompts }.associateBy { it.key }
-            return again.mapNotNull { prompts[it] }
+            val prompts = cards.flatMap { it.prompts }
+            val byKey = prompts.associateBy { it.key }
+            val core = MissedSubquestions.of(prompts.map(Prompt::toSubquestion), reviews.map(CardReview::toCoreEntry), today, zone)
+            return core.items.map { byKey.getValue(it.key) }
                 .groupBy { it.card.languageId }
-                .mapValues { (_, ways) -> Missed(ways, open.filterTo(mutableSetOf()) { key -> ways.any { it.key == key } }) }
+                .mapValues { (_, ways) -> Missed(ways, core.open.filterTo(mutableSetOf()) { key -> ways.any { it.key == key } }) }
         }
     }
 }
@@ -173,13 +186,8 @@ data class RoundBalance(val known: Int, val again: Int) {
     companion object {
         /** Of the ways [asked], by their first answer on [today] in the log ([reviews]), told in [zone]; one with none there is not counted. */
         fun of(asked: Collection<PromptKey>, reviews: List<CardReview>, today: LocalDate, zone: ZoneId): RoundBalance {
-            val firstGrades = reviews.filter { it.at.atZone(zone).toLocalDate() == today }
-                .sortedWith(compareBy(CardReview::at, CardReview::id))
-                .groupBy { PromptKey(it.cardId, it.reverse) }
-                .mapValues { (_, answers) -> answers.first().grade }
-            val grades = asked.toSet().mapNotNull(firstGrades::get)
-            val again = grades.count { it == Rating.Again.grade }
-            return RoundBalance(known = grades.size - again, again = again)
+            val core = CoreRoundBalance.of(asked, reviews.map(CardReview::toCoreEntry), today, zone)
+            return RoundBalance(known = core.known, again = core.again)
         }
     }
 }
