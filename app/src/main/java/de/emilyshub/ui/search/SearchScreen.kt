@@ -114,7 +114,7 @@ fun SearchScreen(
                             Column(Modifier.padding(horizontal = 16.dp)) { SectionTitle(stringResource(group.area.label)) }
                         }
                         items(group.hits, key = { "${group.area.name} ${it.id}" }) { hit ->
-                            HitRow(hit, onClick = { onOpen(group.area, hit.id) })
+                            HitRow(hit, onClick = { onOpen(group.area, hit.targetId) })
                         }
                         if (group.more > 0) {
                             item(key = "${group.area.name} more") {
@@ -158,6 +158,7 @@ private val SearchArea.label: Int
         // In the area Sprachen too, each with its language (#107).
         SearchArea.Cards -> R.string.search_cards
         SearchArea.Learning -> R.string.destination_learning
+        SearchArea.LearningExams -> R.string.learning_exams_search_area
         SearchArea.Inbox -> R.string.inbox_title
     }
 

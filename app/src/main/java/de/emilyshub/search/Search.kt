@@ -9,10 +9,10 @@ import java.time.LocalDate
 import kotlin.coroutines.CoroutineContext
 
 /** The areas the search looks through, in the order their results show in. */
-enum class SearchArea { Routines, Todos, Wishes, Notes, Bookings, Subscriptions, Lessons, Cards, Learning, Inbox }
+enum class SearchArea { Routines, Todos, Wishes, Notes, Bookings, Subscriptions, Lessons, Cards, Learning, LearningExams, Inbox }
 
-/** An entry found, by its [title], and its [date] where it has one, such as a lesson: [id] opens it in its area. */
-data class SearchHit(val id: Long, val title: String, val date: LocalDate? = null)
+/** An entry found, by its [title], and its [date] where it has one, such as a lesson or exam: [targetId] opens it in its area. */
+data class SearchHit(val id: Long, val title: String, val date: LocalDate? = null, val targetId: Long = id)
 
 /** What was found in one [area], by title, and how many [more] there are beyond those shown. */
 data class SearchGroup(val area: SearchArea, val hits: List<SearchHit>, val more: Int = 0)
@@ -75,10 +75,13 @@ class Search(
                 SearchHit(candidate.id, preview)
             }
             .sortedWith(compareBy(InputText.byName) { it.title })
+        val learningExams = SearchArea.LearningExams to dao.learningExams(pattern).filter { matches(it.text) }
+            .map { SearchHit(id = it.id, title = "${it.subject} · ${it.name}", date = it.date, targetId = it.subjectId) }
+            .sortedWith(compareByDescending<SearchHit> { it.date }.thenByDescending { it.id })
         val inbox = SearchArea.Inbox to dao.inbox(pattern).filter { matches(it.text) }
             .sortedByDescending { it.id }
             .map { SearchHit(it.id, it.title.lineSequence().first()) }
-        (byTitle + lessons + cards + learning + inbox).mapNotNull { (area, hits) ->
+        (byTitle + lessons + cards + learning + learningExams + inbox).mapNotNull { (area, hits) ->
             if (hits.isEmpty()) null else SearchGroup(area, hits.take(MAX_HITS), more = maxOf(hits.size - MAX_HITS, 0))
         }
     }

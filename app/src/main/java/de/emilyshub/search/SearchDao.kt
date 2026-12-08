@@ -83,14 +83,40 @@ interface SearchDao {
     @Query("SELECT id, text AS title, text FROM inbox WHERE text LIKE :pattern ESCAPE '\\'")
     suspend fun inbox(pattern: String): List<Candidate>
 
-    /** Cards of Lernen (#197), by their stripped plaintext search column and subject name. */
+    /** Cards of Lernen (#197, #198), by stripped plaintext, subject, topic, and direct/inherited Schlagwörter. */
     @Query(
-        "SELECT k.id, f.name || ' · ' || k.search_text AS title, k.search_text || ' ' || f.name AS text " +
-            "FROM lern_karten k INNER JOIN lern_faecher f ON f.id = k.subject_id " +
-            "WHERE k.search_text LIKE :pattern ESCAPE '\\' OR f.name LIKE :pattern ESCAPE '\\'",
+        "SELECT * FROM (SELECT k.id, f.name || ' · ' || k.search_text AS title, " +
+            "k.search_text || ' ' || f.name || ' ' || " +
+            "IFNULL((SELECT t.name FROM lern_themen t WHERE t.id = k.topic_id), '') || ' ' || " +
+            "IFNULL((SELECT group_concat(sw.name, ' ') FROM lern_karte_schlagwoerter ks " +
+            "JOIN lern_schlagwoerter sw ON sw.id = ks.keyword_id WHERE ks.card_id = k.id), '') || ' ' || " +
+            "IFNULL((SELECT group_concat(sw.name, ' ') FROM lern_thema_schlagwoerter ts " +
+            "JOIN lern_schlagwoerter sw ON sw.id = ts.keyword_id WHERE ts.topic_id = k.topic_id), '') AS text " +
+            "FROM lern_karten k INNER JOIN lern_faecher f ON f.id = k.subject_id) " +
+            "WHERE text LIKE :pattern ESCAPE '\\'",
     )
     suspend fun learningCards(pattern: String): List<Candidate>
+
+    /** Exams (Prüfungen) of Lernen (#198), by exam name, result, subject name, and assigned topic names. */
+    @Query(
+        "SELECT * FROM (SELECT p.id, p.subject_id AS subjectId, p.date, f.name AS subject, p.name, " +
+            "p.name || ' ' || p.result || ' ' || f.name || ' ' || " +
+            "IFNULL((SELECT group_concat(t.name, ' ') FROM lern_themen t WHERE t.exam_id = p.id), '') AS text " +
+            "FROM lern_pruefungen p INNER JOIN lern_faecher f ON f.id = p.subject_id) " +
+            "WHERE text LIKE :pattern ESCAPE '\\'",
+    )
+    suspend fun learningExams(pattern: String): List<LearningExamCandidate>
 }
+
+/** An exam of Lernen the database found (#198). */
+data class LearningExamCandidate(
+    val id: Long,
+    val subjectId: Long,
+    val date: LocalDate,
+    val subject: String,
+    val name: String,
+    val text: String,
+)
 
 /** A lesson of Sprachen the database found (SPEC.md §15): its [date], [language] and [teacher], and all its text in one. */
 data class LessonCandidate(val id: Long, val date: LocalDate, val language: String, val teacher: String, val text: String)

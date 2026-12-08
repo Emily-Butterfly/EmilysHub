@@ -269,6 +269,44 @@ class SearchTest {
         assertEquals(listOf(cardId), search.find("physiologie").single { it.area == SearchArea.Learning }.hits.map { it.id })
     }
 
+    @Test
+    fun `Lernen exams and Schlagwörter (card and topic) are found in global search`() = runBlocking {
+        val learning = de.emilyshub.learning.Learning({ database }, clock, Dispatchers.Unconfined)
+        val physio = (learning.createSubject("Physiologie") as de.emilyshub.learning.SubjectSaveResult.Saved).id
+        val examId = (learning.createExam(
+            physio,
+            de.emilyshub.learning.LearningExamDraft("Klausur Atmung", LocalDate.parse("2026-11-15")),
+        ) as de.emilyshub.learning.LearningExamSaveResult.Saved).id
+        learning.setExamTaken(examId, taken = true, result = "1,7 bestanden")
+
+        val kwTopic = (learning.createKeyword("Leitsymptom: Dyspnoe") as de.emilyshub.learning.KeywordSaveResult.Saved).id
+        val kwCard = (learning.createKeyword("Kernkonzept: Diffusion") as de.emilyshub.learning.KeywordSaveResult.Saved).id
+        val topicId = (learning.createTopic(physio, "Gasaustausch", examId = examId, keywordIds = setOf(kwTopic)) as de.emilyshub.learning.TopicSaveResult.Saved).id
+        val cardId = (learning.saveCard(
+            null,
+            de.emilyshub.learning.LearningCardDraft(
+                subjectId = physio,
+                topicId = topicId,
+                text = "O2 diffundiert durch die {{c1::Alveolarmembran}}.",
+                keywordIds = setOf(kwCard),
+            ),
+        ) as de.emilyshub.learning.CardSaveResult.Saved).id
+
+        // Cards found by direct card Schlagwort, inherited topic Schlagwort, and topic name.
+        assertEquals(listOf(cardId), search.find("diffusion").single { it.area == SearchArea.Learning }.hits.map { it.id })
+        assertEquals(listOf(cardId), search.find("dyspnoe").single { it.area == SearchArea.Learning }.hits.map { it.id })
+        assertEquals(listOf(cardId), search.find("gasaustausch").single { it.area == SearchArea.Learning }.hits.map { it.id })
+
+        // Exam found by name, result, and subject name, with date and targetId = subjectId.
+        val examHits = search.find("klausur atmung").single { it.area == SearchArea.LearningExams }.hits
+        assertEquals(1, examHits.size)
+        assertEquals(examId, examHits.single().id)
+        assertEquals(physio, examHits.single().targetId)
+        assertEquals(LocalDate.parse("2026-11-15"), examHits.single().date)
+        assertEquals("Physiologie · Klausur Atmung", examHits.single().title)
+        assertEquals(listOf(examId), search.find("bestanden").single { it.area == SearchArea.LearningExams }.hits.map { it.id })
+    }
+
     private fun List<SearchGroup>.cardIds() = single { it.area == SearchArea.Cards }.hits.map { it.id }
 
     private fun List<SearchGroup>.lessonIds() = single { it.area == SearchArea.Lessons }.hits.map { it.id }

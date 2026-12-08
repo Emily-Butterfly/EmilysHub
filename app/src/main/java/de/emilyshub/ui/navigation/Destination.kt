@@ -228,6 +228,7 @@ sealed interface Destination : Serializable {
             SearchArea.Lessons -> LessonEditor(LessonEditorTarget.Edit(id))
             SearchArea.Cards -> CardEditor(CardEditorTarget.Edit(id))
             SearchArea.Learning -> LearningCardEditor(LearningCardEditorTarget.Edit(id))
+            SearchArea.LearningExams -> LearningSubjectPage(id)
             // The inbox as a whole, where it is sorted in.
             SearchArea.Inbox -> Inbox
         }
