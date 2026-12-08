@@ -1063,6 +1063,7 @@ class BackupsTest {
             setOf(
                 "lern_faecher", "lern_themen", "lern_karten", "lern_teilfragen", "lern_protokoll",
                 "lern_pruefungen", "lern_schlagwoerter", "lern_thema_schlagwoerter", "lern_karte_schlagwoerter",
+                "lern_bilder",
             ),
             added,
         )
@@ -1082,7 +1083,7 @@ class BackupsTest {
         val restored = everything()
         val added = tablesSince(76)
         assertEquals(
-            setOf("lern_pruefungen", "lern_schlagwoerter", "lern_thema_schlagwoerter", "lern_karte_schlagwoerter"),
+            setOf("lern_pruefungen", "lern_schlagwoerter", "lern_thema_schlagwoerter", "lern_karte_schlagwoerter", "lern_bilder"),
             added,
         )
         added.forEach { table -> assertTrue("Expected $table empty", restored.getValue(table).isEmpty()) }
@@ -1090,7 +1091,6 @@ class BackupsTest {
         val migratedTopics = runBlocking { app.testDatabase.learning().topicsOf(1L) }
         assertTrue(migratedTopics.all { it.examId == null })
         assertEquals(made.getValue("lern_faecher"), restored.getValue("lern_faecher"))
-        assertEquals(made.getValue("lern_karten"), restored.getValue("lern_karten"))
         assertEquals(made.getValue("lern_teilfragen"), restored.getValue("lern_teilfragen"))
         assertEquals(made.getValue("lern_protokoll"), restored.getValue("lern_protokoll"))
     }
@@ -1107,8 +1107,8 @@ class BackupsTest {
         val restored = everything()
         val cards = runBlocking { app.testDatabase.learning().cardsOf(1L) }
         assertTrue(cards.isNotEmpty())
-        assertTrue(cards.all { it.learnKey == null && !it.archived })
-        assertEquals(made, restored)
+        assertTrue(cards.all { it.learnKey == null && !it.archived && it.imageId == null })
+        assertEquals(made - setOf("lern_bilder", "lern_karten"), restored - setOf("lern_bilder", "lern_karten"))
     }
 
     @Test
@@ -1123,7 +1123,43 @@ class BackupsTest {
         val restored = everything()
         val reviews = runBlocking { app.testDatabase.backup().learningReviews() }
         assertTrue(reviews.all { it.origin == de.emilyshub.learning.LearningReview.ORIGIN_CARD })
-        assertEquals(made, restored)
+        assertEquals(made - setOf("lern_bilder", "lern_karten"), restored - setOf("lern_bilder", "lern_karten"))
+    }
+
+    @Test
+    fun `a backup of version 79 restores cleanly with empty lern_bilder and null image_id`() {
+        val made = someOfEverything()
+        val file = exported()
+        val old = sealed(asOf(79, contentOf(file)), attachmentsOf(file))
+
+        changeEverything()
+        restore(old)
+
+        val restored = everything()
+        assertEquals(setOf("lern_bilder"), tablesSince(79))
+        assertTrue(restored.getValue("lern_bilder").isEmpty())
+        val cards = runBlocking { app.testDatabase.learning().cardsOf(1L) }
+        assertTrue(cards.isNotEmpty())
+        assertTrue(cards.all { it.imageId == null && it.occlusionJson == null })
+        assertEquals(made - setOf("lern_bilder", "lern_karten"), restored - setOf("lern_bilder", "lern_karten"))
+    }
+
+    @Test
+    fun `a backup with an unreadable Lernbild nulls referencing card image_id FK-safely and restores cleanly`() {
+        someOfEverything()
+        val image = runBlocking { app.testDatabase.learning().allImages().single() }
+        val cardWithImage = runBlocking { app.testDatabase.learning().cardsOf(1L).first { it.imageId == image.id } }
+        // Corrupt the encrypted Lernbild file in the Ablage so it cannot be decrypted on export.
+        java.io.File(app.filesDir, "attachments/${image.file}").writeBytes(ByteArray(32) { 0x7F })
+
+        val file = exported()
+        changeEverything()
+        restore(file)
+
+        assertTrue("unreadable Lernbild row was dropped on export", runBlocking { app.testDatabase.learning().allImages() }.isEmpty())
+        val restoredCard = runBlocking { app.testDatabase.learning().card(cardWithImage.id) }
+        assertEquals("referencing card stays intact with null imageId", null, restoredCard?.imageId)
+        assertEquals(cardWithImage.text, restoredCard?.text)
     }
 
     /**
@@ -1252,6 +1288,22 @@ class BackupsTest {
                     examId = examId,
                 ),
             )
+            val imageBytes = byteArrayOf(0x52, 0x49, 0x46, 0x46, 0x10, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50)
+            val imageFile = app.lessonFiles.vault.keep(imageBytes)
+            val imageId = app.lessonFiles.vault.changing(app.testDatabase) {
+                take(imageFile)
+                ldao.insertImage(
+                    de.emilyshub.learning.LearningImage(
+                        sha256 = "0".repeat(64),
+                        sourceSha256 = "1".repeat(64),
+                        file = imageFile,
+                        bytes = imageBytes.size.toLong(),
+                        width = 640,
+                        height = 480,
+                        createdAt = app.clock.now,
+                    ),
+                )
+            }
             val cardId = ldao.insertCard(
                 de.emilyshub.learning.LearningCard(
                     subjectId = subjectId,
@@ -1262,6 +1314,7 @@ class BackupsTest {
                     edition = "2024",
                     searchText = "Der normale pH-Wert des arteriellen Blutes liegt bei 7,35–7,45. Säure-Basen-Haushalt Silbernagl 2024",
                     createdAt = app.clock.now,
+                    imageId = imageId,
                 ),
             )
             val keywordId = ldao.insertKeyword(
@@ -1362,8 +1415,14 @@ class BackupsTest {
     }
 
     /** [content] sealed as a backup, with the [attachments] it lists following it. */
-    private fun sealed(content: JSONObject, attachments: List<ByteArray> = emptyList()) =
-        BackupFile.seal(content.toString().toByteArray(), key(), attachments)
+    private fun sealed(content: JSONObject, attachments: List<ByteArray> = emptyList()): ByteArray {
+        val carried = if (content.optInt("schema", HubDatabase.VERSION) < 80) {
+            attachments.take(content.optJSONArray("attachments")?.length() ?: 0)
+        } else {
+            attachments
+        }
+        return BackupFile.seal(content.toString().toByteArray(), key(), carried)
+    }
 
     /** The attachments [file] carries after its content (excluding any review_logs pieces folded into [contentOf]). */
     private fun attachmentsOf(file: ByteArray): List<ByteArray> {
@@ -1387,6 +1446,20 @@ class BackupsTest {
     private fun asOf(version: Int, content: JSONObject): JSONObject {
         val layout = migration().dataColumnsOf(version)
         val tables = content.tables()
+        // Before 80, lern_bilder did not exist; drop its carried attachment entries along with the table.
+        if (version < 80 && tables.has("lern_bilder") && content.has("attachments")) {
+            val cols = content.table("lern_bilder").getJSONArray("columns").let { a -> List(a.length(), a::getString) }
+            val fileIdx = cols.indexOf("file")
+            val rows = content.rowsOf("lern_bilder")
+            val droppedFiles = (0 until rows.length()).mapNotNull { rows.getJSONArray(it).optString(fileIdx).takeIf(String::isNotEmpty) }.toSet()
+            val kept = org.json.JSONArray()
+            val existing = content.getJSONArray("attachments")
+            for (i in 0 until existing.length()) {
+                val item = existing.getJSONArray(i)
+                if (item.getString(0) !in droppedFiles) kept.put(item)
+            }
+            content.put("attachments", kept)
+        }
         // Until 74, FSRS state lived on `cards` and `card_reviews` used `reverse` instead of `prompt_key` (#202).
         if (version < 74 && tables.has("card_prompts")) {
             val promptCols = content.table("card_prompts").getJSONArray("columns").let { a -> List(a.length(), a::getString) }

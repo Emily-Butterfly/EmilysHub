@@ -1219,3 +1219,29 @@ val MIGRATION_78_79 = object : Migration(78, 79) {
         db.execSQL("ALTER TABLE `lern_protokoll` ADD COLUMN `origin` TEXT NOT NULL DEFAULT 'card'")
     }
 }
+
+/**
+ * 79 → 80: Lernen Lernbilder & Bildverdeckung (ADR 0007; #214): normalized `lern_bilder` table in the Ablage
+ * (1:1 random UUID `.att` ownership, SHA-256 + source-hash deduplication) and nullable `image_id` (ON DELETE SET NULL)
+ * plus `occlusion_json` on `lern_karten`.
+ */
+val MIGRATION_79_80 = object : Migration(79, 80) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `lern_bilder` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`sha256` TEXT NOT NULL, `source_sha256` TEXT, `file` TEXT NOT NULL, " +
+                "`bytes` INTEGER NOT NULL, `width` INTEGER NOT NULL, `height` INTEGER NOT NULL, " +
+                "`created_at` TEXT NOT NULL)",
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_lern_bilder_sha256` ON `lern_bilder` (`sha256`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_lern_bilder_source_sha256` ON `lern_bilder` (`source_sha256`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_lern_bilder_file` ON `lern_bilder` (`file`)")
+        db.execSQL(
+            "ALTER TABLE `lern_karten` ADD COLUMN `image_id` INTEGER " +
+                "REFERENCES `lern_bilder`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL",
+        )
+        db.execSQL("ALTER TABLE `lern_karten` ADD COLUMN `occlusion_json` TEXT")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_lern_karten_image_id` ON `lern_karten` (`image_id`)")
+    }
+}
+

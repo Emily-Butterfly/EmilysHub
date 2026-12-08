@@ -1767,6 +1767,48 @@ class HubDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun `version 79 moves to version 80 adding lern_bilder and image_id and occlusion_json on lern_karten`() {
+        createAtVersion(79) { db ->
+            db.execSQL(
+                "INSERT INTO `lern_faecher` (`id`, `name`, `archived`, `new_per_day`, `created_at`) " +
+                    "VALUES (1, 'Anatomie', 0, 10, '2026-10-23T06:00:00Z')",
+            )
+            db.execSQL(
+                "INSERT INTO `lern_karten` (`id`, `subject_id`, `topic_id`, `kind`, `text`, `note`, `quelle`, `stand`, `search_text`, `created_at`, `learn_key`, `archived`) " +
+                    "VALUES (1, 1, NULL, 'cloze', 'Der {{c1::N. vagus}} ist der X. Hirnnerv.', '', 'Prometheus', '2024', 'Der N. vagus ist der X. Hirnnerv.', '2026-10-23T06:00:00Z', NULL, 0)",
+            )
+        }
+
+        withMigratedDatabase { database ->
+            val dao = database.learning()
+            val card = checkNotNull(dao.card(1L))
+            assertEquals(null, card.imageId)
+            assertEquals(null, card.occlusionJson)
+
+            val file = "11111111-2222-3333-4444-555555555555.att"
+            val imageId = dao.insertImage(
+                de.emilyshub.learning.LearningImage(
+                    sha256 = "a".repeat(64),
+                    sourceSha256 = "b".repeat(64),
+                    file = file,
+                    bytes = 12_345L,
+                    width = 800,
+                    height = 600,
+                    createdAt = Instant.parse("2026-10-23T06:00:00Z"),
+                ),
+            )
+            assertEquals(listOf(file), database.vault().owned())
+
+            dao.updateCard(card.copy(imageId = imageId, occlusionJson = """[{"id":"r1","x":0.1,"y":0.2,"w":0.3,"h":0.15,"group":"c1"}]"""))
+            assertEquals(imageId, dao.card(1L)?.imageId)
+
+            dao.deleteImage(imageId)
+            assertEquals("ON DELETE SET NULL clears card image_id", null, dao.card(1L)?.imageId)
+            assertEquals(emptyList<String>(), database.vault().owned())
+        }
+    }
+
     /** Every to-do, open or ticked off, with its checklist, tags and places. */
     private suspend fun HubDatabase.allTodos(): List<TodoWithDetails> = todos().observeOpenOrDoneSince(Instant.EPOCH).first()
 

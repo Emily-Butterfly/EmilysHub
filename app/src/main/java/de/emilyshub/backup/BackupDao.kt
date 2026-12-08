@@ -248,4 +248,7 @@ interface BackupDao {
 
     @Query("SELECT * FROM lern_karte_schlagwoerter")
     fun learningCardKeywords(): List<de.emilyshub.learning.LearningCardKeyword>
+
+    @Query("SELECT * FROM lern_bilder")
+    fun learningImages(): List<de.emilyshub.learning.LearningImage>
 }

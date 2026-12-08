@@ -160,16 +160,23 @@ class Vault(
 
     /**
      * The tables of a backup with only the owners' files that could be read, [kept]: an Anhang that could not is left out
-     * with its row; a Grund keeps its text without its photo, and one with a photo alone is left out.
+     * with its row; a Grund keeps its text without its photo, and one with a photo alone is left out; an unreadable
+     * Lernbild is left out with its row and every referencing `lern_karten.image_id` is set to null so
+     * `PRAGMA foreign_key_check` never rejects the backup (ADR 0007).
      */
-    fun readableOnly(tables: Map<String, TableRows>, kept: Set<String>): Map<String, TableRows> =
-        Owner.entries.fold(tables) { all, owner ->
+    fun readableOnly(tables: Map<String, TableRows>, kept: Set<String>): Map<String, TableRows> {
+        val droppedLearningImageIds = mutableSetOf<Long>()
+        val filtered = Owner.entries.fold(tables) { all, owner ->
             val table = all[owner.table] ?: return@fold all
             val index = table.columns.indexOf(owner.column)
+            val idIndex = if (owner == Owner.LearningImages) table.columns.indexOf("id") else -1
             val rows = table.rows.mapNotNull { row ->
                 when {
                     row[index] == null || row[index] in kept -> row
-                    owner.text == null -> null
+                    owner.text == null -> {
+                        if (idIndex >= 0) (row[idIndex] as? Number)?.toLong()?.let(droppedLearningImageIds::add)
+                        null
+                    }
                     InputText.isVisible(row[table.columns.indexOf(owner.text)] as String? ?: "") ->
                         row.toMutableList().also { it[index] = null }
                     else -> null
@@ -177,19 +184,37 @@ class Vault(
             }
             all + (owner.table to TableRows(table.columns, rows))
         }
+        if (droppedLearningImageIds.isEmpty()) return filtered
+        val cards = filtered["lern_karten"] ?: return filtered
+        val imageIdIndex = cards.columns.indexOf("image_id")
+        if (imageIdIndex < 0) return filtered
+        val cleanedCards = cards.rows.map { row ->
+            val imageId = (row[imageIdIndex] as? Number)?.toLong()
+            if (imageId != null && imageId in droppedLearningImageIds) {
+                row.toMutableList().also { it[imageIdIndex] = null }
+            } else {
+                row
+            }
+        }
+        return filtered + ("lern_karten" to TableRows(cards.columns, cleanedCards))
+    }
 
     /**
-     * Whether the owners' files in [database], as a backup put them there, are those it [carried], each Anhang as large
-     * as it says, each file once, and no owner with more than it may have.
+     * Whether the owners' files in [database], as a backup put them there, are those it [carried], each Anhang and
+     * Lernbild as large as it says, each file once, and no owner with more than it may have.
      */
     fun restoredFits(database: HubDatabase, carried: List<BackupAttachment>): Boolean {
         val rows = database.backup().lessonAttachments()
         val photos = database.backup().reasons().mapNotNull { it.photo }
+        val learningImages = database.backup().learningImages()
         val sizes = carried.associate { it.file to it.bytes }
-        // Each file once, not a Session's and a Grund's both.
-        val files = rows.map { it.file } + photos
+        // Each file once, not shared across Session, Grund, or Lernbild owners (1:1 ownership invariant).
+        val files = rows.map { it.file } + photos + learningImages.map { it.file }
         return files.size == carried.size && files.toSet().size == files.size &&
             rows.all { sizes[it.file] == it.bytes } && photos.all { it in sizes } &&
+            learningImages.all { sizes[it.file] == it.bytes && it.bytes <= MAX_LEARNING_IMAGE_BYTES } &&
+            learningImages.size <= MAX_LEARNING_IMAGES &&
+            learningImages.sumOf { it.bytes } <= MAX_LEARNING_IMAGES_TOTAL_BYTES &&
             rows.groupBy { it.lessonId }.values.none { it.size > MAX_PER_SESSION } && photos.size <= MAX_REASON_PHOTOS
     }
 
@@ -197,6 +222,7 @@ class Vault(
     private enum class Owner(val table: String, val column: String, val text: String?) {
         Sessions("lesson_attachments", "file", null),
         Reasons("reasons", "photo", "text"),
+        LearningImages("lern_bilder", "file", null),
     }
 
     companion object {
@@ -205,6 +231,11 @@ class Vault(
 
         /** How many Gründe may have a photo (SPEC.md §18). */
         const val MAX_REASON_PHOTOS = 100
+
+        /** Combined Lernbild caps (ADR 0007): at most 500 images, 512 KB each, 25 MB total. */
+        const val MAX_LEARNING_IMAGES = 500
+        const val MAX_LEARNING_IMAGE_BYTES = 512L * 1024L
+        const val MAX_LEARNING_IMAGES_TOTAL_BYTES = 25L * 1024L * 1024L
 
         /** The largest photo read before it is shrunk: 40 MB, more than any phone's camera makes. */
         const val PHOTO_MAX_BYTES = 40 * 1024 * 1024

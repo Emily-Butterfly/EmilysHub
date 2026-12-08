@@ -99,9 +99,32 @@ data class LearningTopic(
 }
 
 /**
- * A card in **Lernen** (CONTEXT.md; ADR 0005; #197): holds the cloze markup [text], optional [note],
- * provenance fields [source] (`quelle`) and [edition] (`stand`), and the stripped plaintext [searchText]
- * for global search.
+ * A **Lernbild** stored encrypted in the **Ablage** (`Vault`, ADR 0007; #214): each row owns exactly one
+ * random UUID `.att` file ([file]), deduplicated across cards by normalized [sha256] or original [sourceSha256].
+ */
+@Entity(
+    tableName = "lern_bilder",
+    indices = [
+        Index(value = ["sha256"], unique = true),
+        Index(value = ["source_sha256"]),
+        Index(value = ["file"], unique = true),
+    ],
+)
+data class LearningImage(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sha256: String,
+    @ColumnInfo(name = "source_sha256") val sourceSha256: String? = null,
+    val file: String,
+    val bytes: Long,
+    val width: Int,
+    val height: Int,
+    @ColumnInfo(name = "created_at") val createdAt: Instant,
+)
+
+/**
+ * A card in **Lernen** (CONTEXT.md; ADR 0005, ADR 0007; #197, #214): holds the cloze markup [text], optional [note],
+ * provenance fields [source] (`quelle`) and [edition] (`stand`), the stripped plaintext [searchText] for global search,
+ * and optionally a [LearningImage] reference ([imageId]) with relative occlusion rectangles ([occlusionJson]).
  */
 @Entity(
     tableName = "lern_karten",
@@ -118,8 +141,14 @@ data class LearningTopic(
             childColumns = ["topic_id"],
             onDelete = ForeignKey.SET_NULL,
         ),
+        ForeignKey(
+            entity = LearningImage::class,
+            parentColumns = ["id"],
+            childColumns = ["image_id"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
     ],
-    indices = [Index("subject_id"), Index("topic_id"), Index("learn_key")],
+    indices = [Index("subject_id"), Index("topic_id"), Index("learn_key"), Index("image_id")],
 )
 data class LearningCard(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -134,10 +163,13 @@ data class LearningCard(
     @ColumnInfo(name = "created_at") val createdAt: Instant,
     @ColumnInfo(name = "learn_key") val learnKey: String? = null,
     @ColumnInfo(defaultValue = "0") val archived: Boolean = false,
+    @ColumnInfo(name = "image_id") val imageId: Long? = null,
+    @ColumnInfo(name = "occlusion_json") val occlusionJson: String? = null,
 ) {
     companion object {
         const val KIND_CLOZE = "cloze"
         const val KIND_GENERATOR = "generator"
+        const val KIND_IMAGE_OCCLUSION = "image_occlusion"
         const val KEY_MAX = 200
         const val TEXT_MAX = 10_000
         const val NOTE_MAX = 10_000

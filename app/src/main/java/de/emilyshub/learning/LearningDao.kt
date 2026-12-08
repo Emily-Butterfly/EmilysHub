@@ -195,4 +195,33 @@ interface LearningDao {
 
     @Query("DELETE FROM lern_karte_schlagwoerter WHERE card_id = :cardId")
     suspend fun clearCardKeywords(cardId: Long)
+
+    // --- Learning images (Lernbilder in Ablage, ADR 0007) ---
+
+    @Query("SELECT * FROM lern_bilder ORDER BY id")
+    fun observeAllImages(): Flow<List<LearningImage>>
+
+    @Query("SELECT * FROM lern_bilder ORDER BY id")
+    suspend fun allImages(): List<LearningImage>
+
+    @Query("SELECT * FROM lern_bilder WHERE id = :id")
+    suspend fun image(id: Long): LearningImage?
+
+    @Query("SELECT * FROM lern_bilder WHERE sha256 = :sha256 LIMIT 1")
+    suspend fun imageBySha256(sha256: String): LearningImage?
+
+    @Query("SELECT * FROM lern_bilder WHERE source_sha256 = :sourceSha256 LIMIT 1")
+    suspend fun imageBySourceSha256(sourceSha256: String): LearningImage?
+
+    @Query("SELECT COUNT(*) FROM lern_karten WHERE image_id = :imageId")
+    suspend fun cardCountForImage(imageId: Long): Int
+
+    @Query("SELECT * FROM lern_bilder WHERE id NOT IN (SELECT DISTINCT image_id FROM lern_karten WHERE image_id IS NOT NULL)")
+    suspend fun orphanImages(): List<LearningImage>
+
+    @Insert
+    suspend fun insertImage(image: LearningImage): Long
+
+    @Query("DELETE FROM lern_bilder WHERE id = :id")
+    suspend fun deleteImage(id: Long)
 }
