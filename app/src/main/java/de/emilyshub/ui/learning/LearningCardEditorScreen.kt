@@ -1,5 +1,7 @@
 package de.emilyshub.ui.learning
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +47,9 @@ import de.emilyshub.learning.CardSaveResult
 import de.emilyshub.learning.ClozeText
 import de.emilyshub.learning.Learning
 import de.emilyshub.learning.LearningCardDraft
+import de.emilyshub.learning.LearningImageImportResult
+import de.emilyshub.learning.LearningImageStorage
+import de.emilyshub.learning.OcclusionGeometry
 import de.emilyshub.ui.launchNow
 import java.io.Serializable
 
@@ -61,7 +66,8 @@ sealed interface LearningCardEditorTarget : Serializable {
 }
 
 /**
- * Editor for a Lückentext card in **Lernen** (#197): supports multi-cloze text (up to 10 000 chars),
+ * Editor for a Lückentext or image-occlusion card in **Lernen** (#197, #214): supports multi-cloze text
+ * (up to 10 000 chars), optional **Lernbild** with finger-drawn relative occlusion rectangles (0..1),
  * optional topic, note, Quelle, Stand, non-blocking duplicate text hint, "Speichern", and "Speichern und neue".
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -86,12 +92,55 @@ fun LearningCardEditorScreen(
     }
     var edition by rememberSaveable(target) { mutableStateOf("") }
     var selectedKeywordIds by rememberSaveable(target) { mutableStateOf(emptySet<Long>()) }
+    var imageId by rememberSaveable(target) { mutableStateOf<Long?>(null) }
+    var occlusionJson by rememberSaveable(target) { mutableStateOf("") }
+    var imageMessage by remember { mutableStateOf<Int?>(null) }
+    var imageMessageIsError by remember { mutableStateOf(false) }
     var loaded by rememberSaveable(target) { mutableStateOf(target is LearningCardEditorTarget.New) }
     var error by remember { mutableStateOf<Int?>(null) }
     var duplicateHint by remember { mutableStateOf(false) }
     var topicMenuOpen by remember { mutableStateOf(false) }
     var deleteConfirm by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    val occlusions = remember(occlusionJson) { OcclusionGeometry.decode(occlusionJson) }
+    val imageStorage by remember(learning) { learning.observeImageStorage() }
+        .collectAsState(initial = LearningImageStorage(count = 0, totalBytes = 0L))
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launchNow {
+                when (val result = learning.importLearningImage(uri.toString())) {
+                    is LearningImageImportResult.Imported -> {
+                        imageId = result.image.id
+                        imageMessageIsError = false
+                        imageMessage = if (result.deduplicated) R.string.learning_image_deduplicated else null
+                        error = null
+                    }
+                    LearningImageImportResult.Unreadable -> {
+                        imageMessageIsError = true
+                        imageMessage = R.string.learning_image_error_unreadable
+                    }
+                    LearningImageImportResult.PixelBomb -> {
+                        imageMessageIsError = true
+                        imageMessage = R.string.learning_image_error_pixel_bomb
+                    }
+                    LearningImageImportResult.TooLarge -> {
+                        imageMessageIsError = true
+                        imageMessage = R.string.learning_image_error_too_large
+                    }
+                    LearningImageImportResult.CountLimitReached -> {
+                        imageMessageIsError = true
+                        imageMessage = R.string.learning_image_error_count_limit
+                    }
+                    LearningImageImportResult.StorageLimitReached -> {
+                        imageMessageIsError = true
+                        imageMessage = R.string.learning_image_error_storage_limit
+                    }
+                }
+            }
+        }
+    }
 
     LaunchedEffect(target) {
         if (target is LearningCardEditorTarget.Edit && !loaded) {
@@ -106,6 +155,8 @@ fun LearningCardEditorScreen(
             note = existing.note
             source = existing.source
             edition = existing.edition
+            imageId = existing.imageId
+            occlusionJson = existing.occlusionJson.orEmpty()
             selectedKeywordIds = learning.cardKeywordIds(target.cardId)
             loaded = true
         }
@@ -118,6 +169,11 @@ fun LearningCardEditorScreen(
     val keywords by remember(learning) { learning.observeKeywords() }.collectAsState(initial = emptyList())
 
     val parsed = remember(text) { ClozeText.parse(text) }
+    val detectedSubquestionCount = if (imageId != null && occlusions.isNotEmpty()) {
+        OcclusionGeometry.groups(occlusions).size
+    } else {
+        parsed.groups.size
+    }
 
     LaunchedEffect(currentSubjectId, text) {
         duplicateHint = if (currentSubjectId != null && parsed.groups.isNotEmpty()) {
@@ -144,6 +200,8 @@ fun LearningCardEditorScreen(
                     source = source,
                     edition = edition,
                     keywordIds = selectedKeywordIds,
+                    imageId = imageId,
+                    occlusions = occlusions,
                 ),
             )
             when (result) {
@@ -151,6 +209,9 @@ fun LearningCardEditorScreen(
                     if (andNew) {
                         text = ""
                         note = ""
+                        imageId = null
+                        occlusionJson = ""
+                        imageMessage = null
                         error = null
                         duplicateHint = false
                     } else {
@@ -212,8 +273,8 @@ fun LearningCardEditorScreen(
                 supportingText = {
                     when {
                         error != null -> Text(stringResource(error!!))
-                        parsed.groups.size == 1 -> Text(stringResource(R.string.learning_card_one_subquestion_detected))
-                        parsed.groups.size > 1 -> Text(stringResource(R.string.learning_card_subquestions_detected, parsed.groups.size))
+                        detectedSubquestionCount == 1 -> Text(stringResource(R.string.learning_card_one_subquestion_detected))
+                        detectedSubquestionCount > 1 -> Text(stringResource(R.string.learning_card_subquestions_detected, detectedSubquestionCount))
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -227,6 +288,52 @@ fun LearningCardEditorScreen(
                 },
             ) {
                 Text(stringResource(R.string.learning_card_insert_cloze))
+            }
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.learning_image_section_title),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    LearningImageStorageBanner(storage = imageStorage)
+                    OutlinedButton(
+                        onClick = { imagePicker.launch(arrayOf("image/*")) },
+                        enabled = imageStorage.canAddMore || imageId != null,
+                    ) {
+                        Text(stringResource(R.string.learning_image_pick))
+                    }
+                    imageMessage?.let { msgRes ->
+                        Text(
+                            text = stringResource(msgRes),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (imageMessageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    val currentImageId = imageId
+                    if (currentImageId != null) {
+                        LearningImageOcclusionEditor(
+                            learning = learning,
+                            imageId = currentImageId,
+                            rects = occlusions,
+                            onRectsChange = { updated ->
+                                occlusionJson = OcclusionGeometry.encode(updated)
+                                error = null
+                            },
+                            onRemoveImage = {
+                                imageId = null
+                                occlusionJson = ""
+                                imageMessage = null
+                            },
+                        )
+                    }
+                }
             }
 
             if (duplicateHint) {

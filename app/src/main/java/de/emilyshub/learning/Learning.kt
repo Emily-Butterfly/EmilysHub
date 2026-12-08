@@ -895,6 +895,12 @@ class Learning(
         vault?.read(image.file)
     }
 
+    /** Decodes a display [android.graphics.Bitmap] for [imageId] off the main thread (`io`). */
+    suspend fun decodeLearningImagePreview(imageId: Long): android.graphics.Bitmap? = withContext(io) {
+        val bytes = readLearningImageBytes(imageId) ?: return@withContext null
+        de.emilyshub.languages.Photos.preview(bytes, LearningImageProcessor.MAX_OUTPUT_EDGE)
+    }
+
     /** Imports a **Lernbild** from SAF [address] through [LessonDocuments] into the encrypted Ablage. */
     suspend fun importLearningImage(address: String): LearningImageImportResult = withContext(io) {
         val picked = documents?.read(address, LearningImageProcessor.MAX_INPUT_BYTES + 1)
@@ -926,7 +932,7 @@ class Learning(
             }
         }
 
-        val processed = withContext(Dispatchers.Default) { LearningImageProcessor.process(rawBytes) }
+        val processed = LearningImageProcessor.process(rawBytes)
         val ready = when (processed) {
             is ProcessedLearningImage.Ready -> processed
             ProcessedLearningImage.Unreadable -> return@withContext LearningImageImportResult.Unreadable

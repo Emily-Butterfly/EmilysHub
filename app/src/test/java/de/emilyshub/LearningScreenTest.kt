@@ -9,11 +9,13 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.emilyshub.learning.LearningCardDraft
@@ -438,6 +440,69 @@ class LearningScreenTest {
                     reviews.single().origin,
                 )
             }
+        }
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun `card editor imports a Lernbild with storage cap banner and practice round masks and reveals occlusion`() {
+        val pngBytes = android.graphics.Bitmap.createBitmap(200, 150, android.graphics.Bitmap.Config.ARGB_8888).let { bmp ->
+            bmp.eraseColor(android.graphics.Color.BLUE)
+            val out = java.io.ByteArrayOutputStream()
+            bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+            bmp.recycle()
+            out.toByteArray()
+        }
+        val imageUri = "content://test/anatomie-herz.png"
+        app.lessonDocuments.files[imageUri] = de.emilyshub.languages.PickedDocument("anatomie-herz.png", pngBytes)
+
+        val subjectId = runBlocking {
+            (app.learning.createSubject("Anatomie") as de.emilyshub.learning.SubjectSaveResult.Saved).id
+        }
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            openLearning()
+            compose.onNodeWithText("Anatomie").performClick()
+            compose.onNodeWithText("Karten").performClick()
+            compose.onNodeWithContentDescription("Karte anlegen").performClick()
+
+            // Storage cap banner (incl. 7× backup estimate) and Lernbild picker are visible.
+            compose.onNodeWithTag("learning_image_storage_banner").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Lernbild wählen").performScrollTo().performClick()
+            scenario.pickDocument(imageUri)
+
+            // Occlusion editor canvas appears for the imported Lernbild.
+            compose.onNodeWithTag("learning_occlusion_editor_canvas").performScrollTo().assertIsDisplayed()
+        }
+
+        // Save an image-occlusion card and verify masked -> revealed -> rated flow in practice.
+        runBlocking {
+            val image = app.testDatabase.learning().allImages().single()
+            app.learning.saveCard(
+                cardId = null,
+                draft = de.emilyshub.learning.LearningCardDraft(
+                    subjectId = subjectId,
+                    text = "Herzkammern",
+                    imageId = image.id,
+                    occlusions = listOf(
+                        de.emilyshub.learning.OcclusionRect("r1", 0.1f, 0.2f, 0.3f, 0.2f, group = "o1", label = "Aorta"),
+                    ),
+                ),
+            )
+        }
+
+        ActivityScenario.launch(MainActivity::class.java).use {
+            openLearning()
+            compose.onNodeWithText("Üben").performClick()
+
+            compose.onNodeWithText("Herzkammern").assertIsDisplayed()
+            compose.onNodeWithTag("learning_occlusion_masked").assertIsDisplayed()
+            compose.onNodeWithText("Aufdecken").performScrollTo().performClick()
+
+            compose.onNodeWithTag("learning_occlusion_revealed").assertIsDisplayed()
+            compose.onNodeWithText("Aorta").assertIsDisplayed()
+            compose.onNodeWithText("Gut").performScrollTo().performClick()
+            compose.onNodeWithText("Runde geschafft").assertIsDisplayed()
         }
     }
 

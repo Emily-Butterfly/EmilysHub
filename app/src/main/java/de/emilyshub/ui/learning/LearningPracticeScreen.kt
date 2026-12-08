@@ -138,16 +138,18 @@ fun LearningPracticeScreen(
                 },
                 actions = {
                     if (shown != null && !shown.isGenerator) {
-                        TextButton(onClick = { typingMode = !typingMode }) {
-                            Text(
-                                stringResource(
-                                    if (typingMode) {
-                                        R.string.learning_practice_mode_reveal
-                                    } else {
-                                        R.string.learning_practice_mode_type
-                                    },
-                                ),
-                            )
+                        if (!shown.isImageOcclusion) {
+                            TextButton(onClick = { typingMode = !typingMode }) {
+                                Text(
+                                    stringResource(
+                                        if (typingMode) {
+                                            R.string.learning_practice_mode_reveal
+                                        } else {
+                                            R.string.learning_practice_mode_type
+                                        },
+                                    ),
+                                )
+                            }
                         }
                         IconButton(onClick = { onEditCard(shown.card.id) }) {
                             Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.learning_card_edit))
@@ -265,7 +267,60 @@ fun LearningPracticeScreen(
                             Modifier.padding(20.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            if (!revealed) {
+                            if (shown.isImageOcclusion) {
+                                if (shown.card.text.isNotBlank()) {
+                                    Text(
+                                        text = shown.card.text,
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                }
+                                val imgId = shown.card.imageId
+                                if (imgId != null) {
+                                    LearningImageOcclusionPracticeView(
+                                        learning = learning,
+                                        imageId = imgId,
+                                        rects = shown.occlusions,
+                                        activeGroup = shown.subquestion.subquestionKey,
+                                        revealed = revealed,
+                                    )
+                                } else {
+                                    Text(
+                                        text = stringResource(R.string.learning_image_missing),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (revealed) {
+                                    val labels = shown.occlusions
+                                        .filter { it.group == shown.subquestion.subquestionKey && it.label.isNotBlank() }
+                                        .joinToString(", ") { it.label }
+                                    if (labels.isNotEmpty()) {
+                                        Text(
+                                            text = labels,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                    if (shown.card.note.isNotEmpty()) {
+                                        Text(
+                                            text = shown.card.note,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    val provenance = listOf(shown.card.source, shown.card.edition)
+                                        .filter { it.isNotEmpty() }
+                                        .joinToString(" · ")
+                                    if (provenance.isNotEmpty()) {
+                                        Text(
+                                            text = provenance,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            } else if (!revealed) {
                                 Text(
                                     text = shown.promptText,
                                     style = MaterialTheme.typography.bodyLarge,
@@ -321,7 +376,7 @@ fun LearningPracticeScreen(
                     }
 
                     if (!revealed) {
-                        if (typingMode) {
+                        if (typingMode && !shown.isImageOcclusion) {
                             OutlinedTextField(
                                 value = typed,
                                 onValueChange = { typed = it },
