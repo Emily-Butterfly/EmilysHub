@@ -2817,6 +2817,16 @@
     <string name="learning_file_field_edition">Stand</string>
     <string name="learning_file_field_topic">Thema</string>
     <string name="learning_file_field_keywords">Schlagwörter</string>
+    <string name="learning_file_import_inactive">Neue Karten erstmal inaktiv importieren</string>
+    <string name="learning_subject_deactivate_all">Alle Karten deaktivieren</string>
+    <string name="learning_subject_activate_all">Alle Karten aktivieren</string>
+    <string name="learning_topic_activate_cards">Karten aktivieren</string>
+    <string name="learning_topic_deactivate_cards">Karten deaktivieren</string>
+    <plurals name="learning_topic_inactive_count">
+        <item quantity="one">1 Karte inaktiv</item>
+        <item quantity="other">%1$d Karten inaktiv</item>
+    </plurals>
+    <string name="learning_cards_inactive_hint">Alle Karten dieses Fachs sind derzeit inaktiv. Aktiviere einzelne Themen im Reiter „Themen“.</string>
     <string name="learning_generators_title">Generatoren</string>
     <string name="learning_generator_badge">Generator</string>
     <string name="learning_generator_activate">Im Fach planen</string>

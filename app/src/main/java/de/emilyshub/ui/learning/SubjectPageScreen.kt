@@ -202,6 +202,24 @@ fun SubjectPageScreen(
                                     pickLearningFile.launch(arrayOf("*/*"))
                                 },
                             )
+                            if (!archived && cards.isNotEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.learning_subject_deactivate_all)) },
+                                    onClick = {
+                                        subjectMenuOpen = false
+                                        scope.launchNow { learning.setSubjectCardsArchived(subjectId, archived = true) }
+                                    },
+                                )
+                            }
+                            if (!archived && topics.any { it.inactiveCardCount > 0 }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.learning_subject_activate_all)) },
+                                    onClick = {
+                                        subjectMenuOpen = false
+                                        scope.launchNow { learning.setSubjectCardsArchived(subjectId, archived = false) }
+                                    },
+                                )
+                            }
                         }
                     }
                 },
@@ -280,6 +298,12 @@ fun SubjectPageScreen(
                             onPractiseExam = { exam -> onPractiseSelection(LearningSelection.Exam(exam.id)) },
                             onToggleDone = { topic -> scope.launchNow { learning.setTopicDone(topic.id, !topic.done) } },
                             onPractiseTopic = { topic -> onPractiseSelection(LearningSelection.Topic(topic.id)) },
+                            onActivateTopicCards = { topic ->
+                                scope.launchNow { learning.setTopicCardsArchived(topic.id, archived = false) }
+                            },
+                            onDeactivateTopicCards = { topic ->
+                                scope.launchNow { learning.setTopicCardsArchived(topic.id, archived = true) }
+                            },
                             onRenameTopic = { renamingTopic = it },
                             onMoveTopic = { movingTopic = it },
                             onTopicKeywords = { keywordsTopic = it },
@@ -491,6 +515,8 @@ private fun TopicsTab(
     onPractiseExam: (LearningExam) -> Unit,
     onToggleDone: (LearningTopic) -> Unit,
     onPractiseTopic: (LearningTopic) -> Unit,
+    onActivateTopicCards: (LearningTopic) -> Unit,
+    onDeactivateTopicCards: (LearningTopic) -> Unit,
     onRenameTopic: (LearningTopic) -> Unit,
     onMoveTopic: (LearningTopic) -> Unit,
     onTopicKeywords: (LearningTopic) -> Unit,
@@ -564,6 +590,8 @@ private fun TopicsTab(
                 onPractiseExam = onPractiseExam,
                 onToggleDone = onToggleDone,
                 onPractiseTopic = onPractiseTopic,
+                onActivateTopicCards = onActivateTopicCards,
+                onDeactivateTopicCards = onDeactivateTopicCards,
                 onRenameTopic = onRenameTopic,
                 onMoveTopic = onMoveTopic,
                 onTopicKeywords = onTopicKeywords,
@@ -590,6 +618,8 @@ private fun TopicsTab(
                 archived = archived,
                 onToggleDone = onToggleDone,
                 onPractiseTopic = onPractiseTopic,
+                onActivateTopicCards = onActivateTopicCards,
+                onDeactivateTopicCards = onDeactivateTopicCards,
                 onRenameTopic = onRenameTopic,
                 onMoveTopic = onMoveTopic,
                 onTopicKeywords = onTopicKeywords,
@@ -625,6 +655,8 @@ private fun TopicsTab(
                     onPractiseExam = onPractiseExam,
                     onToggleDone = onToggleDone,
                     onPractiseTopic = onPractiseTopic,
+                    onActivateTopicCards = onActivateTopicCards,
+                    onDeactivateTopicCards = onDeactivateTopicCards,
                     onRenameTopic = onRenameTopic,
                     onMoveTopic = onMoveTopic,
                     onTopicKeywords = onTopicKeywords,
@@ -647,6 +679,8 @@ private fun LazyListScope.examGroupSection(
     onPractiseExam: (LearningExam) -> Unit,
     onToggleDone: (LearningTopic) -> Unit,
     onPractiseTopic: (LearningTopic) -> Unit,
+    onActivateTopicCards: (LearningTopic) -> Unit,
+    onDeactivateTopicCards: (LearningTopic) -> Unit,
     onRenameTopic: (LearningTopic) -> Unit,
     onMoveTopic: (LearningTopic) -> Unit,
     onTopicKeywords: (LearningTopic) -> Unit,
@@ -753,6 +787,8 @@ private fun LazyListScope.examGroupSection(
             archived = archived,
             onToggleDone = onToggleDone,
             onPractiseTopic = onPractiseTopic,
+            onActivateTopicCards = onActivateTopicCards,
+            onDeactivateTopicCards = onDeactivateTopicCards,
             onRenameTopic = onRenameTopic,
             onMoveTopic = onMoveTopic,
             onTopicKeywords = onTopicKeywords,
@@ -761,12 +797,15 @@ private fun LazyListScope.examGroupSection(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 private fun LazyListScope.topicItems(
     topics: List<TopicSummary>,
     takenExam: Boolean,
     archived: Boolean,
     onToggleDone: (LearningTopic) -> Unit,
     onPractiseTopic: (LearningTopic) -> Unit,
+    onActivateTopicCards: (LearningTopic) -> Unit,
+    onDeactivateTopicCards: (LearningTopic) -> Unit,
     onRenameTopic: (LearningTopic) -> Unit,
     onMoveTopic: (LearningTopic) -> Unit,
     onTopicKeywords: (LearningTopic) -> Unit,
@@ -804,6 +843,15 @@ private fun LazyListScope.topicItems(
                                     ),
                                 )
                             }
+                            if (summary.inactiveCardCount > 0) {
+                                add(
+                                    pluralStringResource(
+                                        R.plurals.learning_topic_inactive_count,
+                                        summary.inactiveCardCount,
+                                        summary.inactiveCardCount,
+                                    ),
+                                )
+                            }
                             if (summary.keywords.isNotEmpty()) {
                                 add(summary.keywords.joinToString(", ") { it.name })
                             }
@@ -821,6 +869,24 @@ private fun LazyListScope.topicItems(
                             Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.learning_more_options))
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            if (!archived && summary.inactiveCardCount > 0) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.learning_topic_activate_cards)) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onActivateTopicCards(summary.topic)
+                                    },
+                                )
+                            }
+                            if (!archived && summary.cardCount > 0) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.learning_topic_deactivate_cards)) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onDeactivateTopicCards(summary.topic)
+                                    },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.learning_topic_rename)) },
                                 onClick = {
@@ -852,12 +918,21 @@ private fun LazyListScope.topicItems(
                         }
                     }
                 }
-                if (!archived && summary.subquestionCount > 0) {
-                    OutlinedButton(
-                        onClick = { onPractiseTopic(summary.topic) },
+                if (!archived && (summary.subquestionCount > 0 || summary.inactiveCardCount > 0)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.padding(start = 12.dp),
                     ) {
-                        Text(stringResource(R.string.learning_topic_practise))
+                        if (summary.subquestionCount > 0) {
+                            OutlinedButton(onClick = { onPractiseTopic(summary.topic) }) {
+                                Text(stringResource(R.string.learning_topic_practise))
+                            }
+                        }
+                        if (summary.inactiveCardCount > 0) {
+                            OutlinedButton(onClick = { onActivateTopicCards(summary.topic) }) {
+                                Text(stringResource(R.string.learning_topic_activate_cards))
+                            }
+                        }
                     }
                 }
             }
@@ -881,10 +956,18 @@ private fun CardsTab(
     onPractiseGenerator: (Long) -> Unit,
 ) {
     if (cards.isEmpty()) {
-        PlaceholderScreen(stringResource(R.string.learning_cards_empty), PaddingValues())
+        val message = if (topics.any { it.inactiveCardCount > 0 }) {
+            R.string.learning_cards_inactive_hint
+        } else {
+            R.string.learning_cards_empty
+        }
+        PlaceholderScreen(stringResource(message), PaddingValues())
         return
     }
-    val activeTopicId = topicFilterId?.takeIf { id -> topics.any { it.topic.id == id } }
+    val visibleTopics = remember(topics) {
+        topics.filterNot { it.cardCount == 0 && it.inactiveCardCount > 0 }
+    }
+    val activeTopicId = topicFilterId?.takeIf { id -> visibleTopics.any { it.topic.id == id } }
     val activeKeywordId = keywordFilterId?.takeIf { id -> keywords.any { it.id == id } }
 
     val filtered = remember(cards, activeTopicId, activeKeywordId, stuckOnly) {
@@ -902,7 +985,7 @@ private fun CardsTab(
     ) {
         item(key = "filters") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (topics.isNotEmpty()) {
+                if (visibleTopics.isNotEmpty()) {
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -912,7 +995,7 @@ private fun CardsTab(
                             onClick = { onTopicFilterChange(null) },
                             label = { Text(stringResource(R.string.learning_filter_all_topics)) },
                         )
-                        topics.forEach { summary ->
+                        visibleTopics.forEach { summary ->
                             FilterChip(
                                 selected = activeTopicId == summary.topic.id,
                                 onClick = {

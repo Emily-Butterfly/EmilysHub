@@ -82,6 +82,12 @@ interface LearningDao {
     @Query("DELETE FROM lern_karten WHERE id = :id")
     suspend fun deleteCard(id: Long)
 
+    @Query("UPDATE lern_karten SET archived = :archived WHERE subject_id = :subjectId AND kind != 'generator'")
+    suspend fun setSubjectCardsArchived(subjectId: Long, archived: Boolean)
+
+    @Query("UPDATE lern_karten SET archived = :archived WHERE topic_id = :topicId AND kind != 'generator'")
+    suspend fun setTopicCardsArchived(topicId: Long, archived: Boolean)
+
     // --- Subquestions (Teilfragen) ---
 
     @Query("SELECT * FROM lern_teilfragen ORDER BY card_id, id")

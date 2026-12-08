@@ -165,6 +165,7 @@ data class TopicSummary(
     val subquestionCount: Int,
     val sureCount: Int,
     val keywords: List<LearningKeyword> = emptyList(),
+    val inactiveCardCount: Int = 0,
 )
 
 /** A group of topics assigned to one [exam], or without an exam (`exam == null`). */
@@ -1561,6 +1562,7 @@ class Learning(
     ): List<TopicSummary> {
         val subsByCard = subquestions.filter { it.active }.groupBy { it.cardId }
         val cardsByTopic = cards.filter { !it.archived }.groupBy { it.topicId }
+        val inactiveByTopic = cards.filter { it.archived && it.kind != LearningCard.KIND_GENERATOR }.groupBy { it.topicId }
         val keywordsById = keywords.associateBy { it.id }
         val kwIdsByTopic = topicKeywords.groupBy({ it.topicId }, { it.keywordId })
         return topics
@@ -1577,6 +1579,7 @@ class Learning(
                     subquestionCount = topicSubs.size,
                     sureCount = topicSubs.count { it.plan.isSure },
                     keywords = topicKws,
+                    inactiveCardCount = inactiveByTopic[topic.id]?.size ?: 0,
                 )
             }
     }
@@ -1768,6 +1771,20 @@ class Learning(
         }
     }
 
+    /** Activates or deactivates all non-generator cards in [subjectId], preserving FSRS state and logs. */
+    suspend fun setSubjectCardsArchived(subjectId: Long, archived: Boolean) = withContext(io) {
+        changingWorkloads {
+            database().learning().setSubjectCardsArchived(subjectId, archived)
+        }
+    }
+
+    /** Activates or deactivates all non-generator cards in [topicId], preserving FSRS state and logs. */
+    suspend fun setTopicCardsArchived(topicId: Long, archived: Boolean) = withContext(io) {
+        changingWorkloads {
+            database().learning().setTopicCardsArchived(topicId, archived)
+        }
+    }
+
     // --- Lerndatei-Abgleich (#200) ---
 
     /** Reads and strictly validates a JSON **Lerndatei** from [address] (up to 5 MB, recognized by content). */
@@ -1788,7 +1805,8 @@ class Learning(
 
     /**
      * Applies a validated **Lerndatei** [read] to [subjectId] in a single transaction:
-     * creates missing topics and Schlagwörter, inserts new cards, updates changed cards while preserving FSRS-6
+     * creates missing topics and Schlagwörter, inserts new cards (optionally inactive when [importAddedInactive]
+     * is set so large decks can be activated topic by topic), updates changed cards while preserving FSRS-6
      * scheduling by default (or resetting it for cards in [rescheduleCardIds]), deactivates dropped Teilfragen
      * while preserving historical `lern_protokoll`, and applies explicit [missingCardActions] (defaulting to
      * [MissingCardAction.Keep] so no card is ever silently deleted).
@@ -1798,6 +1816,7 @@ class Learning(
         read: LearningFile.Read,
         rescheduleCardIds: Set<Long> = emptySet(),
         missingCardActions: Map<Long, MissingCardAction> = emptyMap(),
+        importAddedInactive: Boolean = false,
     ): LearningSyncApplied = withContext(io) {
         val db = database()
         val dao = db.learning()
@@ -1847,7 +1866,7 @@ class Learning(
                         searchText = syncSearchText(incoming),
                         createdAt = now,
                         learnKey = incoming.id,
-                        archived = false,
+                        archived = importAddedInactive,
                     ),
                 )
                 for (key in incomingKeys) {

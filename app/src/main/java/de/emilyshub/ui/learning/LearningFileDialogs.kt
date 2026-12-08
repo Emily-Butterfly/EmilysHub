@@ -63,6 +63,7 @@ fun LearningFilePreviewDialog(
     }
     var rescheduleIds by remember { mutableStateOf(emptySet<Long>()) }
     var rescheduleInitialized by remember { mutableStateOf(false) }
+    var importAddedInactive by rememberSaveable { mutableStateOf(false) }
     var missingActions by remember { mutableStateOf(emptyMap<Long, MissingCardAction>()) }
     var showAdded by rememberSaveable { mutableStateOf(false) }
     var showChanged by rememberSaveable { mutableStateOf(true) }
@@ -79,6 +80,7 @@ fun LearningFilePreviewDialog(
             rescheduleIds = shown.changed
                 .filter { it.defaultReschedule }
                 .mapTo(mutableSetOf()) { it.card.id }
+            importAddedInactive = shown.added.size >= 50
             rescheduleInitialized = true
         }
     }
@@ -121,6 +123,21 @@ fun LearningFilePreviewDialog(
                 LearningFileHints(read, shown)
 
                 if (shown.added.isNotEmpty()) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { importAddedInactive = !importAddedInactive },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = importAddedInactive,
+                            onCheckedChange = { importAddedInactive = it },
+                        )
+                        Text(
+                            stringResource(R.string.learning_file_import_inactive),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                     FoldSection(
                         title = pluralStringResource(R.plurals.learning_file_added, shown.added.size, shown.added.size),
                         open = showAdded,
@@ -248,6 +265,7 @@ fun LearningFilePreviewDialog(
                                 read = read,
                                 rescheduleCardIds = rescheduleIds,
                                 missingCardActions = missingActions,
+                                importAddedInactive = importAddedInactive,
                             )
                             Toast.makeText(
                                 context,

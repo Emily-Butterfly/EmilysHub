@@ -649,5 +649,50 @@ class LearningTest {
         assertEquals(setOf("physio.nernst"), learning.observeGeneratorStatus(subjectId).first().keys)
         assertEquals(1, database.learning().observeReviewsOfSubject(subjectId).first().size)
     }
+
+    @Test
+    fun `cards can be imported inactive and activated or deactivated per topic and subject`() = runBlocking {
+        val subjectId = (learning.createSubject("Pharmakologie") as SubjectSaveResult.Saved).id
+        val file = LearningFiles.read(
+            """
+            {
+              "karten": [
+                { "id": "p-1", "text": "ASS hemmt {{c1::COX-1}}.", "thema": "Analgetika" },
+                { "id": "p-2", "text": "Ibuprofen hemmt {{c1::COX-1/2}}.", "thema": "Analgetika" },
+                { "id": "p-3", "text": "Metoprolol blockiert {{c1::β1-Rezeptoren}}.", "thema": "Betablocker" }
+              ]
+            }
+            """.trimIndent().toByteArray(),
+        ) as LearningFile.Read
+
+        val applied = learning.applySync(subjectId, file, importAddedInactive = true)
+        assertEquals(3, applied.created)
+
+        // All newly imported cards start inactive: excluded from active cards list and workload, counted per topic.
+        assertTrue(learning.observeCards(subjectId).first().isEmpty())
+        val topicsInitial = learning.observeTopics(subjectId).first().associateBy { it.topic.name }
+        assertEquals(0, topicsInitial.getValue("Analgetika").cardCount)
+        assertEquals(2, topicsInitial.getValue("Analgetika").inactiveCardCount)
+        assertEquals(0, topicsInitial.getValue("Betablocker").cardCount)
+        assertEquals(1, topicsInitial.getValue("Betablocker").inactiveCardCount)
+
+        // Activate only Analgetika.
+        val analgetikaId = topicsInitial.getValue("Analgetika").topic.id
+        learning.setTopicCardsArchived(analgetikaId, archived = false)
+        assertEquals(2, learning.observeCards(subjectId).first().size)
+        val topicsAfterOne = learning.observeTopics(subjectId).first().associateBy { it.topic.name }
+        assertEquals(2, topicsAfterOne.getValue("Analgetika").cardCount)
+        assertEquals(0, topicsAfterOne.getValue("Analgetika").inactiveCardCount)
+        assertEquals(0, topicsAfterOne.getValue("Betablocker").cardCount)
+        assertEquals(1, topicsAfterOne.getValue("Betablocker").inactiveCardCount)
+
+        // Deactivate all cards in the subject again.
+        learning.setSubjectCardsArchived(subjectId, archived = true)
+        assertTrue(learning.observeCards(subjectId).first().isEmpty())
+        val topicsAfterDeactivate = learning.observeTopics(subjectId).first().associateBy { it.topic.name }
+        assertEquals(2, topicsAfterDeactivate.getValue("Analgetika").inactiveCardCount)
+        assertEquals(1, topicsAfterDeactivate.getValue("Betablocker").inactiveCardCount)
+    }
 }
+
 
