@@ -377,6 +377,70 @@ class LearningScreenTest {
         }
     }
 
+    @Test
+    fun `generator shows worked examples on first start, completes a deterministic mini-series, and tags review as generator`() {
+        val seed = 42L
+        app.learningRandom = de.emilyshub.learningcore.LearningRandom.seeded(seed)
+        val expectedMiniSeries = de.emilyshub.learningcore.generator.MiniSeriesSession.start(
+            rule = de.emilyshub.learningcore.generator.PhysiologyGenerators.Map,
+            random = de.emilyshub.learningcore.LearningRandom.seeded(seed),
+            isFirstStart = true,
+        )
+        val subjectId = runBlocking {
+            (app.learning.createSubject("Physiologie") as SubjectSaveResult.Saved).id
+        }
+
+        launchApp().use {
+            openLearning()
+            compose.onNodeWithText("Physiologie").performClick()
+
+            // Open Generatoren catalog from subject menu.
+            compose.onNodeWithContentDescription("Mehr Optionen").performClick()
+            compose.onNodeWithText("Generatoren").performClick()
+
+            // Verify catalog displays Physiology & Emergency generators with source/edition metadata.
+            compose.onNodeWithText("MAP (Mittlerer arterieller Druck)").assertIsDisplayed()
+            compose.onAllNodes(hasText("Stand 2024", substring = true))[0].assertIsDisplayed()
+
+            // Start MAP generator practice directly (first card in catalog -> first "Üben" button).
+            compose.onAllNodes(hasText("Üben") and hasClickAction())[0].performClick()
+
+            // First start shows worked examples (Worked-Example effect).
+            compose.onNodeWithText("Lösungsbeispiele (Erststart)").assertIsDisplayed()
+            compose.onNodeWithText("Übung starten").performScrollTo().performClick()
+
+            // Complete all tasks in the 3-5 task mini-series deterministically.
+            val total = expectedMiniSeries.tasks.size
+            for ((index, task) in expectedMiniSeries.tasks.withIndex()) {
+                compose.onNodeWithText("Aufgabe ${index + 1} von $total").assertIsDisplayed()
+                val answer = de.emilyshub.learningcore.generator.formatDe(task.expectedNumber!!, 1)
+                compose.onNode(hasSetTextAction()).performScrollTo().performTextInput(answer)
+                compose.onNodeWithText("Prüfen").performScrollTo().performClick()
+                compose.onNodeWithText("Richtig").assertIsDisplayed()
+
+                val nextLabel = if (index == total - 1) "Auswertung" else "Weiter"
+                compose.onNodeWithText(nextLabel).performScrollTo().performClick()
+            }
+
+            // Summary shows score and FSRS rating buttons.
+            compose.onNodeWithText("Mini-Serie geschafft").assertIsDisplayed()
+            compose.onNodeWithText("$total von $total richtig").assertIsDisplayed()
+            compose.onNodeWithText("Gut").performScrollTo().performClick()
+
+            compose.onNodeWithText("Runde geschafft").assertIsDisplayed()
+
+            // Verify review is tagged with origin = "generator" in lern_protokoll.
+            runBlocking {
+                val reviews = app.testDatabase.backup().learningReviews()
+                org.junit.Assert.assertEquals(1, reviews.size)
+                org.junit.Assert.assertEquals(
+                    de.emilyshub.learning.LearningReview.ORIGIN_GENERATOR,
+                    reviews.single().origin,
+                )
+            }
+        }
+    }
+
     private fun androidx.test.core.app.ActivityScenario<MainActivity>.pickDocument(address: String) {
         compose.waitForIdle()
         onActivity { activity ->

@@ -493,10 +493,24 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
                     initialCardsTab = top.cards,
                     onCreateCard = { open(Destination.LearningCardEditor(de.emilyshub.ui.learning.LearningCardEditorTarget.New(it))) },
                     onOpenCard = { open(Destination.LearningCardEditor(de.emilyshub.ui.learning.LearningCardEditorTarget.Edit(it))) },
+                    onOpenGenerators = { open(Destination.LearningGenerators(top.subjectId)) },
                     onPractice = { open(Destination.LearningPractice(top.subjectId, options = it)) },
                     onPractiseSelection = { open(Destination.LearningPractice(top.subjectId, selection = it)) },
                     onPractiseKeyword = { kwId ->
                         open(Destination.LearningPractice(subjectId = null, selection = de.emilyshub.learning.LearningSelection.Keyword(kwId)))
+                    },
+                    onBack = back,
+                )
+                is Destination.LearningGenerators -> de.emilyshub.ui.learning.LearningGeneratorsScreen(
+                    learning = hub.learning,
+                    subjectId = top.subjectId,
+                    onPractiseGenerator = { subId ->
+                        open(
+                            Destination.LearningPractice(
+                                subjectId = top.subjectId,
+                                selection = de.emilyshub.learning.LearningSelection.Generator(subId),
+                            ),
+                        )
                     },
                     onBack = back,
                 )
@@ -511,6 +525,7 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
                     subjectId = top.subjectId,
                     selection = top.selection,
                     options = top.options,
+                    random = hub.learningRandom,
                     onEditCard = { open(Destination.LearningCardEditor(de.emilyshub.ui.learning.LearningCardEditorTarget.Edit(it))) },
                     onPractiseMissed = {
                         stack = stack.replaceTop(

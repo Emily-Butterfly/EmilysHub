@@ -182,7 +182,7 @@ open class EmilysHubApplication : Application(), Hub {
     open val clock: Clock = DeviceClock
 
     /** Randomness seam for the learning core (shuffling, generators, control-case selection); tests seed it (#196). */
-    open val learningRandom: LearningRandom = LearningRandom.System
+    override val learningRandom: LearningRandom = LearningRandom.System
 
     /** Where the modules read and write. */
     protected open val io: CoroutineContext = Dispatchers.IO

@@ -1739,6 +1739,34 @@ class HubDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun `version 78 moves to version 79 adding origin to lern_protokoll`() {
+        createAtVersion(78) { db ->
+            db.execSQL(
+                "INSERT INTO `lern_faecher` (`id`, `name`, `archived`, `new_per_day`, `created_at`) " +
+                    "VALUES (1, 'Physiologie', 0, 10, '2026-10-23T06:00:00Z')",
+            )
+            db.execSQL(
+                "INSERT INTO `lern_karten` (`id`, `subject_id`, `topic_id`, `kind`, `text`, `note`, `quelle`, `stand`, `search_text`, `created_at`, `learn_key`, `archived`) " +
+                    "VALUES (1, 1, NULL, 'cloze', 'Das HZV beträgt {{c1::5 L/min}}.', '', 'Silbernagl', '2024', 'Das HZV beträgt 5 L/min.', '2026-10-23T06:00:00Z', NULL, 0)",
+            )
+            db.execSQL(
+                "INSERT INTO `lern_teilfragen` (`id`, `card_id`, `schluessel`, `anspruch`, `active`, `stability`, `difficulty`, `first_review`, `last_review`, `due`, `interval`) " +
+                    "VALUES (1, 1, 'c1', 'Medium', 1, NULL, NULL, NULL, NULL, NULL, NULL)",
+            )
+            db.execSQL(
+                "INSERT INTO `lern_protokoll` (`id`, `teilfrage_id`, `card_id`, `at`, `grade`, `was_due`, `in_workload`) " +
+                    "VALUES (1, 1, 1, '2026-10-23T07:00:00Z', 3, 0, 1)",
+            )
+        }
+
+        withMigratedDatabase { database ->
+            val reviews = database.learning().observeReviewsOfSubject(1L).first()
+            assertEquals(1, reviews.size)
+            assertEquals(de.emilyshub.learning.LearningReview.ORIGIN_CARD, reviews.single().origin)
+        }
+    }
+
     /** Every to-do, open or ticked off, with its checklist, tags and places. */
     private suspend fun HubDatabase.allTodos(): List<TodoWithDetails> = todos().observeOpenOrDoneSince(Instant.EPOCH).first()
 

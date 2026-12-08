@@ -186,7 +186,10 @@ sealed interface Destination : Serializable {
     /** Editor for a Lückentext card in Lernen (#197). */
     data class LearningCardEditor(override val target: LearningCardEditorTarget) : Editor
 
-    /** Practising a subject's Tagespensum, topic, exam, cross-subject Schlagwort, or missed Teilfragen in Lernen (#197, #198). */
+    /** Generator catalog & FSRS activation for a subject in Lernen (#208). */
+    data class LearningGenerators(val subjectId: Long) : Destination
+
+    /** Practising a subject's Tagespensum, topic, exam, cross-subject Schlagwort, generator, or missed Teilfragen in Lernen (#197, #198, #208). */
     data class LearningPractice(
         val subjectId: Long?,
         val selection: de.emilyshub.learning.LearningSelection? = null,

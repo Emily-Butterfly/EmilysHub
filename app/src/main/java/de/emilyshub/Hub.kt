@@ -92,6 +92,9 @@ interface Hub {
     /** Lernen under Sonstiges: non-language subjects with Teilfragen planned by FSRS-6 (ADR 0005; #197). */
     val learning: de.emilyshub.learning.Learning
 
+    /** Injectable randomness seam for learning-core generators and shuffling (#196, #208). */
+    val learningRandom: de.emilyshub.learningcore.LearningRandom
+
     /** The phone's speech output, its voices without network only, which reads cards aloud (SPEC.md §15; #157). */
     val speech: Speech
 

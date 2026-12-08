@@ -601,5 +601,53 @@ class LearningTest {
         learning.applySync(subjectId, v3)
         assertFalse(learning.card(ph2.id)!!.archived)
     }
+
+    @Test
+    fun `generators are scheduled as individual Teilfragen with generator protocol origin and ignored by Lerndatei sync`() = runBlocking {
+        val subjectId = (learning.createSubject("Physiologie") as SubjectSaveResult.Saved).id
+        val mapSubId = learning.activateGenerator(subjectId, "physio.map")!!
+        val nernstSubId = learning.activateGenerator(subjectId, "physio.nernst")!!
+
+        // Idempotent activation returns the same Teilfrage id.
+        assertEquals(mapSubId, learning.activateGenerator(subjectId, "physio.map"))
+
+        val status = learning.observeGeneratorStatus(subjectId).first()
+        assertEquals(setOf("physio.map", "physio.nernst"), status.keys)
+        assertTrue(status.getValue("physio.map").plan.isNew)
+
+        // Appears in daily workload as new Teilfragen.
+        val today = LocalDate.parse("2026-10-23")
+        val workload = learning.observeHomeWorkloads(today).first().single()
+        assertEquals(2, workload.newCount)
+        assertTrue(workload.remaining.all { it.isGenerator && it.generatorRule != null })
+
+        // Answering a generator Teilfrage updates FSRS plan and tags lern_protokoll with origin = "generator".
+        learning.answer(mapSubId, Rating.Good, inWorkload = true)
+        val reviews = database.learning().observeReviewsOfSubject(subjectId).first()
+        assertEquals(1, reviews.size)
+        assertEquals(LearningReview.ORIGIN_GENERATOR, reviews.single().origin)
+
+        val updatedStatus = learning.observeGeneratorStatus(subjectId).first()
+        assertFalse(updatedStatus.getValue("physio.map").plan.isNew)
+        assertTrue(updatedStatus.getValue("physio.nernst").plan.isNew)
+
+        // Lerndatei sync does not flag enabled generators as missing cards.
+        val file = LearningFiles.read(
+            """
+            {
+              "karten": [
+                { "id": "p-1", "text": "Der normale MAP liegt bei {{c1::70–100 mmHg}}." }
+              ]
+            }
+            """.trimIndent().toByteArray(),
+        ) as LearningFile.Read
+        val syncPlan = learning.evaluateSync(subjectId, file)
+        assertTrue(syncPlan.missingInFile.isEmpty())
+
+        // Deactivating archives without deleting historical protocol.
+        learning.deactivateGenerator(subjectId, "physio.map")
+        assertEquals(setOf("physio.nernst"), learning.observeGeneratorStatus(subjectId).first().keys)
+        assertEquals(1, database.learning().observeReviewsOfSubject(subjectId).first().size)
+    }
 }
 

@@ -54,17 +54,19 @@ import de.emilyshub.learning.Learning
 import de.emilyshub.learning.LearningAnswerRecord
 import de.emilyshub.learning.LearningPrompt
 import de.emilyshub.learning.LearningSelection
+import de.emilyshub.learningcore.LearningRandom
 import de.emilyshub.learningcore.Rating
 import de.emilyshub.learningcore.RoundOptions
 import de.emilyshub.learningcore.RoundSession
+import de.emilyshub.learningcore.generator.MiniSeriesSession
 import de.emilyshub.ui.launchNow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flatMapLatest
 
 /**
- * Practice **Runde** screen for **Lernen** (#197), powered by [RoundSession] from `learningcore`:
- * supports Aufdecken, Eintippen, 1-step Rückgängig, Stift "Karte ändern", "Nicht gewusste üben",
- * small rounds ("5 Teilfragen"), and Schontag.
+ * Practice **Runde** screen for **Lernen** (#197, #208), powered by [RoundSession] from `learningcore`:
+ * supports Aufdecken, Eintippen, rule-based generator mini-series (Worked Examples + 3–5 tasks),
+ * 1-step Rückgängig, Stift "Karte ändern", "Nicht gewusste üben", small rounds ("5 Teilfragen"), and Schontag.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalCoroutinesApi::class)
 @Composable
@@ -74,6 +76,7 @@ fun LearningPracticeScreen(
     subjectId: Long?,
     selection: LearningSelection? = null,
     options: RoundOptions = RoundOptions.Default,
+    random: LearningRandom = LearningRandom.System,
     onEditCard: (Long) -> Unit,
     onPractiseMissed: () -> Unit,
     onBack: () -> Unit,
@@ -134,7 +137,7 @@ fun LearningPracticeScreen(
                     }
                 },
                 actions = {
-                    if (shown != null) {
+                    if (shown != null && !shown.isGenerator) {
                         TextButton(onClick = { typingMode = !typingMode }) {
                             Text(
                                 stringResource(
@@ -211,6 +214,40 @@ fun LearningPracticeScreen(
                     Button(onClick = onBack) {
                         Text(stringResource(R.string.learning_practice_finish))
                     }
+                }
+            }
+            shown.isGenerator && shown.generatorRule != null -> {
+                val rule = shown.generatorRule!!
+                val intervals = remember(shown.subquestion, today) { shown.subquestion.plan.intervals(today) }
+                var miniSeries by remember(session.step, shown.key) {
+                    mutableStateOf(
+                        MiniSeriesSession.start(
+                            rule = rule,
+                            random = random,
+                            isFirstStart = shown.subquestion.plan.isNew,
+                        ),
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                ) {
+                    GeneratorMiniSeriesContent(
+                        session = miniSeries,
+                        intervals = intervals,
+                        ratingEnabled = session.idle,
+                        onSessionChange = { miniSeries = it },
+                        onRate = { rating ->
+                            session = session.answering(shown)
+                            scope.launchNow {
+                                val record = learning.answer(shown.key, rating, inWorkload = selection == null)
+                                session = session.answered(shown.key, rating, record)
+                            }
+                        },
+                    )
                 }
             }
             else -> {

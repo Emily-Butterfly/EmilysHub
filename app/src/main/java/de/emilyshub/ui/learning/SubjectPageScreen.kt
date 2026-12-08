@@ -109,6 +109,7 @@ fun SubjectPageScreen(
     initialCardsTab: Boolean = false,
     onCreateCard: (Long) -> Unit,
     onOpenCard: (Long) -> Unit,
+    onOpenGenerators: () -> Unit = {},
     onPractice: (RoundOptions) -> Unit,
     onPractiseSelection: (LearningSelection) -> Unit,
     onPractiseKeyword: (Long) -> Unit,
@@ -172,6 +173,13 @@ fun SubjectPageScreen(
                             Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_options))
                         }
                         DropdownMenu(expanded = subjectMenuOpen, onDismissRequest = { subjectMenuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.learning_generators_title)) },
+                                onClick = {
+                                    subjectMenuOpen = false
+                                    onOpenGenerators()
+                                },
+                            )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.learning_file_sync)) },
                                 onClick = {
@@ -276,6 +284,7 @@ fun SubjectPageScreen(
                     onStuckOnlyChange = { stuckOnly = it },
                     onPractiseKeyword = onPractiseKeyword,
                     onOpenCard = onOpenCard,
+                    onPractiseGenerator = { onPractiseSelection(LearningSelection.Generator(it)) },
                 )
                 else -> SubjectEvaluationTab(evaluation)
             }
@@ -840,6 +849,7 @@ private fun CardsTab(
     onStuckOnlyChange: (Boolean) -> Unit,
     onPractiseKeyword: (Long) -> Unit,
     onOpenCard: (Long) -> Unit,
+    onPractiseGenerator: (Long) -> Unit,
 ) {
     if (cards.isEmpty()) {
         PlaceholderScreen(stringResource(R.string.learning_cards_empty), PaddingValues())
@@ -929,11 +939,21 @@ private fun CardsTab(
             }
         } else {
             items(filtered, key = { it.card.id }) { summary ->
-                val preview = remember(summary.card.text) { ClozeText.parse(summary.card.text).plainText }
+                val isGenerator = summary.card.kind == de.emilyshub.learning.LearningCard.KIND_GENERATOR
+                val preview = remember(summary.card.text, isGenerator) {
+                    if (isGenerator) summary.card.text else ClozeText.parse(summary.card.text).plainText
+                }
                 ElevatedCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onOpenCard(summary.card.id) },
+                        .clickable {
+                            val genSub = if (isGenerator) summary.activeSubquestions.firstOrNull() else null
+                            if (genSub != null) {
+                                onPractiseGenerator(genSub.id)
+                            } else {
+                                onOpenCard(summary.card.id)
+                            }
+                        },
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
@@ -943,6 +963,7 @@ private fun CardsTab(
                             overflow = TextOverflow.Ellipsis,
                         )
                         val meta = buildList {
+                            if (isGenerator) add(stringResource(R.string.learning_generator_badge))
                             summary.topicName?.let { add(it) }
                             if (summary.totalSubquestions == 1) {
                                 if (summary.sureCount == 1) add(stringResource(R.string.learning_card_sure_single))
