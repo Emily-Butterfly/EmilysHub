@@ -9,6 +9,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
 import de.emilyshub.data.InputText
+import de.emilyshub.learning.ClozeText
 import de.emilyshub.learningcore.Subquestion
 import de.emilyshub.learningcore.SubquestionPlan
 import de.emilyshub.wishes.Wish
@@ -17,14 +18,30 @@ import java.time.Instant
 import java.time.LocalDate
 
 /**
+ * The kind of a card in Sprachen (ADR 0005; #203): a regular vocabulary card ([Vocab]) or a grammar cloze card
+ * ([Cloze], with 1..n blanks as individual Teilfragen in `card_prompts`).
+ */
+enum class CardKind(val stored: String) {
+    Vocab("vocab"),
+    Cloze("cloze"),
+    ;
+
+    companion object {
+        fun of(text: String): CardKind = entries.firstOrNull { it.stored == text } ?: Vocab
+    }
+}
+
+/**
  * A card of the Vokabeltrainer (SPEC.md §15): of the language [languageId], its [front] in the language, which no other
- * card of it reads the same as, its [back], the translation, and optionally a [transcription], a [note] and a [topicId]
- * of the language's topics, none once that topic is deleted. Asked [bothWays] (#141), it is also asked from its back to
- * its front. Optionally an [example], a sentence in its language with its front in it, which the practice shows (#155;
- * [ExampleSentence]). Made or changed by a Vokabeldatei (#165; [Reconciliation]), the key of its vocable there
- * ([vocabKey]), none for a card made by hand. Optionally its [root], the Wurzel of its word, several of a phrase split
- * by "/" (#172; [Roots]). What FSRS-6 planned for each of its Teilfragen lives in [CardPrompt] (#202). Its language
- * cannot be deleted while it is there.
+ * card of it reads the same as, its [back], the translation (or rule explanation for [CardKind.Cloze]), and optionally
+ * a [transcription], a [note] and a [topicId] of the language's topics, none once that topic is deleted. Asked
+ * [bothWays] (#141), a vocab card is also asked from its back to its front. Optionally an [example], a sentence in its
+ * language with its front in it, which the practice shows (#155; [ExampleSentence]). Made or changed by a Vokabeldatei
+ * or Lerndatei (#165, #203; [Reconciliation]), the key of its entry there ([vocabKey]), none for a card made by hand.
+ * Optionally its [root], the Wurzel of its word, several of a phrase split by "/" (#172; [Roots]). For grammar cloze
+ * cards (#203), [kind] is [CardKind.Cloze], [strictMarks] enforces exact Harakāt & Shadda comparison (default on for
+ * clozes), and [answerChips] stores configurable ending/pattern chips ([AnswerChips]). What FSRS-6 planned for each of
+ * its Teilfragen lives in [CardPrompt] (#202). Its language cannot be deleted while it is there.
  */
 @Entity(
     tableName = "cards",
@@ -46,10 +63,23 @@ data class Card(
     @ColumnInfo(defaultValue = "") val example: String = "",
     @ColumnInfo(name = "vocab_key") val vocabKey: String? = null,
     @ColumnInfo(defaultValue = "") val root: String = "",
+    @ColumnInfo(defaultValue = "'vocab'") val kind: CardKind = CardKind.Vocab,
+    @ColumnInfo(name = "strict_marks", defaultValue = "0") val strictMarks: Boolean = false,
+    @ColumnInfo(name = "answer_chips", defaultValue = "") val answerChips: String = "",
 ) : Serializable {
+    /** Plain display text of [front]: stripped of cloze markup for [CardKind.Cloze]. */
+    val displayFront: String
+        get() = if (kind == CardKind.Cloze) ClozeText.parse(front).plainText else front
+
     companion object {
-        /** The longest a card's front may be, in characters. */
+        /** The longest a vocab card's front may be, in characters. */
         const val FRONT_MAX = 200
+
+        /** The longest a cloze card's text may be, in characters (#203). */
+        const val CLOZE_FRONT_MAX = 1000
+
+        /** The longest a card's front may be for [kind]. */
+        fun frontMax(kind: CardKind): Int = if (kind == CardKind.Cloze) CLOZE_FRONT_MAX else FRONT_MAX
 
         /** The longest a card's back may be, in characters. */
         const val BACK_MAX = 500
@@ -66,6 +96,9 @@ data class Card(
         /** The longest a card's Wurzel may be, in characters (#172). */
         const val ROOT_MAX = 100
 
+        /** The longest a card's configured ending/pattern chips string may be, in characters (#203). */
+        const val CHIPS_MAX = 200
+
         /** From how long an interval on a card is "sicher", in days, as Anki calls a card "mature". */
         const val SURE_DAYS = SubquestionPlan.SURE_DAYS
 
@@ -81,9 +114,9 @@ data class Card(
 
 /**
  * One scheduled Teilfrage of a [Card] (CONTEXT.md; ADR 0005; #202): for vocab cards, its Hinrichtung ([FRONT],
- * position 0) and, when [Card.bothWays], its Rückrichtung ([BACK], position 1); for future grammar cards, any number of
- * Teilfragen with their own [promptKey] and [position]. Holds the FSRS-6 scheduling state ([SubquestionPlan]). Gone
- * with its card.
+ * position 0) and, when [Card.bothWays], its Rückrichtung ([BACK], position 1); for grammar cloze cards (#203), one
+ * Teilfrage per cloze group (`"c1"`, `"c2"`, ...) in order of first appearance. Holds the FSRS-6 scheduling state
+ * ([SubquestionPlan]). Gone with its card.
  */
 @Entity(
     tableName = "card_prompts",
@@ -145,6 +178,14 @@ data class CardPrompt(
             CardPrompt(cardId = cardId, promptKey = FRONT, position = 0),
             CardPrompt(cardId = cardId, promptKey = BACK, position = 1).takeIf { bothWays },
         )
+
+        /** Initial unscheduled Teilfragen for [card] with id [cardId]: vocab directions or cloze blanks (#203). */
+        fun initialFor(cardId: Long, card: Card): List<CardPrompt> = when (card.kind) {
+            CardKind.Vocab -> initialFor(cardId, card.bothWays)
+            CardKind.Cloze -> ClozeText.parse(card.front).groups.mapIndexed { index, group ->
+                CardPrompt(cardId = cardId, promptKey = group.key, position = index)
+            }
+        }
     }
 }
 
@@ -154,7 +195,7 @@ data class CardPrompt(
 data class CardWithPrompts(
     @Embedded val card: Card,
     @Relation(parentColumn = "id", entityColumn = "card_id")
-    val subquestions: List<CardPrompt> = CardPrompt.initialFor(card.id, card.bothWays),
+    val subquestions: List<CardPrompt> = CardPrompt.initialFor(card.id, card),
 ) : Serializable {
     val id: Long get() = card.id
     val languageId: Long get() = card.languageId
@@ -206,6 +247,7 @@ data class Prompt(val card: Card, val subquestion: CardPrompt) : Serializable {
 
     val promptKey: String get() = subquestion.promptKey
     val reverse: Boolean get() = subquestion.isReverse
+    val isCloze: Boolean get() = card.kind == CardKind.Cloze
     val key: PromptKey get() = PromptKey(card.id, subquestion.promptKey)
 
     /** Its card's id. */
@@ -214,11 +256,24 @@ data class Prompt(val card: Card, val subquestion: CardPrompt) : Serializable {
     /** Its card's front, whichever way it is asked. */
     val front: String get() = card.front
 
-    /** What is asked: the front, or reversed the back. */
-    val question: String get() = if (reverse) card.back else card.front
+    /** Expected answers for a cloze Teilfrage (#203); empty for vocab cards. */
+    val clozeAnswers: List<String> get() = if (isCloze) ClozeText.answersFor(card.front, promptKey) else emptyList()
 
-    /** What it answers: the back, or reversed the front. */
-    val answer: String get() = if (reverse) card.front else card.back
+    /** What is asked: the cloze prompt, or for vocab cards the front (or reversed the back). */
+    val question: String
+        get() = when {
+            isCloze -> ClozeText.prompt(card.front, promptKey)
+            reverse -> card.back
+            else -> card.front
+        }
+
+    /** What it answers: the cloze blank answer(s), or for vocab cards the back (or reversed the front). */
+    val answer: String
+        get() = when {
+            isCloze -> clozeAnswers.joinToString(" · ")
+            reverse -> card.front
+            else -> card.back
+        }
 
     val stability: Double? get() = subquestion.stability
     val difficulty: Double? get() = subquestion.difficulty
@@ -242,12 +297,12 @@ data class Prompt(val card: Card, val subquestion: CardPrompt) : Serializable {
     /** Whether it is due on [today]: asked before and due then or earlier. */
     fun dueOn(today: LocalDate): Boolean = plan.dueOn(today)
 
-    /** This Teilfrage represented in the shared learning core (#196); front and back reveal each other. */
+    /** This Teilfrage represented in the shared learning core (#196); vocab front and back reveal each other. */
     internal fun toSubquestion(): Subquestion<PromptKey> = Subquestion(
         key = key,
         cardId = id,
         plan = plan,
-        conflictKey = VOCAB_CONFLICT,
+        conflictKey = if (card.kind == CardKind.Vocab) VOCAB_CONFLICT else null,
     )
 
     /** Its [CardPrompt] with the updated [updated] scheduling plan applied (#196, #202). */
@@ -281,7 +336,7 @@ data class CardReview(
     @ColumnInfo(name = "card_id") val cardId: Long,
     val at: Instant,
     val grade: Int,
-    /** Which Teilfrage of the card was answered: [CardPrompt.FRONT], [CardPrompt.BACK], or a future grammar key (#202). */
+    /** Which Teilfrage of the card was answered: [CardPrompt.FRONT], [CardPrompt.BACK], or a grammar key (#202, #203). */
     @ColumnInfo(name = "prompt_key", defaultValue = "'front'") val promptKey: String = CardPrompt.FRONT,
     /** Whether that Teilfrage was due when answered (#156), which keeps it in the day's backlog. */
     @ColumnInfo(name = "was_due", defaultValue = "0") val wasDue: Boolean = false,
@@ -310,6 +365,9 @@ enum class CardProblem {
 
     /** Another card of the language reads the same: "Diese Karte gibt es schon". */
     FrontTaken,
+
+    /** A cloze card has no valid `{{...}}` blank (#203). */
+    ClozeBlanksMissing,
     BackMissing,
     BackTooLong,
     TranscriptionTooLong,
@@ -317,14 +375,18 @@ enum class CardProblem {
     ExampleTooLong,
     RootTooLong,
 
+    /** Configured ending/pattern chips exceed [Card.CHIPS_MAX] (#203). */
+    ChipsTooLong,
+
     /** Its topic is not of its language, or gone: only when saving. */
     TopicNotOffered,
 }
 
 /**
  * A card as typed into its editor: [front], [back], [transcription], [note], [topicId], whether it is asked
- * [bothWays] (#141), its Beispielsatz, [example] (#155), and its Wurzel, [root] (#172). Serializable, so the editor
- * keeps it.
+ * [bothWays] (#141), its Beispielsatz, [example] (#155), its Wurzel, [root] (#172), and for grammar cloze cards (#203)
+ * its [kind], whether Harakāt & Shadda count strictly ([strictMarks]), and its configured [answerChips]. Serializable,
+ * so the editor keeps it.
  */
 data class CardDraft(
     val front: String = "",
@@ -335,23 +397,40 @@ data class CardDraft(
     val bothWays: Boolean = false,
     val example: String = "",
     val root: String = "",
+    val kind: CardKind = CardKind.Vocab,
+    val strictMarks: Boolean = false,
+    val answerChips: String = "",
 ) : Serializable {
-    /** As it is saved: the front, transcription, example and root on a single line, the back and note cleaned. */
+    /** As it is saved: front on a single line (multiline for cloze), back and note cleaned, chips canonicalized. */
     fun cleaned() = copy(
-        front = InputText.singleLine(front),
+        front = if (kind == CardKind.Cloze) InputText.multiLine(front).trim() else InputText.singleLine(front),
         back = InputText.multiLine(back).trim(),
         transcription = InputText.singleLine(transcription),
         note = InputText.multiLine(note).trim(),
         example = InputText.singleLine(example),
         root = InputText.singleLine(root),
+        bothWays = if (kind == CardKind.Cloze) false else bothWays,
+        strictMarks = if (kind == CardKind.Cloze) strictMarks else false,
+        answerChips = if (kind == CardKind.Cloze) AnswerChips.format(AnswerChips.parse(answerChips)) else "",
     )
 
     /**
      * [card] with what is typed here: its sides, transcription, note, topic, whether asked both ways, its
-     * Beispielsatz and its Wurzel.
+     * Beispielsatz, its Wurzel, and its grammar cloze settings (#203).
      */
-    fun applyTo(card: Card): Card =
-        card.copy(front = front, back = back, transcription = transcription, note = note, topicId = topicId, bothWays = bothWays, example = example, root = root)
+    fun applyTo(card: Card): Card = card.copy(
+        front = front,
+        back = back,
+        transcription = transcription,
+        note = note,
+        topicId = topicId,
+        bothWays = if (kind == CardKind.Cloze) false else bothWays,
+        example = example,
+        root = root,
+        kind = kind,
+        strictMarks = if (kind == CardKind.Cloze) strictMarks else false,
+        answerChips = if (kind == CardKind.Cloze) answerChips else "",
+    )
 
     /** With front and back swapped, for a list written the other way round. */
     fun swapped() = copy(front = back, back = front)
@@ -362,22 +441,36 @@ data class CardDraft(
             buildSet {
                 when {
                     !InputText.isVisible(front) -> add(CardProblem.FrontMissing)
-                    InputText.lengthOf(front) > Card.FRONT_MAX -> add(CardProblem.FrontTooLong)
+                    InputText.lengthOf(front) > Card.frontMax(kind) -> add(CardProblem.FrontTooLong)
+                    kind == CardKind.Cloze && ClozeText.parse(front).groups.isEmpty() -> add(CardProblem.ClozeBlanksMissing)
                 }
                 when {
-                    !InputText.isVisible(back) -> add(CardProblem.BackMissing)
+                    kind == CardKind.Vocab && !InputText.isVisible(back) -> add(CardProblem.BackMissing)
                     InputText.lengthOf(back) > Card.BACK_MAX -> add(CardProblem.BackTooLong)
                 }
                 if (InputText.lengthOf(transcription) > Card.TRANSCRIPTION_MAX) add(CardProblem.TranscriptionTooLong)
                 if (InputText.lengthOf(note) > Card.NOTE_MAX) add(CardProblem.NoteTooLong)
                 if (InputText.lengthOf(example) > Card.EXAMPLE_MAX) add(CardProblem.ExampleTooLong)
                 if (InputText.lengthOf(root) > Card.ROOT_MAX) add(CardProblem.RootTooLong)
+                if (InputText.lengthOf(answerChips) > Card.CHIPS_MAX) add(CardProblem.ChipsTooLong)
             }
         }
 
     companion object {
         /** [card] as its editor opens it. */
-        fun of(card: Card) = CardDraft(card.front, card.back, card.transcription, card.note, card.topicId, card.bothWays, card.example, card.root)
+        fun of(card: Card) = CardDraft(
+            front = card.front,
+            back = card.back,
+            transcription = card.transcription,
+            note = card.note,
+            topicId = card.topicId,
+            bothWays = card.bothWays,
+            example = card.example,
+            root = card.root,
+            kind = card.kind,
+            strictMarks = card.strictMarks,
+            answerChips = card.answerChips,
+        )
     }
 }
 

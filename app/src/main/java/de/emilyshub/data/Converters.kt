@@ -2,6 +2,7 @@ package de.emilyshub.data
 
 import androidx.room.TypeConverter
 import de.emilyshub.languages.AttachmentKind
+import de.emilyshub.languages.CardKind
 import de.emilyshub.languages.VowelMarksHidden
 import de.emilyshub.ledger.BookingInterval
 import de.emilyshub.ledger.BookingKind
@@ -50,6 +51,12 @@ class Converters {
 
     @TypeConverter
     fun toAttachmentKind(text: String): AttachmentKind = AttachmentKind.entries.first { it.stored == text }
+
+    @TypeConverter
+    fun fromCardKind(kind: CardKind): String = kind.stored
+
+    @TypeConverter
+    fun toCardKind(text: String): CardKind = CardKind.of(text)
 
     @TypeConverter
     fun fromDate(date: LocalDate): String = date.toString()

@@ -1751,6 +1751,8 @@
     <string name="vocab_file_field_topic">Thema</string>
     <string name="vocab_file_field_root">Wurzel</string>
     <string name="vocab_file_field_audio">Audio</string>
+    <string name="vocab_file_field_strict_marks">Vokalzeichen &amp; Shadda</string>
+    <string name="vocab_file_field_chips">Endungs- / Muster-Chips</string>
     <string name="vocab_file_too_large">Die Datei ist größer als 3 MB und wird nicht gelesen.</string>
     <string name="vocab_file_too_many">Die Datei hat mehr als 5 000 Vokabeln und wird nicht gelesen.</string>
     <string name="vocab_file_not_vocab_file">Die Datei ist keine Vokabeldatei: ein JSON-Objekt mit der Liste „vokabeln“.</string>

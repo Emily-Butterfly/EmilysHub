@@ -13,8 +13,8 @@ enum class VowelMarksHidden(val stored: String) {
     Always("always"),
     ;
 
-    /** Whether the question of [prompt] leaves out its vowel marks while it is covered: only ever asked from its front. */
-    fun hides(prompt: Prompt): Boolean = !prompt.reverse && when (this) {
+    /** Whether the question of [prompt] leaves out its vowel marks while it is covered: only ever for vocab fronts. */
+    fun hides(prompt: Prompt): Boolean = !prompt.reverse && !prompt.isCloze && when (this) {
         Never -> false
         WhenSure -> prompt.sure
         Always -> true

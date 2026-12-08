@@ -230,4 +230,6 @@ private fun labelOf(field: VocabField): Int = when (field) {
     VocabField.Topic -> R.string.vocab_file_field_topic
     VocabField.Root -> R.string.vocab_file_field_root
     VocabField.Audio -> R.string.vocab_file_field_audio
+    VocabField.StrictMarks -> R.string.vocab_file_field_strict_marks
+    VocabField.Chips -> R.string.vocab_file_field_chips
 }

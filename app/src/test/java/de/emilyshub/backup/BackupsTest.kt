@@ -460,6 +460,46 @@ class BackupsTest {
     }
 
     @Test
+    fun `a backup keeps grammar cloze cards and listening target options, and a v75 backup restores with defaults`() {
+        someOfEverything()
+        val arabic = runBlocking { app.languages.languages().first().single().language.id }
+        val clozeId = runBlocking {
+            app.flashcards.setListening(arabic, listening = true)
+            app.flashcards.setListeningInput(arabic, target = true, strictMarks = true)
+            (app.flashcards.create(
+                arabic,
+                CardDraft(
+                    front = "قَرَأَ {{c1::الكِتَابَ}} فِي {{c2::البَيْتِ}}",
+                    back = "Akkusativ + Genitiv",
+                    kind = de.emilyshub.languages.CardKind.Cloze,
+                    strictMarks = true,
+                    answerChips = "-u / -a / -i",
+                ),
+            ) as de.emilyshub.data.Saving.Saved).id
+        }
+        val now = exported()
+        val older = sealed(asOf(75, contentOf(now)), attachmentsOf(now))
+        changeEverything()
+
+        restore(now)
+        val keptLang = checkNotNull(runBlocking { app.testDatabase.languages().language(arabic) })
+        assertEquals(true to true, keptLang.listeningTarget to keptLang.listeningStrictMarks)
+        val keptCloze = checkNotNull(runBlocking { app.testDatabase.cards().cardWithPrompts(clozeId) })
+        assertEquals(de.emilyshub.languages.CardKind.Cloze, keptCloze.card.kind)
+        assertEquals(true, keptCloze.card.strictMarks)
+        assertEquals("-u / -a / -i", keptCloze.card.answerChips)
+        assertEquals(listOf("c1", "c2"), keptCloze.subquestions.map { it.promptKey })
+
+        restore(older)
+        val beforeLang = checkNotNull(runBlocking { app.testDatabase.languages().language(arabic) })
+        assertEquals(false to false, beforeLang.listeningTarget to beforeLang.listeningStrictMarks)
+        val beforeCard = checkNotNull(runBlocking { app.testDatabase.cards().card(clozeId) })
+        assertEquals(de.emilyshub.languages.CardKind.Vocab, beforeCard.kind)
+        assertEquals(false, beforeCard.strictMarks)
+        assertEquals("", beforeCard.answerChips)
+    }
+
+    @Test
     fun `a backup keeps the Karten-Ziele, and one from before them loads without any`() {
         val made = someOfEverything()
         val now = exported()

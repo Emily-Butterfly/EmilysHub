@@ -39,7 +39,7 @@ data class CardRow(
     val card: Card,
     val topic: Topic?,
     val stuck: Boolean = false,
-    val subquestions: List<CardPrompt> = CardPrompt.initialFor(card.id, card.bothWays),
+    val subquestions: List<CardPrompt> = CardPrompt.initialFor(card.id, card),
 ) {
     /** The day the next of its Teilfragen is due, none while all are new. */
     val nextDue: LocalDate? get() = CardWithPrompts(card, subquestions).nextDue
@@ -58,7 +58,7 @@ data class CardRow(
      */
     fun matches(query: String, roots: Boolean = false): Boolean {
         val words = InputText.searchable(InputText.singleLine(query)).split(' ').filter(String::isNotEmpty)
-        val fields = listOf(card.front, card.back, card.transcription, card.note, card.example) + listOfNotNull(card.root.takeIf { roots })
+        val fields = listOf(card.front, card.displayFront, card.back, card.transcription, card.note, card.example) + listOfNotNull(card.root.takeIf { roots })
         val text = InputText.searchable(fields.joinToString(" "))
         return words.all { it in text || (roots && Roots.finds(it, card.root)) }
     }
@@ -340,6 +340,7 @@ class Flashcards(
                     Answering(
                         it.typedAnswers, Language.keyboardLocale(it.name), it.vowelMarksHidden,
                         listening = it.listening, voice = it.voice, slowerPercent = Listening.slower(it.slowerPercent),
+                        listeningTarget = it.listeningTarget, listeningStrictMarks = it.listeningStrictMarks,
                     )
                 } ?: Answering()
             }.distinctUntilChanged(),
@@ -351,6 +352,13 @@ class Flashcards(
 
     /** The rate "Langsamer" reads the cards of the language [languageId] at in the Hör-Abfrage, in percent (#175), as [Listening.slower] has it. */
     suspend fun setSlowerPercent(languageId: Long, percent: Int) = write { languages.setSlowerPercent(languageId, Listening.slower(percent)) }
+
+    /**
+     * Whether the Hör-Abfrage of [languageId] asks for the heard target language typed ([target]) instead of the
+     * German meaning, and whether vowel marks & Shadda count strictly ([strictMarks]) when doing so (#203).
+     */
+    suspend fun setListeningInput(languageId: Long, target: Boolean, strictMarks: Boolean = false) =
+        write { languages.setListeningInput(languageId, target, if (target) strictMarks else false) }
 
     /** When the practice of the language [languageId] asks its side without its vowel marks (#154, #174). */
     suspend fun setVowelMarksHidden(languageId: Long, hidden: VowelMarksHidden) = write { languages.setVowelMarksHidden(languageId, hidden) }
@@ -387,7 +395,7 @@ class Flashcards(
             val byId = own.associateBy { it.id }
             val stuck = Stuck.cards(reviews)
             CardsTab(
-                cards = cards.sortedWith(compareBy(InputText.byName) { it.card.front }).map {
+                cards = cards.sortedWith(compareBy(InputText.byName) { it.card.displayFront }).map {
                     CardRow(it.card, it.card.topicId?.let(byId::get), it.id in stuck, it.subquestions)
                 },
                 topics = own.sortedWith(compareBy(InputText.byName) { it.name }),
@@ -510,17 +518,37 @@ class Flashcards(
             val clean = draft.cleaned()
             val problems = problemsOf(saved.languageId, clean, except = id)
             if (problems.isNotEmpty()) return@withTransaction Saving.Refused(problems)
+            val updated = clean.applyTo(saved)
             database().watchingGoals(today) { watch ->
                 watchGoalsOf(saved.languageId, watch)
-                dao.update(clean.applyTo(saved))
-                if (saved.bothWays && !clean.bothWays) {
-                    dao.deletePrompt(id, CardPrompt.BACK)
-                    dao.deleteReverseReviews(id)
-                } else if (!saved.bothWays && clean.bothWays) {
-                    dao.insertPrompt(CardPrompt(cardId = id, promptKey = CardPrompt.BACK, position = 1))
-                }
+                dao.update(updated)
+                syncPrompts(id, saved, updated)
             }
             Saving.Saved(id)
+        }
+    }
+
+    /** Reconciles `card_prompts` for card [cardId] from [oldCard] to [newCard], preserving FSRS plans on kept keys. */
+    private suspend fun syncPrompts(cardId: Long, oldCard: Card, newCard: Card) {
+        val desired = CardPrompt.initialFor(cardId, newCard)
+        val desiredByKey = desired.associateBy { it.promptKey }
+        val existing = dao.promptsOf(cardId)
+        val existingByKey = existing.associateBy { it.promptKey }
+        for (prompt in existing) {
+            if (prompt.promptKey !in desiredByKey) {
+                dao.deletePrompt(cardId, prompt.promptKey)
+                if (prompt.promptKey == CardPrompt.BACK && oldCard.kind == CardKind.Vocab) {
+                    dao.deleteReverseReviews(cardId)
+                }
+            }
+        }
+        for (target in desired) {
+            val current = existingByKey[target.promptKey]
+            if (current == null) {
+                dao.insertPrompt(target)
+            } else if (current.position != target.position) {
+                dao.updatePrompt(current.copy(position = target.position))
+            }
         }
     }
 
@@ -676,7 +704,17 @@ class Flashcards(
             }
             val added = plan.added.filter { it.entry !in leftOut }
             added.forEach { vocab ->
-                val draft = CardDraft(vocab.front, vocab.back, note = vocab.note, topicId = topicOf(vocab.topic), bothWays = bothWays, root = vocab.root)
+                val draft = CardDraft(
+                    front = vocab.front,
+                    back = vocab.back,
+                    note = vocab.note,
+                    topicId = topicOf(vocab.topic),
+                    bothWays = if (vocab.kind == CardKind.Cloze) false else bothWays,
+                    root = vocab.root,
+                    kind = vocab.kind,
+                    strictMarks = vocab.strictMarks,
+                    answerChips = vocab.answerChips,
+                )
                 val id = dao.insert(draft.applyTo(Card(languageId = languageId, front = "", back = "")).copy(vocabKey = vocab.key))
                 addedPairs += id to vocab
             }
@@ -684,16 +722,22 @@ class Flashcards(
                 val vocab = change.vocab
                 val card = change.card
                 fun changed(field: VocabField, old: String) = change.fields.find { it.field == field }?.new ?: old
-                dao.update(
-                    card.copy(
-                        front = vocab.front,
-                        back = vocab.back,
-                        note = changed(VocabField.Note, card.note),
-                        topicId = topicOf(vocab.topic) ?: card.topicId,
-                        vocabKey = vocab.key,
-                        root = changed(VocabField.Root, card.root),
-                    ),
+                val updated = card.copy(
+                    front = vocab.front,
+                    back = vocab.back,
+                    note = changed(VocabField.Note, card.note),
+                    topicId = topicOf(vocab.topic) ?: card.topicId,
+                    vocabKey = vocab.key,
+                    root = changed(VocabField.Root, card.root),
+                    kind = vocab.kind,
+                    bothWays = if (vocab.kind == CardKind.Cloze) false else card.bothWays,
+                    strictMarks = if (vocab.kind == CardKind.Cloze) vocab.strictMarks else card.strictMarks,
+                    answerChips = if (vocab.kind == CardKind.Cloze) vocab.answerChips else card.answerChips,
                 )
+                dao.update(updated)
+                if (card.kind != updated.kind || updated.kind == CardKind.Cloze) {
+                    syncPrompts(card.id, card, updated)
+                }
                 changedPairs += card.id to change
             }
             // A file with roots has them shown (#172), also once "Wurzeln" was turned off by hand.
@@ -907,7 +951,8 @@ class Flashcards(
 /**
  * How a language asks its cards: [typed], the answer is typed rather than uncovered, with a keyboard in [locale] where
  * known (#153); [vowelMarksHidden], when its side is asked without its vowel marks (#154, #174); [listening], the
- * Hör-Abfrage chosen, with the language's [voice] (#157) and its rate "Langsamer" in percent ([slowerPercent], #175).
+ * Hör-Abfrage chosen, with the language's [voice] (#157) and its rate "Langsamer" in percent ([slowerPercent], #175),
+ * optionally typing the heard target language ([listeningTarget]) with strict vowel marks & Shadda ([listeningStrictMarks], #203).
  */
 data class Answering(
     val typed: Boolean = false,
@@ -916,5 +961,7 @@ data class Answering(
     val listening: Boolean = false,
     val voice: String? = null,
     val slowerPercent: Int = Listening.SLOWER_DEFAULT,
+    val listeningTarget: Boolean = false,
+    val listeningStrictMarks: Boolean = false,
 )
 

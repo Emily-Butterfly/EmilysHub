@@ -1635,6 +1635,42 @@ class HubDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun `version 75 moves to version 76 gaining grammar cloze card fields and listening target options`() {
+        createAtVersion(75) { db ->
+            db.execSQL("INSERT INTO `languages` (`id`, `name`) VALUES (1, 'Arabisch')")
+            db.execSQL("INSERT INTO `cards` (`id`, `language_id`, `front`, `back`) VALUES (7, 1, 'كِتَاب', 'Buch')")
+            db.execSQL("INSERT INTO `card_prompts` (`card_id`, `prompt_key`, `position`) VALUES (7, 'front', 0)")
+        }
+
+        withMigratedDatabase { database ->
+            val language = checkNotNull(database.languages().language(1))
+            assertEquals(false, language.listeningTarget)
+            assertEquals(false, language.listeningStrictMarks)
+
+            val existing = checkNotNull(database.cards().card(7))
+            assertEquals(de.emilyshub.languages.CardKind.Vocab, existing.kind)
+            assertEquals(false, existing.strictMarks)
+            assertEquals("", existing.answerChips)
+
+            val clozeId = database.cards().insert(
+                Card(
+                    languageId = 1,
+                    front = "قَرَأَ الطَّالِبُ {{c1::الكِتَابَ}} فِي {{c2::البَيْتِ}}",
+                    back = "Akkusativ nach Verb, Genitiv nach Präposition",
+                    kind = de.emilyshub.languages.CardKind.Cloze,
+                    strictMarks = true,
+                    answerChips = "-u / -a / -i",
+                ),
+            )
+            val cloze = checkNotNull(database.cards().cardWithPrompts(clozeId))
+            assertEquals(de.emilyshub.languages.CardKind.Cloze, cloze.card.kind)
+            assertEquals(true, cloze.card.strictMarks)
+            assertEquals("-u / -a / -i", cloze.card.answerChips)
+            assertEquals(listOf("c1", "c2"), cloze.subquestions.map { it.promptKey })
+        }
+    }
+
     /** Every to-do, open or ticked off, with its checklist, tags and places. */
     private suspend fun HubDatabase.allTodos(): List<TodoWithDetails> = todos().observeOpenOrDoneSince(Instant.EPOCH).first()
 
