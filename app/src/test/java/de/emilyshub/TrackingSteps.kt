@@ -18,7 +18,7 @@ const val TRACKING_PASSWORD = "tracking-geheim"
 /** Opens Tracking: under "Sonstiges" in the bottom bar, then "Tracking" in its list. */
 fun ComposeTestRule.openTracking() {
     onNode(isSelectable() and hasText("Sonstiges")).performClick()
-    onNode(hasText("Tracking") and hasClickAction()).performClick()
+    onNode(hasText("Tracking") and hasClickAction()).performScrollTo().performClick()
 }
 
 /** Sets the Tracking password on first opening, the warning confirmed, and the fingerprint switched on if [withFingerprint]. */
