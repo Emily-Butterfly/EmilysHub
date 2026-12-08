@@ -315,8 +315,7 @@ fun CardEditorScreen(
                 )
             }
             val isCloze = draft.kind == CardKind.Cloze
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.card_kind), style = MaterialTheme.typography.titleSmall)
+            if (cardId == null) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ChoiceChip(stringResource(R.string.card_kind_vocab), chosen = !isCloze) {
                         if (isCloze) change(draft.copy(kind = CardKind.Vocab))

@@ -1587,7 +1587,6 @@
     <string name="card_front_taken">Diese Karte gibt es schon.</string>
     <string name="card_back_missing">Die Rückseite fehlt.</string>
     <string name="card_topic_gone">Das Thema gibt es nicht mehr.</string>
-    <string name="card_kind">Kartenart</string>
     <string name="card_kind_vocab">Vokabel</string>
     <string name="card_kind_cloze">Lückentext</string>
     <string name="card_cloze_front">Lückentext (z. B. {{c1::Antwort}})</string>
