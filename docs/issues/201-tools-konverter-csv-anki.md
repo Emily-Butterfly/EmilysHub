@@ -13,6 +13,6 @@ Stellt zwei rein deterministische, abhängigkeitsfreie Python-3-Werkzeuge bereit
 
 ## Akzeptanzkriterien
 
-- [ ] Der CSV-Konverter liest UTF-8-CSV/TSV-Vorlagen (für Lückentexte sowie vorbereitete Vorlagen für Reihenfolgen, Tabellen, Regelkreise und Screening), verlangt stabile ids, prüft Pflichtfelder, Längen sowie Quelle und Stand (mit Warnung bei fehlender Quelle) und schreibt eine gültige Lerndatei ohne inhaltliche Textänderung.
-- [ ] Der Anki-Konverter liest .apkg-Archive rein mit Python-Standardbibliothek (ZIP + SQLite), bildet jede Karte über Ankis unveränderliche Notiz-GUID als stabilen Schlüssel ab, übernimmt Cloze-Syntax 1:1 und bewahrt stabile Teilfragen-Schlüssel bei späteren Deck-Updates.
-- [ ] Beide Werkzeuge nutzen ausschließlich die Python-Standardbibliothek (keine Drittpakete), weisen ungültige/manipulierte Eingaben sauber mit klarer Fehlermeldung ab und enthalten vollständige Python-unittest-Suites mit echten Minimal-Fixtures inkl. Update-Stabilitätstests.
+- [x] Der CSV-Konverter liest UTF-8-CSV/TSV-Vorlagen (für Lückentexte sowie vorbereitete Vorlagen für Reihenfolgen, Tabellen, Regelkreise und Screening), verlangt stabile ids, prüft Pflichtfelder, Längen sowie Quelle und Stand (mit Warnung bei fehlender Quelle) und schreibt eine gültige Lerndatei ohne inhaltliche Textänderung.
+- [x] Der Anki-Konverter liest .apkg-Archive rein mit Python-Standardbibliothek (ZIP + SQLite), bildet jede Karte über Ankis unveränderliche Notiz-GUID als stabilen Schlüssel ab, übernimmt Cloze-Syntax 1:1 und bewahrt stabile Teilfragen-Schlüssel bei späteren Deck-Updates.
+- [x] Beide Werkzeuge nutzen ausschließlich die Python-Standardbibliothek (keine Drittpakete), weisen ungültige/manipulierte Eingaben sauber mit klarer Fehlermeldung ab und enthalten vollständige Python-unittest-Suites mit echten Minimal-Fixtures inkl. Update-Stabilitätstests.
