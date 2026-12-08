@@ -16,6 +16,7 @@ import androidx.compose.material.icons.materialIcon
 import androidx.compose.material.icons.materialPath
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -58,6 +59,8 @@ import de.emilyshub.learningcore.LearningRandom
 import de.emilyshub.learningcore.Rating
 import de.emilyshub.learningcore.RoundOptions
 import de.emilyshub.learningcore.RoundSession
+import de.emilyshub.learningcore.SequenceEvaluation
+import de.emilyshub.learningcore.SequenceEvaluator
 import de.emilyshub.learningcore.generator.MiniSeriesSession
 import de.emilyshub.ui.launchNow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -88,6 +91,8 @@ fun LearningPracticeScreen(
     var revealed by rememberSaveable(session.step) { mutableStateOf(false) }
     var typed by rememberSaveable(session.step) { mutableStateOf("") }
     var typedMatches by rememberSaveable(session.step) { mutableStateOf<Boolean?>(null) }
+    var sequenceSelectedIds by rememberSaveable(session.step) { mutableStateOf(emptyList<Int>()) }
+    var sequenceEvaluation by rememberSaveable(session.step) { mutableStateOf<SequenceEvaluation?>(null) }
 
     val today by remember(day) { day.dates() }.collectAsState(initial = day.today())
     val roundData by remember(learning, day, subjectId, selection, session.round.asked) {
@@ -138,7 +143,7 @@ fun LearningPracticeScreen(
                 },
                 actions = {
                     if (shown != null && !shown.isGenerator) {
-                        if (!shown.isImageOcclusion) {
+                        if (!shown.isImageOcclusion && !shown.isSequence) {
                             TextButton(onClick = { typingMode = !typingMode }) {
                                 Text(
                                     stringResource(
@@ -254,6 +259,10 @@ fun LearningPracticeScreen(
             }
             else -> {
                 val intervals = remember(shown.subquestion, today) { shown.subquestion.plan.intervals(today) }
+                val sequenceCard = shown.sequenceCard
+                val shuffledSequence = remember(session.step, shown.key, sequenceCard) {
+                    sequenceCard?.shuffled(random).orEmpty()
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -267,7 +276,56 @@ fun LearningPracticeScreen(
                             Modifier.padding(20.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            if (shown.isImageOcclusion) {
+                            if (shown.isSequence && sequenceCard != null) {
+                                if (sequenceCard.prompt.isNotBlank()) {
+                                    Text(
+                                        text = sequenceCard.prompt,
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                }
+                                SequenceOrderBoard(
+                                    shuffledItems = shuffledSequence,
+                                    selectedIds = sequenceSelectedIds,
+                                    evaluation = sequenceEvaluation,
+                                    expectedSteps = sequenceCard.steps,
+                                    onTapAvailable = { item ->
+                                        if (item.id !in sequenceSelectedIds) {
+                                            sequenceSelectedIds = sequenceSelectedIds + item.id
+                                        }
+                                    },
+                                    onTapSelected = { id ->
+                                        sequenceSelectedIds = sequenceSelectedIds.filterNot { it == id }
+                                    },
+                                    onMoveSelected = { from, to ->
+                                        if (from in sequenceSelectedIds.indices && to in sequenceSelectedIds.indices) {
+                                            sequenceSelectedIds = sequenceSelectedIds.toMutableList().also {
+                                                val moved = it.removeAt(from)
+                                                it.add(to, moved)
+                                            }
+                                        }
+                                    },
+                                    onReset = { sequenceSelectedIds = emptyList() },
+                                )
+                                if (revealed) {
+                                    if (shown.card.note.isNotEmpty()) {
+                                        Text(
+                                            text = shown.card.note,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    val provenance = listOf(shown.card.source, shown.card.edition)
+                                        .filter { it.isNotEmpty() }
+                                        .joinToString(" · ")
+                                    if (provenance.isNotEmpty()) {
+                                        Text(
+                                            text = provenance,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            } else if (shown.isImageOcclusion) {
                                 if (shown.card.text.isNotBlank()) {
                                     Text(
                                         text = shown.card.text,
@@ -376,7 +434,34 @@ fun LearningPracticeScreen(
                     }
 
                     if (!revealed) {
-                        if (typingMode && !shown.isImageOcclusion) {
+                        if (shown.isSequence && sequenceCard != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        sequenceEvaluation = SequenceEvaluator.evaluate(sequenceCard.steps, emptyList<String>())
+                                        revealed = true
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(stringResource(R.string.learning_practice_reveal))
+                                }
+                                Button(
+                                    onClick = {
+                                        val byId = shuffledSequence.associateBy { it.id }
+                                        val selectedItems = sequenceSelectedIds.mapNotNull { byId[it] }
+                                        sequenceEvaluation = SequenceEvaluator.evaluate(sequenceCard.steps, selectedItems)
+                                        revealed = true
+                                    },
+                                    enabled = sequenceSelectedIds.size == sequenceCard.steps.size,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(stringResource(R.string.learning_practice_check))
+                                }
+                            }
+                        } else if (typingMode && !shown.isImageOcclusion) {
                             OutlinedTextField(
                                 value = typed,
                                 onValueChange = { typed = it },
@@ -402,6 +487,7 @@ fun LearningPracticeScreen(
                             }
                         }
                     } else {
+                        val suggestedRating = sequenceEvaluation?.suggestedRating
                         Spacer(Modifier.weight(1f, fill = false))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -411,6 +497,8 @@ fun LearningPracticeScreen(
                                 label = stringResource(R.string.learning_rating_again),
                                 days = intervals[Rating.Again] ?: 1,
                                 enabled = session.idle,
+                                suggested = suggestedRating == Rating.Again,
+                                isAgain = true,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
                                     session = session.answering(shown)
@@ -424,6 +512,7 @@ fun LearningPracticeScreen(
                                 label = stringResource(R.string.learning_rating_hard),
                                 days = intervals[Rating.Hard] ?: 1,
                                 enabled = session.idle,
+                                suggested = suggestedRating == Rating.Hard,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
                                     session = session.answering(shown)
@@ -437,6 +526,7 @@ fun LearningPracticeScreen(
                                 label = stringResource(R.string.learning_rating_good),
                                 days = intervals[Rating.Good] ?: 1,
                                 enabled = session.idle,
+                                suggested = suggestedRating == Rating.Good,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
                                     session = session.answering(shown)
@@ -450,6 +540,7 @@ fun LearningPracticeScreen(
                                 label = stringResource(R.string.learning_rating_easy),
                                 days = intervals[Rating.Easy] ?: 1,
                                 enabled = session.idle,
+                                suggested = suggestedRating == Rating.Easy,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
                                     session = session.answering(shown)
@@ -473,11 +564,25 @@ private fun RatingButton(
     days: Int,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    suggested: Boolean = false,
+    isAgain: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val colors = when {
+        suggested && isAgain -> ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.error,
+            contentColor = MaterialTheme.colorScheme.onError,
+        )
+        suggested -> ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+        )
+        else -> ButtonDefaults.filledTonalButtonColors()
+    }
     FilledTonalButton(
         onClick = onClick,
         enabled = enabled,
+        colors = colors,
         modifier = modifier,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

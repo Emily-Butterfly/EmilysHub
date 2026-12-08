@@ -969,8 +969,14 @@ private fun CardsTab(
         } else {
             items(filtered, key = { it.card.id }) { summary ->
                 val isGenerator = summary.card.kind == de.emilyshub.learning.LearningCard.KIND_GENERATOR
-                val preview = remember(summary.card.text, isGenerator) {
-                    if (isGenerator) summary.card.text else ClozeText.parse(summary.card.text).plainText
+                val isSequence = summary.card.kind == de.emilyshub.learning.LearningCard.KIND_SEQUENCE
+                val preview = remember(summary.card.text, isGenerator, isSequence) {
+                    when {
+                        isGenerator -> summary.card.text
+                        isSequence -> de.emilyshub.learningcore.SequenceCard.parse(summary.card.text)?.plainText
+                            ?: summary.card.text
+                        else -> ClozeText.parse(summary.card.text).plainText
+                    }
                 }
                 ElevatedCard(
                     modifier = Modifier

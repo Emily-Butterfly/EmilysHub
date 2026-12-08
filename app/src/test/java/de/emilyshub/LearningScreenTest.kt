@@ -78,14 +78,14 @@ class LearningScreenTest {
             // Switch to Karten tab and create 2 cards using "Speichern und neue".
             compose.onNodeWithText("Karten").performClick()
             compose.onNodeWithContentDescription("Karte anlegen").performClick()
-            compose.onNodeWithText("Lückentext", substring = true)
+            compose.onNode(hasSetTextAction() and hasText("Lückentext", substring = true))
                 .performTextInput("Der normale pH liegt bei {{c1::7,35–7,45}} und pCO2 bei {{c2::35–45 mmHg}}.")
             compose.onNodeWithText("Quelle", substring = true).performScrollTo().performTextInput("Silbernagl")
             compose.onNodeWithText("Stand", substring = true).performScrollTo().performTextInput("2024")
             compose.onNodeWithText("Speichern und neue").performScrollTo().performClick()
 
             // Second card saved directly.
-            compose.onNodeWithText("Lückentext", substring = true)
+            compose.onNode(hasSetTextAction() and hasText("Lückentext", substring = true))
                 .performScrollTo()
                 .performTextInput("Die {{c1::Alveolen}} sind Ort des Gasaustauschs.")
             compose.onNodeWithText("Speichern").performScrollTo().performClick()
@@ -501,6 +501,45 @@ class LearningScreenTest {
 
             compose.onNodeWithTag("learning_occlusion_revealed").assertIsDisplayed()
             compose.onNodeWithText("Aorta").assertIsDisplayed()
+            compose.onNodeWithText("Gut").performScrollTo().performClick()
+            compose.onNodeWithText("Runde geschafft").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `sequence card can be created in editor and practised deterministically with tap-to-order and suggested rating`() {
+        app.learningRandom = de.emilyshub.learningcore.LearningRandom.seeded(7L)
+        runBlocking {
+            app.learning.createSubject("Physiologie")
+        }
+
+        launchApp().use {
+            openLearning()
+            compose.onNodeWithText("Physiologie").performClick()
+            compose.onNodeWithText("Karten").performClick()
+            compose.onNodeWithContentDescription("Karte anlegen").performClick()
+
+            // Switch editor to Reihenfolge and enter 3 ordered steps.
+            compose.onNodeWithText("Reihenfolge").performClick()
+            compose.onNodeWithText("Titel oder Fragestellung (optional)").performTextInput("Erregungsleitung")
+            compose.onNodeWithText("Schritt 1").performTextInput("Sinusknoten")
+            compose.onNodeWithText("Schritt 2").performTextInput("AV-Knoten")
+            compose.onNodeWithText("Schritt hinzufügen").performScrollTo().performClick()
+            compose.onNodeWithText("Schritt 3").performScrollTo().performTextInput("His-Bündel")
+            compose.onNodeWithText("Speichern").performScrollTo().performClick()
+
+            // Card preview renders human-readable sequence instead of raw JSON.
+            compose.onNode(hasText("Sinusknoten → AV-Knoten → His-Bündel", substring = true)).assertIsDisplayed()
+
+            // Start practice round and tap steps in exact order.
+            compose.onNodeWithText("Üben").performClick()
+            compose.onNodeWithText("Erregungsleitung").assertIsDisplayed()
+            compose.onNodeWithText("Sinusknoten").performScrollTo().performClick()
+            compose.onNodeWithText("AV-Knoten").performScrollTo().performClick()
+            compose.onNodeWithText("His-Bündel").performScrollTo().performClick()
+            compose.onNodeWithText("Prüfen").performScrollTo().performClick()
+
+            compose.onNodeWithText("Alles richtig – Vorschlag: Gut").assertIsDisplayed()
             compose.onNodeWithText("Gut").performScrollTo().performClick()
             compose.onNodeWithText("Runde geschafft").assertIsDisplayed()
         }

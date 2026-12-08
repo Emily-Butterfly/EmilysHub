@@ -1581,6 +1581,8 @@
     <string name="card_root_family_label">Gleiche Wurzel:</string>
     <string name="practice_root">Wurzel %1$s</string>
     <string name="card_example_not_found">Die Vorderseite steht so nicht im Satz; er wird erst nach dem Aufdecken gezeigt.</string>
+    <string name="card_order_example">Satzbau üben (Reihenfolge)</string>
+    <string name="card_order_example_hint">Mischt die Wörter des Beispielsatzes als leichte Teilfrage.</string>
     <string name="card_topic">Thema</string>
     <string name="card_topic_none">Ohne Thema</string>
     <string name="card_front_missing">Die Vorderseite fehlt.</string>
@@ -1685,6 +1687,7 @@
     <string name="practice_typed_wrong">falsch</string>
     <string name="practice_suggested">vorgeschlagen</string>
     <string name="practice_reverse">Rückrichtung</string>
+    <string name="practice_order_mark">Satzbau</string>
     <string name="practice_again">Nochmal</string>
     <string name="practice_hard">Schwer</string>
     <string name="practice_good">Gut</string>
@@ -2668,6 +2671,20 @@
     <string name="learning_card_edition_label">Stand (optional)</string>
     <string name="learning_card_topic_label">Thema (optional)</string>
     <string name="learning_card_no_cloze">Mindestens eine Lücke wie {{c1::Antwort}} ist nötig.</string>
+    <string name="learning_card_kind_cloze">Lückentext</string>
+    <string name="learning_card_kind_sequence">Reihenfolge</string>
+    <string name="learning_sequence_prompt_label">Titel oder Fragestellung (optional)</string>
+    <string name="learning_sequence_step_label">Schritt %1$d</string>
+    <string name="learning_sequence_add_step">Schritt hinzufügen</string>
+    <string name="learning_sequence_move_up">Nach oben</string>
+    <string name="learning_sequence_move_down">Nach unten</string>
+    <string name="learning_sequence_remove_step">Schritt entfernen</string>
+    <string name="learning_card_too_few_steps">Mindestens zwei Schritte sind nötig.</string>
+    <string name="sequence_reset">Zurücksetzen</string>
+    <string name="sequence_verdict_all_right">Alles richtig – Vorschlag: Gut</string>
+    <string name="sequence_verdict_single_swap">Ein Vertauschen – Vorschlag: Schwer</string>
+    <string name="sequence_verdict_more_errors">Mehrere Fehler – Vorschlag: Nochmal</string>
+    <string name="sequence_correct_order_title">Richtige Reihenfolge</string>
     <string name="learning_card_too_long">Eingabe überschreitet die Feldgrenze.</string>
     <string name="learning_card_duplicate_hint">Hinweis: Eine Karte mit identischem Text gibt es in diesem Fach bereits.</string>
     <string name="learning_card_save">Speichern</string>

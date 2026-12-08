@@ -30,6 +30,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -68,6 +69,7 @@ import de.emilyshub.languages.CardProblem
 import de.emilyshub.languages.ExampleSentence
 import de.emilyshub.languages.Flashcards
 import de.emilyshub.learning.ClozeText
+import de.emilyshub.learningcore.SequenceCard
 import de.emilyshub.speech.Speech
 import de.emilyshub.ui.ChoiceChip
 import de.emilyshub.ui.DirectedBy
@@ -153,13 +155,14 @@ fun CardEditorScreen(
     val language = languageId
     if (language == null || (cardId != null && original == null)) {
         LaunchedEffect(cardId) {
-            val saved = flashcards.card(checkNotNull(cardId))
-            if (saved == null) {
+            val savedWithPrompts = flashcards.cardWithPrompts(checkNotNull(cardId))
+            if (savedWithPrompts == null) {
                 onClose()
             } else {
-                draft = CardDraft.of(saved)
+                val saved = savedWithPrompts.card
+                draft = CardDraft.of(savedWithPrompts)
                 original = draft
-                reverseAsked = flashcards.reverseAsked(saved.id)
+                reverseAsked = savedWithPrompts.reverseAsked
                 stuck = flashcards.stuck(saved.id)
                 languageId = saved.languageId
             }
@@ -491,6 +494,30 @@ fun CardEditorScreen(
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+            if (SequenceCard.canBuildFromSentence(clean.example)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = draft.orderExample,
+                            role = Role.Switch,
+                            onValueChange = { change(draft.copy(orderExample = it)) },
+                        )
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(stringResource(R.string.card_order_example), style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            stringResource(R.string.card_order_example_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = draft.orderExample, onCheckedChange = null)
+                }
             }
             if (topics.isNotEmpty() || draft.topicId != null) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

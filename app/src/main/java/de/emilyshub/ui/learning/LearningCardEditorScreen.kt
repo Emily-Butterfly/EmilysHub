@@ -13,7 +13,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -21,6 +24,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -46,10 +51,12 @@ import de.emilyshub.R
 import de.emilyshub.learning.CardSaveResult
 import de.emilyshub.learning.ClozeText
 import de.emilyshub.learning.Learning
+import de.emilyshub.learning.LearningCard
 import de.emilyshub.learning.LearningCardDraft
 import de.emilyshub.learning.LearningImageImportResult
 import de.emilyshub.learning.LearningImageStorage
 import de.emilyshub.learning.OcclusionGeometry
+import de.emilyshub.learningcore.SequenceCard
 import de.emilyshub.ui.launchNow
 import java.io.Serializable
 
@@ -83,6 +90,8 @@ fun LearningCardEditorScreen(
     var topicId by rememberSaveable(target) {
         mutableStateOf((target as? LearningCardEditorTarget.New)?.topicId)
     }
+    var cardKind by rememberSaveable(target) { mutableStateOf(LearningCard.KIND_CLOZE) }
+    var sequenceSteps by rememberSaveable(target) { mutableStateOf(listOf("", "")) }
     var text by rememberSaveable(target) {
         mutableStateOf((target as? LearningCardEditorTarget.New)?.initialText.orEmpty())
     }
@@ -103,6 +112,7 @@ fun LearningCardEditorScreen(
     var deleteConfirm by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
+    val isSequence = cardKind == LearningCard.KIND_SEQUENCE
     val occlusions = remember(occlusionJson) { OcclusionGeometry.decode(occlusionJson) }
     val imageStorage by remember(learning) { learning.observeImageStorage() }
         .collectAsState(initial = LearningImageStorage(count = 0, totalBytes = 0L))
@@ -151,7 +161,15 @@ fun LearningCardEditorScreen(
             }
             subjectId = existing.subjectId
             topicId = existing.topicId
-            text = existing.text
+            if (existing.kind == LearningCard.KIND_SEQUENCE) {
+                cardKind = LearningCard.KIND_SEQUENCE
+                val parsedSeq = SequenceCard.parse(existing.text)
+                text = parsedSeq?.prompt.orEmpty()
+                sequenceSteps = parsedSeq?.steps?.takeIf { it.size >= SequenceCard.MIN_STEPS } ?: listOf("", "")
+            } else {
+                cardKind = LearningCard.KIND_CLOZE
+                text = existing.text
+            }
             note = existing.note
             source = existing.source
             edition = existing.edition
@@ -168,15 +186,15 @@ fun LearningCardEditorScreen(
     }.collectAsState(initial = emptyList())
     val keywords by remember(learning) { learning.observeKeywords() }.collectAsState(initial = emptyList())
 
-    val parsed = remember(text) { ClozeText.parse(text) }
-    val detectedSubquestionCount = if (imageId != null && occlusions.isNotEmpty()) {
-        OcclusionGeometry.groups(occlusions).size
-    } else {
-        parsed.groups.size
+    val parsed = remember(text, isSequence) { if (isSequence) ClozeText.parse("") else ClozeText.parse(text) }
+    val detectedSubquestionCount = when {
+        isSequence -> if (sequenceSteps.count { it.isNotBlank() } >= SequenceCard.MIN_STEPS) 1 else 0
+        imageId != null && occlusions.isNotEmpty() -> OcclusionGeometry.groups(occlusions).size
+        else -> parsed.groups.size
     }
 
-    LaunchedEffect(currentSubjectId, text) {
-        duplicateHint = if (currentSubjectId != null && parsed.groups.isNotEmpty()) {
+    LaunchedEffect(currentSubjectId, text, isSequence) {
+        duplicateHint = if (!isSequence && currentSubjectId != null && parsed.groups.isNotEmpty()) {
             learning.hasDuplicateText(
                 subjectId = currentSubjectId,
                 text = text,
@@ -200,14 +218,17 @@ fun LearningCardEditorScreen(
                     source = source,
                     edition = edition,
                     keywordIds = selectedKeywordIds,
-                    imageId = imageId,
-                    occlusions = occlusions,
+                    imageId = if (isSequence) null else imageId,
+                    occlusions = if (isSequence) emptyList() else occlusions,
+                    kind = cardKind,
+                    sequenceSteps = if (isSequence) sequenceSteps else emptyList(),
                 ),
             )
             when (result) {
                 is CardSaveResult.Saved -> {
                     if (andNew) {
                         text = ""
+                        sequenceSteps = listOf("", "")
                         note = ""
                         imageId = null
                         occlusionJson = ""
@@ -218,9 +239,8 @@ fun LearningCardEditorScreen(
                         onClose()
                     }
                 }
-                CardSaveResult.NoCloze,
-                CardSaveResult.TooFewSteps,
-                -> error = R.string.learning_card_no_cloze
+                CardSaveResult.NoCloze -> error = R.string.learning_card_no_cloze
+                CardSaveResult.TooFewSteps -> error = R.string.learning_card_too_few_steps
                 CardSaveResult.TextTooLong,
                 CardSaveResult.NoteTooLong,
                 CardSaveResult.SourceTooLong,
@@ -263,77 +283,190 @@ fun LearningCardEditorScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = {
-                    text = it
-                    error = null
-                },
-                label = { Text(stringResource(R.string.learning_card_text_label)) },
-                minLines = 3,
-                isError = error != null,
-                supportingText = {
-                    when {
-                        error != null -> Text(stringResource(error!!))
-                        detectedSubquestionCount == 1 -> Text(stringResource(R.string.learning_card_one_subquestion_detected))
-                        detectedSubquestionCount > 1 -> Text(stringResource(R.string.learning_card_subquestions_detected, detectedSubquestionCount))
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            OutlinedButton(
-                onClick = {
-                    val next = ClozeText.nextClozeNumber(text)
-                    val prefix = if (text.isEmpty() || text.endsWith(" ") || text.endsWith("\n")) "" else " "
-                    text = "$text$prefix{{c$next::}}"
-                },
-            ) {
-                Text(stringResource(R.string.learning_card_insert_cloze))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = !isSequence,
+                    onClick = {
+                        cardKind = LearningCard.KIND_CLOZE
+                        error = null
+                    },
+                    label = { Text(stringResource(R.string.learning_card_kind_cloze)) },
+                )
+                FilterChip(
+                    selected = isSequence,
+                    onClick = {
+                        cardKind = LearningCard.KIND_SEQUENCE
+                        if (sequenceSteps.size < SequenceCard.MIN_STEPS) sequenceSteps = listOf("", "")
+                        error = null
+                    },
+                    label = { Text(stringResource(R.string.learning_card_kind_sequence)) },
+                )
             }
 
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.learning_image_section_title),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    LearningImageStorageBanner(storage = imageStorage)
-                    OutlinedButton(
-                        onClick = { imagePicker.launch(arrayOf("image/*")) },
-                        enabled = imageStorage.canAddMore || imageId != null,
+            if (isSequence) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = {
+                        text = it
+                        error = null
+                    },
+                    label = { Text(stringResource(R.string.learning_sequence_prompt_label)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                sequenceSteps.forEachIndexed { index, stepValue ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Text(stringResource(R.string.learning_image_pick))
-                    }
-                    imageMessage?.let { msgRes ->
-                        Text(
-                            text = stringResource(msgRes),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (imageMessageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    val currentImageId = imageId
-                    if (currentImageId != null) {
-                        LearningImageOcclusionEditor(
-                            learning = learning,
-                            imageId = currentImageId,
-                            rects = occlusions,
-                            onRectsChange = { updated ->
-                                occlusionJson = OcclusionGeometry.encode(updated)
+                        OutlinedTextField(
+                            value = stepValue,
+                            onValueChange = { updated ->
+                                sequenceSteps = sequenceSteps.toMutableList().also { it[index] = updated }
                                 error = null
                             },
-                            onRemoveImage = {
-                                imageId = null
-                                occlusionJson = ""
-                                imageMessage = null
-                            },
+                            label = { Text(stringResource(R.string.learning_sequence_step_label, index + 1)) },
+                            singleLine = true,
+                            isError = error != null,
+                            modifier = Modifier.weight(1f),
                         )
+                        IconButton(
+                            onClick = {
+                                if (index > 0) {
+                                    sequenceSteps = sequenceSteps.toMutableList().also {
+                                        val tmp = it[index - 1]
+                                        it[index - 1] = it[index]
+                                        it[index] = tmp
+                                    }
+                                }
+                            },
+                            enabled = index > 0,
+                        ) {
+                            Icon(
+                                Icons.Filled.KeyboardArrowUp,
+                                contentDescription = stringResource(R.string.learning_sequence_move_up),
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                if (index < sequenceSteps.lastIndex) {
+                                    sequenceSteps = sequenceSteps.toMutableList().also {
+                                        val tmp = it[index + 1]
+                                        it[index + 1] = it[index]
+                                        it[index] = tmp
+                                    }
+                                }
+                            },
+                            enabled = index < sequenceSteps.lastIndex,
+                        ) {
+                            Icon(
+                                Icons.Filled.KeyboardArrowDown,
+                                contentDescription = stringResource(R.string.learning_sequence_move_down),
+                            )
+                        }
+                        if (sequenceSteps.size > SequenceCard.MIN_STEPS) {
+                            IconButton(
+                                onClick = {
+                                    sequenceSteps = sequenceSteps.toMutableList().also { it.removeAt(index) }
+                                    error = null
+                                },
+                            ) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.learning_sequence_remove_step),
+                                )
+                            }
+                        }
+                    }
+                }
+                error?.let { errRes ->
+                    Text(
+                        text = stringResource(errRes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (sequenceSteps.size < SequenceCard.MAX_STEPS) {
+                    OutlinedButton(
+                        onClick = { sequenceSteps = sequenceSteps + "" },
+                    ) {
+                        Text(stringResource(R.string.learning_sequence_add_step))
+                    }
+                }
+            } else {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = {
+                        text = it
+                        error = null
+                    },
+                    label = { Text(stringResource(R.string.learning_card_text_label)) },
+                    minLines = 3,
+                    isError = error != null,
+                    supportingText = {
+                        when {
+                            error != null -> Text(stringResource(error!!))
+                            detectedSubquestionCount == 1 -> Text(stringResource(R.string.learning_card_one_subquestion_detected))
+                            detectedSubquestionCount > 1 -> Text(stringResource(R.string.learning_card_subquestions_detected, detectedSubquestionCount))
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                OutlinedButton(
+                    onClick = {
+                        val next = ClozeText.nextClozeNumber(text)
+                        val prefix = if (text.isEmpty() || text.endsWith(" ") || text.endsWith("\n")) "" else " "
+                        text = "$text$prefix{{c$next::}}"
+                    },
+                ) {
+                    Text(stringResource(R.string.learning_card_insert_cloze))
+                }
+
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.learning_image_section_title),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        LearningImageStorageBanner(storage = imageStorage)
+                        OutlinedButton(
+                            onClick = { imagePicker.launch(arrayOf("image/*")) },
+                            enabled = imageStorage.canAddMore || imageId != null,
+                        ) {
+                            Text(stringResource(R.string.learning_image_pick))
+                        }
+                        imageMessage?.let { msgRes ->
+                            Text(
+                                text = stringResource(msgRes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (imageMessageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        val currentImageId = imageId
+                        if (currentImageId != null) {
+                            LearningImageOcclusionEditor(
+                                learning = learning,
+                                imageId = currentImageId,
+                                rects = occlusions,
+                                onRectsChange = { updated ->
+                                    occlusionJson = OcclusionGeometry.encode(updated)
+                                    error = null
+                                },
+                                onRemoveImage = {
+                                    imageId = null
+                                    occlusionJson = ""
+                                    imageMessage = null
+                                },
+                            )
+                        }
                     }
                 }
             }

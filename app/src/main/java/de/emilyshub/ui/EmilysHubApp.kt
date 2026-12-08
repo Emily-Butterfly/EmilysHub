@@ -464,6 +464,7 @@ private fun AppShell(hub: Hub, settings: Settings, opening: Opening?, onOpened: 
                     onEditCard = { open(Destination.CardEditor(CardEditorTarget.Edit(it))) },
                     onPractiseNext = { stack = stack.replaceTop(Destination.Practice(it)) },
                     onPractiseMissed = { stack = stack.replaceTop(Destination.Practice(top.languageId, CardSelection.Missed)) },
+                    random = hub.learningRandom,
                 )
                 is Destination.AttachmentViewer -> AttachmentViewerScreen(hub.lessonFiles, top.attachment, onBack = back)
                 is Destination.ReasonEditor -> ReasonEditorScreen(hub.reasons, top.target, onClose = back, onOpenLicenses = { open(Destination.FontLicenses) })

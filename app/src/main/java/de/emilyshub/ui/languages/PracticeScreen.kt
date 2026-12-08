@@ -89,9 +89,13 @@ import de.emilyshub.languages.Rating
 import de.emilyshub.languages.RoundBalance
 import de.emilyshub.languages.TypedAnswer
 import de.emilyshub.languages.Workload
+import de.emilyshub.learningcore.LearningRandom
+import de.emilyshub.learningcore.SequenceEvaluation
+import de.emilyshub.learningcore.SequenceEvaluator
 import de.emilyshub.speech.Speech
 import de.emilyshub.ui.ChoiceChip
 import de.emilyshub.ui.DirectedBy
+import de.emilyshub.ui.learning.SequenceOrderBoard
 import de.emilyshub.ui.launchNow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flatMapLatest
@@ -134,6 +138,7 @@ fun PracticeScreen(
     onPractiseNext: (languageId: Long) -> Unit,
     selection: CardSelection? = null,
     onPractiseMissed: () -> Unit = {},
+    random: LearningRandom = LearningRandom.System,
 ) {
     val state by remember(flashcards, day, languageId, selection) {
         day.dates().flatMapLatest { today ->
@@ -348,6 +353,7 @@ fun PracticeScreen(
                         listen = cardListen,
                         autoPlayAudio = autoPlayAudio,
                         answering = howAsked,
+                        random = random,
                         onAnswer = { rating ->
                             practice = practice.answering(card)
                             scope.launchNow { practice = practice.answered(flashcards, card, rating) }
@@ -417,21 +423,24 @@ internal fun CardFace(
     answering: Answering = Answering(),
     root: String = "",
     family: List<String> = emptyList(),
+    random: LearningRandom = LearningRandom.System,
 ) {
     val card = prompt.card
+    val sequenceCard = prompt.sequenceCard
+    val isOrder = prompt.isOrder && sequenceCard != null
     // Each card starts covered, each way.
     var revealed by rememberSaveable(card.id, prompt.promptKey, prompt.lastReview) { mutableStateOf(false) }
     // Heard: its front played as it appeared, or reversed once uncovered; only once, not again on a turn.
     var heard by rememberSaveable(card.id, prompt.promptKey, prompt.lastReview) { mutableStateOf(false) }
-    val hearing = listen != null && !prompt.reverse && !prompt.isCloze && !revealed
+    val hearing = listen != null && !prompt.reverse && !prompt.isCloze && !isOrder && !revealed
     LaunchedEffect(listen != null, autoPlayAudio != null, revealed) {
         if (!heard && (!prompt.reverse || revealed)) {
             when {
-                listen != null && !prompt.isCloze -> {
+                listen != null && !prompt.isCloze && !isOrder -> {
                     heard = true
                     listen(card.displayFront, false)
                 }
-                autoPlayAudio != null -> {
+                autoPlayAudio != null && !isOrder -> {
                     heard = true
                     autoPlayAudio()
                 }
@@ -441,8 +450,13 @@ internal fun CardFace(
     // Typed, what was typed and how it compared once checked; none while not, or "Weiß nicht" pressed.
     var typed by rememberSaveable(card.id, prompt.promptKey, prompt.lastReview) { mutableStateOf("") }
     var verdict by rememberSaveable(card.id, prompt.promptKey, prompt.lastReview) { mutableStateOf<TypedAnswer?>(null) }
-    val hearingTarget = listen != null && !prompt.reverse && !prompt.isCloze && answering.listeningTarget
-    val typing = answering.typed || prompt.isCloze || hearingTarget
+    val shuffledOrder = remember(card.id, prompt.promptKey, prompt.lastReview, sequenceCard) {
+        sequenceCard?.shuffled(random).orEmpty()
+    }
+    var orderSelectedIds by rememberSaveable(card.id, prompt.promptKey, prompt.lastReview) { mutableStateOf(emptyList<Int>()) }
+    var orderEvaluation by rememberSaveable(card.id, prompt.promptKey, prompt.lastReview) { mutableStateOf<SequenceEvaluation?>(null) }
+    val hearingTarget = listen != null && !prompt.reverse && !prompt.isCloze && !isOrder && answering.listeningTarget
+    val typing = !isOrder && (answering.typed || prompt.isCloze || hearingTarget)
     val chips = remember(card.answerChips, prompt.isCloze) {
         if (prompt.isCloze) AnswerChips.parse(card.answerChips) else emptyList()
     }
@@ -469,18 +483,46 @@ internal fun CardFace(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                // Anywhere on the card uncovers it; TalkBack has the button for it. Not while the answer is to be typed.
-                .pointerInput(revealed, typing) { if (!revealed && !typing) detectTapGestures { revealed = true } }
+                // Anywhere on the card uncovers it; TalkBack has the button for it. Not while typing or ordering.
+                .pointerInput(revealed, typing, isOrder) { if (!revealed && !typing && !isOrder) detectTapGestures { revealed = true } }
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (prompt.reverse) {
+            if (isOrder) {
+                Text(stringResource(R.string.practice_order_mark), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            } else if (prompt.reverse) {
                 Text(stringResource(R.string.practice_reverse), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             } else if (prompt.isCloze) {
                 Text(stringResource(R.string.card_cloze_mark), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
-            if (hearing) {
+            if (sequenceCard != null) {
+                if (card.back.isNotBlank()) {
+                    Text(card.back, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                }
+                SequenceOrderBoard(
+                    shuffledItems = shuffledOrder,
+                    selectedIds = orderSelectedIds,
+                    evaluation = orderEvaluation,
+                    expectedSteps = sequenceCard.steps,
+                    onTapAvailable = { item ->
+                        if (item.id !in orderSelectedIds) orderSelectedIds = orderSelectedIds + item.id
+                    },
+                    onTapSelected = { id ->
+                        orderSelectedIds = orderSelectedIds.filterNot { it == id }
+                    },
+                    onMoveSelected = { from, to ->
+                        if (from in orderSelectedIds.indices && to in orderSelectedIds.indices) {
+                            orderSelectedIds = orderSelectedIds.toMutableList().also {
+                                val moved = it.removeAt(from)
+                                it.add(to, moved)
+                            }
+                        }
+                    },
+                    onReset = { orderSelectedIds = emptyList() },
+                    compactChips = true,
+                )
+            } else if (hearing) {
                 // Heard, not shown, until uncovered (#175).
                 ListenButtons(onAgain = { listen.invoke(card.displayFront, false) }, onSlower = { listen.invoke(card.displayFront, true) })
             } else {
@@ -495,7 +537,7 @@ internal fun CardFace(
                 Text(question, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 if (!prompt.reverse) readAloud?.let { ReadAloudButton(it, card.displayFront) }
             }
-            if (example != null && exampleAsHelp) ExampleLine(example, word, covered = !revealed)
+            if (!isOrder && example != null && exampleAsHelp) ExampleLine(example, word, covered = !revealed)
             if (typing && !revealed) {
                 // Asked from its back, as a grammar cloze, or in target-language listening, the target language is typed (#141, #203).
                 AnswerField(
@@ -525,8 +567,8 @@ internal fun CardFace(
                 if (prompt.isCloze && card.back.isNotEmpty()) {
                     Text(card.back, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }
-                if (prompt.reverse) readAloud?.let { ReadAloudButton(it, card.displayFront) }
-                if (example != null && !exampleAsHelp) ExampleLine(example, word, covered = false)
+                if (prompt.reverse || isOrder) readAloud?.let { ReadAloudButton(it, if (isOrder) card.example else card.displayFront) }
+                if (!isOrder && example != null && !exampleAsHelp) ExampleLine(example, word, covered = false)
                 if (card.transcription.isNotEmpty()) {
                     Text(card.transcription, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 }
@@ -556,7 +598,27 @@ internal fun CardFace(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (!revealed && typing) {
+            if (!revealed && sequenceCard != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            orderEvaluation = SequenceEvaluator.evaluate(sequenceCard.steps, emptyList<String>())
+                            revealed = true
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Text(stringResource(R.string.practice_unknown)) }
+                    Button(
+                        onClick = {
+                            val byId = shuffledOrder.associateBy { it.id }
+                            val selectedItems = orderSelectedIds.mapNotNull { byId[it] }
+                            orderEvaluation = SequenceEvaluator.evaluate(sequenceCard.steps, selectedItems)
+                            revealed = true
+                        },
+                        enabled = orderSelectedIds.size == sequenceCard.steps.size,
+                        modifier = Modifier.weight(1f),
+                    ) { Text(stringResource(R.string.practice_check)) }
+                }
+            } else if (!revealed && typing) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = unknown, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.practice_unknown)) }
                     Button(onClick = check, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.practice_check)) }
@@ -564,7 +626,7 @@ internal fun CardFace(
             } else if (!revealed) {
                 Button(onClick = { revealed = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.practice_reveal)) }
             } else {
-                val suggested = when (verdict) {
+                val suggested = orderEvaluation?.suggestedRating ?: when (verdict) {
                     TypedAnswer.Right, TypedAnswer.RightButMarks -> Rating.Good
                     TypedAnswer.WrongMarks, TypedAnswer.Wrong -> Rating.Again
                     null -> null

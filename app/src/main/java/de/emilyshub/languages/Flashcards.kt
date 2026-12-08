@@ -822,6 +822,9 @@ class Flashcards(
     /** The card [id] as it is saved; none once it is gone. */
     suspend fun card(id: Long): Card? = withContext(io) { dao.card(id) }
 
+    /** Card [id] together with its scheduled Teilfragen (#204). */
+    suspend fun cardWithPrompts(id: Long): CardWithPrompts? = withContext(io) { dao.cardWithPrompts(id) }
+
     /** Whether the card [cardId] was asked from its back already (#141, #202). */
     suspend fun reverseAsked(cardId: Long): Boolean = withContext(io) { dao.cardWithPrompts(cardId)?.reverseAsked == true }
 
