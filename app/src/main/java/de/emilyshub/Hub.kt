@@ -89,6 +89,9 @@ interface Hub {
     /** The Vokabeltrainer of Sprachen: cards planned by FSRS-6 (SPEC.md §15). */
     val flashcards: Flashcards
 
+    /** Lernen under Sonstiges: non-language subjects with Teilfragen planned by FSRS-6 (ADR 0005; #197). */
+    val learning: de.emilyshub.learning.Learning
+
     /** The phone's speech output, its voices without network only, which reads cards aloud (SPEC.md §15; #157). */
     val speech: Speech
 

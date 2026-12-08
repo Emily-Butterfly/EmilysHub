@@ -362,6 +362,10 @@ open class EmilysHubApplication : Application(), Hub {
         )
     }
 
+    final override val learning: de.emilyshub.learning.Learning by lazy {
+        de.emilyshub.learning.Learning({ database }, clock, io)
+    }
+
     final override val search: Search by lazy { Search({ database }, io) }
 
     /** Where the device is, by the WLAN connected to, the position, and the places that have them. */
