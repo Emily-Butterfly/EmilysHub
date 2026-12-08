@@ -1713,6 +1713,32 @@ class HubDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun `version 77 moves to version 78 adding learn_key and archived to lern_karten`() {
+        createAtVersion(77) { db ->
+            db.execSQL(
+                "INSERT INTO `lern_faecher` (`id`, `name`, `archived`, `new_per_day`, `created_at`) " +
+                    "VALUES (1, 'Physiologie', 0, 10, '2026-10-23T06:00:00Z')",
+            )
+            db.execSQL(
+                "INSERT INTO `lern_karten` (`id`, `subject_id`, `topic_id`, `kind`, `text`, `note`, `quelle`, `stand`, `search_text`, `created_at`) " +
+                    "VALUES (1, 1, NULL, 'cloze', 'Das HZV beträgt {{c1::5 L/min}}.', '', 'Silbernagl', '2024', 'Das HZV beträgt 5 L/min.', '2026-10-23T06:00:00Z')",
+            )
+        }
+
+        withMigratedDatabase { database ->
+            val dao = database.learning()
+            val card = checkNotNull(dao.card(1L))
+            assertEquals(null, card.learnKey)
+            assertEquals(false, card.archived)
+
+            dao.updateCard(card.copy(learnKey = "phys-hzv-01", archived = true))
+            val updated = checkNotNull(dao.card(1L))
+            assertEquals("phys-hzv-01", updated.learnKey)
+            assertEquals(true, updated.archived)
+        }
+    }
+
     /** Every to-do, open or ticked off, with its checklist, tags and places. */
     private suspend fun HubDatabase.allTodos(): List<TodoWithDetails> = todos().observeOpenOrDoneSince(Instant.EPOCH).first()
 

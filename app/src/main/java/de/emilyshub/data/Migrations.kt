@@ -1197,3 +1197,15 @@ val MIGRATION_76_77 = object : Migration(76, 77) {
         )
     }
 }
+
+/**
+ * 77 → 78: Lerndatei-Abgleich (#200): stable external key (`learn_key`) and optional explicit archiving (`archived`)
+ * on `lern_karten`.
+ */
+val MIGRATION_77_78 = object : Migration(77, 78) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `lern_karten` ADD COLUMN `learn_key` TEXT")
+        db.execSQL("ALTER TABLE `lern_karten` ADD COLUMN `archived` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_lern_karten_learn_key` ON `lern_karten` (`learn_key`)")
+    }
+}

@@ -1095,6 +1095,22 @@ class BackupsTest {
         assertEquals(made.getValue("lern_protokoll"), restored.getValue("lern_protokoll"))
     }
 
+    @Test
+    fun `a backup of version 77 restores cleanly with null learn_key and not archived`() {
+        val made = someOfEverything()
+        val file = exported()
+        val old = sealed(asOf(77, contentOf(file)), attachmentsOf(file))
+
+        changeEverything()
+        restore(old)
+
+        val restored = everything()
+        val cards = runBlocking { app.testDatabase.learning().cardsOf(1L) }
+        assertTrue(cards.isNotEmpty())
+        assertTrue(cards.all { it.learnKey == null && !it.archived })
+        assertEquals(made, restored)
+    }
+
     /**
      * Two routines, one with a checklist ticked in part today and its run running, tags, places by WLAN and GPS, to-dos at them, wishes, notes
      * in a folder of a tab and in none, and, unless the data are to be as an app [before19] made them, a to-do coming again, ticked

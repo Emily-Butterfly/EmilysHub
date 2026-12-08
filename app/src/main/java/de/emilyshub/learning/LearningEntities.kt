@@ -119,7 +119,7 @@ data class LearningTopic(
             onDelete = ForeignKey.SET_NULL,
         ),
     ],
-    indices = [Index("subject_id"), Index("topic_id")],
+    indices = [Index("subject_id"), Index("topic_id"), Index("learn_key")],
 )
 data class LearningCard(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -132,9 +132,12 @@ data class LearningCard(
     @ColumnInfo(name = "stand") val edition: String = "",
     @ColumnInfo(name = "search_text") val searchText: String = "",
     @ColumnInfo(name = "created_at") val createdAt: Instant,
+    @ColumnInfo(name = "learn_key") val learnKey: String? = null,
+    @ColumnInfo(defaultValue = "0") val archived: Boolean = false,
 ) {
     companion object {
         const val KIND_CLOZE = "cloze"
+        const val KEY_MAX = 200
         const val TEXT_MAX = 10_000
         const val NOTE_MAX = 10_000
         const val SOURCE_MAX = 1_000
