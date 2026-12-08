@@ -584,7 +584,8 @@ class Flashcards(
             return@withContext ReviewLogSaving.Empty
         }
         val name = languages.language(languageId)?.name.orEmpty()
-        val file = ReviewLogExport.of(name, reviews, clock.instant(), clock.zone)
+        val promptIds = dao.promptsOfLanguage(languageId).associate { PromptKey(it.cardId, it.promptKey) to it.id }
+        val file = ReviewLogExport.of(name, reviews, clock.instant(), clock.zone, promptIds)
         if (documents.write(address, file.toByteArray())) {
             ReviewLogSaving.Saved(reviews.size)
         } else {

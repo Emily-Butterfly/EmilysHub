@@ -104,4 +104,52 @@ class ReviewLogExportTest {
         assertEquals(ReviewLogSaving.Saved(1), cards.exportReviews(arabic, "content://protokoll"))
         assertFalse("content://protokoll" in documents.discarded)
     }
+
+    @Test
+    fun `non-vocab Teilfragen get distinct py-fsrs card_ids separated from vocab cardId times 2 plus 0 or 1`() = runBlocking {
+        val languages = database.languages()
+        val arabic = languages.insertLanguage(Language(name = "Arabisch"))
+        val book = (cards.create(arabic, CardDraft("كتاب", "Buch", bothWays = true)) as Saving.Saved).id
+        val cloze0Id = database.cards().insertPrompt(CardPrompt(cardId = book, promptKey = "cloze:0", position = 2))
+        val cloze1Id = database.cards().insertPrompt(CardPrompt(cardId = book, promptKey = "cloze:1", position = 3))
+
+        cards.answer(book, Rating.Good, promptKey = CardPrompt.FRONT)
+        cards.answer(book, Rating.Hard, promptKey = CardPrompt.BACK)
+        cards.answer(book, Rating.Good, promptKey = "cloze:0")
+        cards.answer(book, Rating.Easy, promptKey = "cloze:0")
+        cards.answer(book, Rating.Again, promptKey = "cloze:1")
+
+        assertEquals(ReviewLogSaving.Saved(5), cards.exportReviews(arabic, "content://gemischt"))
+        val answers = JSONObject(String(documents.written.getValue("content://gemischt"))).getJSONArray("abfragen")
+        assertEquals(5, answers.length())
+
+        val front = answers.getJSONObject(0)
+        val back = answers.getJSONObject(1)
+        val c0First = answers.getJSONObject(2)
+        val c0Second = answers.getJSONObject(3)
+        val c1 = answers.getJSONObject(4)
+
+        assertEquals(book * 2, front.getLong("card_id"))
+        assertFalse(front.has("teilfrage"))
+        assertEquals(book * 2 + 1, back.getLong("card_id"))
+        assertFalse(back.has("teilfrage"))
+
+        assertEquals(ReviewLogExport.NON_VOCAB_CARD_ID_OFFSET + cloze0Id, c0First.getLong("card_id"))
+        assertEquals(c0First.getLong("card_id"), c0Second.getLong("card_id"))
+        assertEquals("cloze:0", c0First.getString("teilfrage"))
+        assertEquals(ReviewLogExport.NON_VOCAB_CARD_ID_OFFSET + cloze1Id, c1.getLong("card_id"))
+        assertEquals("cloze:1", c1.getString("teilfrage"))
+        assertTrue(c0First.getLong("card_id") != c1.getLong("card_id"))
+        assertTrue(c0First.getLong("card_id") >= ReviewLogExport.NON_VOCAB_CARD_ID_OFFSET)
+
+        // Without promptIds map, fallback IDs are still deterministic, distinct, and separated from vocab IDs.
+        val fallbackA = ReviewLogExport.cardIdOf(book, "cloze:0")
+        val fallbackB = ReviewLogExport.cardIdOf(book, "cloze:1")
+        assertTrue(fallbackA >= ReviewLogExport.NON_VOCAB_CARD_ID_OFFSET)
+        assertTrue(fallbackB >= ReviewLogExport.NON_VOCAB_CARD_ID_OFFSET)
+        assertTrue(fallbackA != fallbackB)
+        assertEquals(fallbackA, ReviewLogExport.cardIdOf(book, "cloze:0"))
+        assertEquals(book * 2, ReviewLogExport.cardIdOf(book, CardPrompt.FRONT))
+        assertEquals(book * 2 + 1, ReviewLogExport.cardIdOf(book, CardPrompt.BACK))
+    }
 }
