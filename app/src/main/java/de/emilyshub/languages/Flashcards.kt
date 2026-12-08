@@ -22,7 +22,6 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.coroutines.CoroutineContext
 
@@ -811,21 +810,11 @@ class Flashcards(
         val answered = database().withTransaction {
             val prompt = dao.card(cardId)?.prompts?.find { it.reverse == reverse } ?: return@withTransaction null
             val card = prompt.card
-            val planned = plan(prompt, rating, today)
+            val updatedPlan = prompt.plan.answered(rating, today, countsAsNew = countsAsNew)
             database().watchingGoals(today) { watch ->
                 // How sure its cards are may reach a Karten-Ziel, or fall below it again (#106).
                 watchGoalsOf(card.languageId, watch)
-                dao.update(
-                    prompt.planned(
-                        memory = planned.memory,
-                        // A new one counts against the new cards of the day, but not practised in its topic (SPEC.md
-                        // §15; #107); one first asked so never does, as it is new no more.
-                        firstReview = prompt.firstReview ?: today.takeIf { countsAsNew && prompt.new },
-                        lastReview = today,
-                        due = today.plusDays(planned.interval.toLong()),
-                        interval = planned.interval,
-                    ),
-                )
+                dao.update(prompt.planned(updatedPlan))
             }
             val review = CardReview(
                 cardId = cardId,
@@ -866,14 +855,7 @@ class Flashcards(
     /**
      * The interval in days each answer to [prompt] would give now, as each button shows it and [answer] then plans it.
      */
-    fun intervals(prompt: Prompt): Map<Rating, Int> = Rating.entries.associateWith { plan(prompt, it, today()).interval }
-
-    /** What answering [prompt] [rating] on [today] plans: "Nochmal" the next day, whatever FSRS would give. */
-    private fun plan(prompt: Prompt, rating: Rating, today: LocalDate): Scheduled {
-        val days = prompt.lastReview?.let { ChronoUnit.DAYS.between(it, today).coerceAtLeast(0) } ?: 0
-        val scheduled = Fsrs.review(prompt.memory, days, rating)
-        return if (rating == Rating.Again) scheduled.copy(interval = 1) else scheduled
-    }
+    fun intervals(prompt: Prompt): Map<Rating, Int> = prompt.plan.intervals(today())
 
     /** What keeps [draft] from being saved as a card of the language [languageId], the card [except] aside. */
     private suspend fun problemsOf(languageId: Long, draft: CardDraft, except: Long?): Set<CardProblem> = buildSet {

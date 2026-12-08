@@ -6,6 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import de.emilyshub.data.InputText
+import de.emilyshub.learningcore.SubquestionPlan
 import de.emilyshub.wishes.Wish
 import java.io.Serializable
 import java.time.Instant
@@ -111,7 +112,7 @@ data class Card(
         const val ROOT_MAX = 100
 
         /** From how long an interval on a card is "sicher", in days, as Anki calls a card "mature". */
-        const val SURE_DAYS = 21
+        const val SURE_DAYS = SubquestionPlan.SURE_DAYS
 
         /** Whether the card `c` is "sicher" ([sure]), as SQL tells it: the queries using it name the cards `c`. */
         const val SURE_SQL = "(c.interval >= $SURE_DAYS AND (c.both_ways = 0 OR c.reverse_interval >= $SURE_DAYS))"
@@ -147,17 +148,21 @@ data class Prompt(val card: Card, val reverse: Boolean = false) : Serializable {
     val due: LocalDate? get() = if (reverse) card.reverseDue else card.due
     val interval: Int? get() = if (reverse) card.reverseInterval else card.interval
 
+    /** This direction's scheduling state in the shared learning core (#196). */
+    val plan: SubquestionPlan
+        get() = SubquestionPlan(stability, difficulty, firstReview, lastReview, due, interval)
+
     /** What FSRS knows of it; none while it is new. */
-    val memory: Memory? get() = stability?.let { s -> difficulty?.let { d -> Memory(s, d) } }
+    val memory: Memory? get() = plan.memory
 
     /** Whether it was never asked this way. */
-    val new: Boolean get() = memory == null
+    val new: Boolean get() = plan.isNew
 
     /** Whether it is "sicher" this way. */
-    val sure: Boolean get() = (interval ?: 0) >= Card.SURE_DAYS
+    val sure: Boolean get() = plan.isSure
 
     /** Whether it is due on [today]: asked before and due then or earlier. */
-    fun dueOn(today: LocalDate): Boolean = due?.let { !it.isAfter(today) } == true
+    fun dueOn(today: LocalDate): Boolean = plan.dueOn(today)
 
     companion object {
         /** The due ones in the order asked: the longest due first, then in the order made, a card's front before its back. */
@@ -176,6 +181,10 @@ data class Prompt(val card: Card, val reverse: Boolean = false) : Serializable {
     /** Its card with what was planned for it this way set: [memory], asked first and last, due and [interval]. */
     fun planned(memory: Memory, firstReview: LocalDate?, lastReview: LocalDate, due: LocalDate, interval: Int): Card =
         withWay(card, memory.stability, memory.difficulty, firstReview, lastReview, due, interval)
+
+    /** Its card with the updated [updated] scheduling plan applied to this direction (#196). */
+    fun planned(updated: SubquestionPlan): Card =
+        withWay(card, updated.stability, updated.difficulty, updated.firstReview, updated.lastReview, updated.due, updated.interval)
 
     /** [card] with the plan of this way set as given. */
     private fun withWay(
