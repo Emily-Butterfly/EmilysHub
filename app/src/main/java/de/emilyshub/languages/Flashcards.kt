@@ -7,6 +7,7 @@ import de.emilyshub.data.Saving
 import de.emilyshub.learningcore.AskedToday as CoreAskedToday
 import de.emilyshub.learningcore.MissedSubquestions
 import de.emilyshub.learningcore.RoundBalance as CoreRoundBalance
+import de.emilyshub.learningcore.RoundCore
 import de.emilyshub.learningcore.Subquestion
 import de.emilyshub.learningcore.SubquestionWorkload
 import de.emilyshub.wishes.GoalWatch
@@ -211,29 +212,19 @@ data class Answered(val before: Prompt, val reviewId: Long, val didWorkload: Boo
  * the round is over, and such a card is due the next day.
  */
 data class Round(val again: List<PromptKey> = emptyList(), val asked: List<PromptKey> = emptyList()) : Serializable {
+    internal val core: RoundCore<PromptKey> get() = RoundCore(again, asked)
+
     /** The card to show of [workload], the way it is asked: the next of it, then those answered "Nochmal"; none once all are done. */
-    fun current(workload: Workload): Prompt? =
-        workload.remaining.firstOrNull() ?: again.firstNotNullOfOrNull { key -> workload.doneToday.find { it.key == key } }
+    fun current(workload: Workload): Prompt? = core.current(workload.remaining, workload.doneToday, Prompt::key)
 
     /**
      * Which card of how many the one shown is ("7 von 23"): counting those asked today already, so that a round taken
      * up again goes on where it was, and a card again in the round where it was first.
      */
-    fun position(workload: Workload): Pair<Int, Int> {
-        val total = workload.doneToday.size + workload.remaining.size
-        val shown = current(workload) ?: return total to total
-        val counted = if (workload.doneToday.any { it.key == shown.key }) 1 else 0
-        return (workload.doneToday.size + 1 - counted) to total
-    }
+    fun position(workload: Workload): Pair<Int, Int> = core.position(workload.remaining, workload.doneToday, Prompt::key)
 
     /** After [prompt] was answered [rating]: "Nochmal" puts it at the end, anything else takes it out. */
-    fun answered(prompt: Prompt, rating: Rating): Round {
-        val key = prompt.key
-        return Round(
-            again = again.filter { it != key } + listOfNotNull(key.takeIf { rating == Rating.Again }),
-            asked = if (key in asked) asked else asked + key,
-        )
-    }
+    fun answered(prompt: Prompt, rating: Rating): Round = core.answered(prompt.key, rating).let { Round(it.again, it.asked) }
 }
 
 /**
