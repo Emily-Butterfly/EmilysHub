@@ -272,7 +272,7 @@ private fun SubjectRow(
             }
             Box {
                 IconButton(onClick = { menuOpen = true }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.learning_more_options))
+                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_about, subject.name))
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     if (!subject.archived) {

@@ -763,7 +763,7 @@ private fun LazyListScope.examGroupSection(
                 }
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.learning_more_options))
+                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_about, exam.name))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
@@ -893,7 +893,7 @@ private fun LazyListScope.topicItems(
                     }
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.learning_more_options))
+                            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_about, summary.topic.name))
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             if (!archived && summary.inactiveCardCount > 0) {

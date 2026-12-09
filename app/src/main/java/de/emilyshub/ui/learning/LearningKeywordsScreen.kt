@@ -137,7 +137,7 @@ fun LearningKeywordsScreen(
                                     IconButton(onClick = { menuOpen = true }) {
                                         Icon(
                                             Icons.Filled.MoreVert,
-                                            contentDescription = stringResource(R.string.learning_more_options),
+                                            contentDescription = stringResource(R.string.more_about, keyword.name),
                                         )
                                     }
                                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {

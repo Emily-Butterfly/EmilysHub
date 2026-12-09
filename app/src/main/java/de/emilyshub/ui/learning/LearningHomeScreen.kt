@@ -492,7 +492,7 @@ private fun FolderHomeCard(
             }
             Box {
                 IconButton(onClick = { menuOpen = true }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.learning_more_options))
+                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_about, folder.name))
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
@@ -571,7 +571,7 @@ private fun SubjectHomeCard(
                 }
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.learning_more_options))
+                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_about, workload.subject.name))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
