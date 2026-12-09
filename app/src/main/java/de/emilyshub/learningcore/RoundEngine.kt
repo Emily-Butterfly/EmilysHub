@@ -55,11 +55,23 @@ data class RoundCore<K : Serializable>(
         } else {
             doneToday.filter { options.demandFilter.matches(demandOf(it)) }
         }
-        val limit = options.maxItems ?: return filteredRemaining to filteredDone
-        val askedSet = asked.toSet()
-        val doneInRound = filteredDone.filter { keyOf(it) in askedSet }
+        val askedSet = if (asked.isEmpty()) emptySet() else asked.toSet()
+        val pendingDone = if (askedSet.isEmpty()) {
+            emptyList()
+        } else {
+            val doneKeys = filteredDone.mapTo(mutableSetOf(), keyOf)
+            filteredRemaining.filter { keyOf(it) in askedSet && keyOf(it) !in doneKeys }
+        }
+        val effectiveRemaining = if (askedSet.isEmpty()) {
+            filteredRemaining
+        } else {
+            filteredRemaining.filter { keyOf(it) !in askedSet }
+        }
+        val effectiveDone = if (pendingDone.isEmpty()) filteredDone else filteredDone + pendingDone
+        val limit = options.maxItems ?: return effectiveRemaining to effectiveDone
+        val doneInRound = effectiveDone.filter { keyOf(it) in askedSet }
         val slotsLeft = (limit - asked.size).coerceAtLeast(0)
-        val remainingInRound = filteredRemaining.filter { keyOf(it) !in askedSet }.take(slotsLeft)
+        val remainingInRound = effectiveRemaining.take(slotsLeft)
         return remainingInRound to doneInRound
     }
 

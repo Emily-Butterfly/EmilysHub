@@ -1,5 +1,6 @@
 package de.emilyshub.learning
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
@@ -7,6 +8,16 @@ import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
+
+/**
+ * Lightweight projection of `lern_karten` carrying only [id], [subjectId], and [archived] (without card text, notes,
+ * searchText, or occlusion JSON) for fast workload checks.
+ */
+data class LearningCardSubjectRef(
+    val id: Long,
+    @ColumnInfo(name = "subject_id") val subjectId: Long,
+    val archived: Boolean,
+)
 
 /**
  * Persistence access for **Lernen** (`lern_faecher`, `lern_themen`, `lern_karten`, `lern_teilfragen`, `lern_protokoll`).
@@ -277,11 +288,30 @@ interface LearningDao {
     @Query("SELECT * FROM lern_karten")
     suspend fun allCards(): List<LearningCard>
 
+    @Query("SELECT id, subject_id, archived FROM lern_karten")
+    suspend fun allCardSubjectRefs(): List<LearningCardSubjectRef>
+
     @Query("SELECT * FROM lern_teilfragen")
     suspend fun allSubquestions(): List<LearningSubquestion>
 
+    @Query(
+        "SELECT tf.* FROM lern_teilfragen tf " +
+            "INNER JOIN lern_karten k ON k.id = tf.card_id " +
+            "WHERE k.subject_id = :subjectId AND k.archived = 0 AND tf.active = 1 " +
+            "ORDER BY tf.card_id, tf.id",
+    )
+    suspend fun activeSubquestionsOfSubject(subjectId: Long): List<LearningSubquestion>
+
     @Query("SELECT * FROM lern_protokoll WHERE at >= :since ORDER BY at, id")
     suspend fun reviewsSince(since: Instant): List<LearningReview>
+
+    @Query(
+        "SELECT p.* FROM lern_protokoll p " +
+            "INNER JOIN lern_karten k ON k.id = p.card_id " +
+            "WHERE k.subject_id = :subjectId AND p.at >= :since " +
+            "ORDER BY p.at, p.id",
+    )
+    suspend fun reviewsOfSubjectSince(subjectId: Long, since: Instant): List<LearningReview>
 
     @Query("SELECT * FROM lern_pruefungen ORDER BY date, id")
     fun observeAllExams(): Flow<List<LearningExam>>

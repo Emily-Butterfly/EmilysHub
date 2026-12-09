@@ -187,6 +187,28 @@ class RoundEngineTest {
         assertEquals(5, restored.options.maxItems)
     }
 
+    @Test
+    fun `answered advances immediately even before backing workload lists re-emit and never flashes null on last Again`() {
+        val first = sub("1:a", 1, SubquestionPlan())
+        val second = sub("2:a", 2, SubquestionPlan())
+        val staleRemaining = listOf(first, second)
+        val staleDone = emptyList<Subquestion<String>>()
+
+        var session = RoundSession<String, Subquestion<String>, Record>()
+        assertEquals("1:a", session.shown(staleRemaining, staleDone)?.key)
+        assertEquals(1 to 2, session.position(staleRemaining, staleDone))
+
+        // Answer first item Good while backing lists are still stale: immediately shows 2:a at position 2 of 2.
+        session = session.answered("1:a", Rating.Good, Record(first, 1L))
+        assertEquals("2:a", session.shown(staleRemaining, staleDone)?.key)
+        assertEquals(2 to 2, session.position(staleRemaining, staleDone))
+
+        // Answer last item Again while backing lists are still stale: immediately keeps 2:a via again (never null!).
+        session = session.answered("2:a", Rating.Again, Record(second, 2L))
+        assertEquals("2:a", session.shown(staleRemaining, staleDone)?.key)
+        assertEquals(2 to 2, session.position(staleRemaining, staleDone))
+    }
+
     private fun sub(key: String, cardId: Long, plan: SubquestionPlan, demand: Demand = Demand.Medium) =
         Subquestion(key = key, cardId = cardId, plan = plan, demand = demand)
 }

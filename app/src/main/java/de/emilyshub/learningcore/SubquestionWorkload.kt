@@ -194,21 +194,33 @@ data class MissedSubquestions<K : Serializable>(val items: List<Subquestion<K>>,
  */
 data class RoundBalance(val known: Int, val again: Int) {
     companion object {
+        /** First answer grade of each key on [today] in [zone] from [reviews]. */
+        fun <K> firstGradesOn(
+            reviews: List<ReviewLogEntry<K>>,
+            today: LocalDate,
+            zone: ZoneId,
+        ): Map<K, Int> = reviews.filter { it.at.atZone(zone).toLocalDate() == today }
+            .sortedWith(compareBy(ReviewLogEntry<K>::at, ReviewLogEntry<K>::id))
+            .groupBy { it.key }
+            .mapValues { (_, answers) -> answers.first().grade }
+
+        /** Computes the balance of [asked] from precomputed [firstGrades] on that day. */
+        fun <K> ofFirstGrades(
+            asked: Collection<K>,
+            firstGrades: Map<K, Int>,
+        ): RoundBalance {
+            val grades = asked.toSet().mapNotNull(firstGrades::get)
+            val again = grades.count { it == Rating.Again.grade }
+            return RoundBalance(known = grades.size - again, again = again)
+        }
+
         /** Computes the balance of [asked] by their first answer on [today] in [zone] from [reviews]. */
         fun <K> of(
             asked: Collection<K>,
             reviews: List<ReviewLogEntry<K>>,
             today: LocalDate,
             zone: ZoneId,
-        ): RoundBalance {
-            val firstGrades = reviews.filter { it.at.atZone(zone).toLocalDate() == today }
-                .sortedWith(compareBy(ReviewLogEntry<K>::at, ReviewLogEntry<K>::id))
-                .groupBy { it.key }
-                .mapValues { (_, answers) -> answers.first().grade }
-            val grades = asked.toSet().mapNotNull(firstGrades::get)
-            val again = grades.count { it == Rating.Again.grade }
-            return RoundBalance(known = grades.size - again, again = again)
-        }
+        ): RoundBalance = ofFirstGrades(asked, firstGradesOn(reviews, today, zone))
     }
 }
 

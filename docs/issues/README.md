@@ -328,6 +328,7 @@ Abgestimmt im `/grill-with-docs`-Interview am 07.12.2026 (23 Entscheidungen, Glo
 | 178 | [Vokabeltrainer: Protokoll der Antworten als Datei exportieren](178-vokabeln-protokoll-export.md) | 🤖 | – |
 | 188 | [Build: Prüfsummen der Abhängigkeiten festhalten](188-build-pruefsummen.md) | 🤖 | – |
 | 216 | [Lernen: Fächer-Ordner & Anpinnen, inaktive Karten (Suche & aktivieren), Schlagwörter eingeklappt & durchsuchbar](216-lernen-ordner-anpinnen-inaktiv-suche.md) | 🤖 | 200 |
+| 217 | [Lernen: Schneller Kartenwechsel nach dem Bewerten in der Runde](217-lernen-kartenwechsel-performance.md) | 🤖 | 199 |
 
 ## Ohne Ticket
 

@@ -731,6 +731,32 @@ class LearningTest {
         assertEquals(klinikId, learning.observeSubject(orthoId).first()?.folderId)
         assertEquals(listOf(klinikId, vorklinikId).toSet(), learning.observeFolders().first().map { it.id }.toSet())
     }
+
+    @Test
+    fun `forAsked transitions remaining to doneToday in memory and matches observeRound with askedInRound`() = runBlocking {
+        val subjectId = (learning.createSubject("Physiologie", newPerDay = 10) as SubjectSaveResult.Saved).id
+        val topicId = (learning.createTopic(subjectId, "Herz") as TopicSaveResult.Saved).id
+        learning.saveCard(null, LearningCardDraft(subjectId, topicId = topicId, text = "Karte 1 {{c1::A}}."))
+        learning.saveCard(null, LearningCardDraft(subjectId, topicId = topicId, text = "Karte 2 {{c1::B}}."))
+
+        val initialRound = learning.observeRound(subjectId, null, today).first()
+        assertEquals(2, initialRound.remaining.size)
+        val firstKey = initialRound.remaining[0].key
+        val secondKey = initialRound.remaining[1].key
+
+        // Before DB re-emission, forAsked immediately moves firstKey from remaining to doneToday.
+        val optimistic = initialRound.forAsked(listOf(firstKey))
+        assertEquals(listOf(secondKey), optimistic.remaining.map { it.key })
+        assertEquals(listOf(firstKey), optimistic.doneToday.map { it.key })
+
+        // After answering in DB, base observeRound + forAsked matches observeRound(..., askedInRound).
+        learning.answer(firstKey, Rating.Again, inWorkload = true)
+        val afterBase = learning.observeRound(subjectId, null, today).first().forAsked(listOf(firstKey))
+        val afterDirect = learning.observeRound(subjectId, null, today, askedInRound = listOf(firstKey)).first()
+        assertEquals(afterDirect.remaining.map { it.key }, afterBase.remaining.map { it.key })
+        assertEquals(afterDirect.doneToday.map { it.key }, afterBase.doneToday.map { it.key })
+        assertEquals(afterDirect.balance, afterBase.balance)
+    }
 }
 
 

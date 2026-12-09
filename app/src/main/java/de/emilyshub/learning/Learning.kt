@@ -360,6 +360,7 @@ data class SubjectWorkload(
     val isRestDay: Boolean,
     val waiting: Int = 0,
     val effectiveLimit: Int? = null,
+    internal val firstGradesToday: Map<Long, Int> = emptyMap(),
 ) {
     /** Number of due (previously reviewed) Teilfragen still open today. */
     val dueCount: Int get() = remaining.count { !it.subquestion.plan.isNew }
@@ -381,7 +382,26 @@ data class LearningRoundData(
     val missedOpenCount: Int,
     val isRestDay: Boolean,
     val waiting: Int = 0,
-)
+    internal val firstGradesToday: Map<Long, Int> = emptyMap(),
+) {
+    /**
+     * Applies [askedInRound] in memory without re-querying Room: moves any item in [remaining] already asked in this
+     * round into [doneToday] and computes [balance] over [askedInRound] (or [doneToday] when [askedInRound] is empty).
+     */
+    fun forAsked(askedInRound: Collection<Long>): LearningRoundData {
+        if (askedInRound.isEmpty()) return this
+        val askedSet = askedInRound.toSet()
+        val doneKeys = doneToday.mapTo(mutableSetOf()) { it.key }
+        val newlyDone = remaining.filter { it.key in askedSet && it.key !in doneKeys }
+        val newRemaining = remaining.filter { it.key !in askedSet }
+        val newDoneToday = if (newlyDone.isEmpty()) doneToday else doneToday + newlyDone
+        return copy(
+            remaining = newRemaining,
+            doneToday = newDoneToday,
+            balance = RoundBalance.ofFirstGrades(askedSet, firstGradesToday),
+        )
+    }
+}
 
 /** Snapshot returned by [Learning.answer] so 1-step undo ([Learning.undoAnswer]) can restore exact state. */
 data class LearningAnswerRecord(
@@ -1397,6 +1417,7 @@ class Learning(
                         isRestDay = isRestDay,
                         waiting = workload.waiting,
                         effectiveLimit = plannedSubject.effectiveLimit,
+                        firstGradesToday = RoundBalance.firstGradesOn(subjectReviews, today, clock.zone),
                     )
                 }
         }.flowOn(io)
@@ -1432,9 +1453,9 @@ class Learning(
     private suspend fun currentWorkloads(today: LocalDate): Map<Long, LearningDailyLimits.PlannedSubject> {
         val db = database()
         val dao = db.learning()
-        return LearningDailyLimits.workloads(
+        return LearningDailyLimits.workloadsByCardRef(
             subjects = dao.allSubjects(),
-            cards = dao.allCards(),
+            cardRefs = dao.allCardSubjectRefs(),
             subquestions = dao.allSubquestions(),
             reviews = dao.reviewsSince(sinceBefore(today)),
             overall = dao.settings()?.dailyLimit,
@@ -1444,6 +1465,31 @@ class Learning(
             dueOrder = DUE_ORDER,
             newOrder = NEW_ORDER,
         )
+    }
+
+    private suspend fun isSubjectWorkloadDone(subjectId: Long, today: LocalDate): Boolean {
+        val db = database()
+        val dao = db.learning()
+        val overall = dao.settings()?.dailyLimit
+        if (overall != null) {
+            return currentWorkloads(today)[subjectId]?.workload?.done == true
+        }
+        val subject = dao.subject(subjectId) ?: return false
+        if (subject.archived) return false
+        val activeSubs = dao.activeSubquestionsOfSubject(subjectId).map { it.toCore() }
+        val reviews = dao.reviewsOfSubjectSince(subjectId, sinceBefore(today)).map { it.toCore() }
+        val asked = AskedToday.of(reviews, today, clock.zone)
+        val workload = SubquestionWorkload.of(
+            items = activeSubs,
+            newPerDay = subject.newPerDay,
+            today = today,
+            limit = subject.dailyLimit,
+            asked = asked,
+            restDay = db.routines().isRestDay(today),
+            dueOrder = DUE_ORDER,
+            newOrder = NEW_ORDER,
+        )
+        return workload.done
     }
 
     private suspend fun <T> changingWorkloads(change: suspend () -> T): T {
@@ -1487,31 +1533,21 @@ class Learning(
             ),
         )
         if (selection == null) {
-            val dao = database().learning()
-            val since = sinceBefore(today)
-            return combine(
-                observeHomeWorkloads(today),
-                dao.observeCards(sid),
-                dao.observeReviewsSince(since),
-            ) { workloads, cards, reviews ->
+            return observeHomeWorkloads(today).map { workloads ->
                 val sw = workloads.firstOrNull { it.subject.id == sid }
-                val cardIds = cards.mapTo(mutableSetOf()) { it.id }
-                val subjectReviews = reviews.filter { it.cardId in cardIds }.map { it.toCore() }
-                val balanceKeys = if (askedInRound.isNotEmpty()) {
-                    askedInRound
-                } else {
-                    sw?.doneToday.orEmpty().map { it.key }
-                }
+                val firstGrades = sw?.firstGradesToday.orEmpty()
+                val doneKeys = sw?.doneToday.orEmpty().map { it.key }
                 LearningRoundData(
                     subject = sw?.subject,
                     selectionTitle = null,
                     remaining = sw?.remaining.orEmpty(),
                     doneToday = sw?.doneToday.orEmpty(),
-                    balance = RoundBalance.of(balanceKeys, subjectReviews, today, clock.zone),
+                    balance = RoundBalance.ofFirstGrades(doneKeys, firstGrades),
                     missedOpenCount = sw?.missedOpenCount ?: 0,
                     isRestDay = sw?.isRestDay ?: false,
                     waiting = sw?.waiting ?: 0,
-                )
+                    firstGradesToday = firstGrades,
+                ).forAsked(askedInRound)
             }.flowOn(io)
         }
         val db = database()
@@ -1619,20 +1655,18 @@ class Learning(
                 LearningPrompt(card, sub)
             }
 
-            val balanceKeys = if (askedInRound.isNotEmpty()) {
-                askedInRound
-            } else {
-                workload.doneToday.map { it.key }
-            }
+            val firstGrades = RoundBalance.firstGradesOn(subjectReviews, today, clock.zone)
+            val doneKeys = workload.doneToday.map { it.key }
             LearningRoundData(
                 subject = subject,
                 selectionTitle = selectionTitle,
                 remaining = toPrompts(workload.remaining),
                 doneToday = toPrompts(workload.doneToday),
-                balance = RoundBalance.of(balanceKeys, subjectReviews, today, clock.zone),
+                balance = RoundBalance.ofFirstGrades(doneKeys, firstGrades),
                 missedOpenCount = missedAll.open.size,
                 isRestDay = isRestDay,
-            )
+                firstGradesToday = firstGrades,
+            ).forAsked(askedInRound)
         }.flowOn(io)
     }
 
@@ -1695,20 +1729,18 @@ class Learning(
                 LearningPrompt(card, sub)
             }
 
-            val balanceKeys = if (askedInRound.isNotEmpty()) {
-                askedInRound
-            } else {
-                workload.doneToday.map { it.key }
-            }
+            val firstGrades = RoundBalance.firstGradesOn(matchingReviews, today, clock.zone)
+            val doneKeys = workload.doneToday.map { it.key }
             LearningRoundData(
                 subject = null,
                 selectionTitle = keyword?.name,
                 remaining = toPrompts(workload.remaining),
                 doneToday = toPrompts(workload.doneToday),
-                balance = RoundBalance.of(balanceKeys, matchingReviews, today, clock.zone),
+                balance = RoundBalance.ofFirstGrades(doneKeys, firstGrades),
                 missedOpenCount = missedAll.open.size,
                 isRestDay = isRestDay,
-            )
+                firstGradesToday = firstGrades,
+            ).forAsked(askedInRound)
         }.flowOn(io)
     }
 
@@ -1770,7 +1802,7 @@ class Learning(
             val wasDue = previousPlan.dueOn(today)
             val nextPlan = previousPlan.answered(rating, today, countsAsNew = inWorkload)
             db.watchingGoals(today) { watch ->
-                if (card != null) {
+                if (card != null && previousPlan.isSure != nextPlan.isSure) {
                     dao.wishIdsForCardsSubject(card.subjectId).forEach { watch.learningCards(it) }
                 }
                 dao.updateSubquestion(sub.withPlan(nextPlan))
@@ -1795,7 +1827,7 @@ class Learning(
         }
         val sid = answeredSubjectId
         if (record != null && inWorkload && sid != null) {
-            if (currentWorkloads(today)[sid]?.workload?.done == true) {
+            if (isSubjectWorkloadDone(sid, today)) {
                 onWorkloadDone(sid)
             }
         }
@@ -1811,7 +1843,7 @@ class Learning(
             val sub = dao.subquestion(record.subquestionId) ?: return@withTransaction
             val card = dao.card(record.cardId)
             db.watchingGoals(today) { watch ->
-                if (card != null) {
+                if (card != null && sub.plan.isSure != record.previousPlan.isSure) {
                     dao.wishIdsForCardsSubject(card.subjectId).forEach { watch.learningCards(it) }
                 }
                 dao.updateSubquestion(sub.withPlan(record.previousPlan))

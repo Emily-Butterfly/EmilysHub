@@ -56,11 +56,37 @@ object LearningDailyLimits {
         restDay: Boolean = false,
         dueOrder: Comparator<Subquestion<Long>>,
         newOrder: Comparator<Subquestion<Long>>,
+    ): Map<Long, PlannedSubject> = workloadsByCardRef(
+        subjects = subjects,
+        cardRefs = cards.map { LearningCardSubjectRef(id = it.id, subjectId = it.subjectId, archived = it.archived) },
+        subquestions = subquestions,
+        reviews = reviews,
+        overall = overall,
+        today = today,
+        zone = zone,
+        restDay = restDay,
+        dueOrder = dueOrder,
+        newOrder = newOrder,
+    )
+
+    /**
+     * Computes each active subject's workload on [today] from lightweight [cardRefs] (without loading full card texts).
+     */
+    fun workloadsByCardRef(
+        subjects: List<Subject>,
+        cardRefs: List<LearningCardSubjectRef>,
+        subquestions: List<LearningSubquestion>,
+        reviews: List<LearningReview>,
+        overall: Int?,
+        today: LocalDate,
+        zone: ZoneId,
+        restDay: Boolean = false,
+        dueOrder: Comparator<Subquestion<Long>>,
+        newOrder: Comparator<Subquestion<Long>>,
     ): Map<Long, PlannedSubject> {
         val activeSubjects = subjects.filterNot { it.archived }
-        val activeCards = cards.filterNot { it.archived }
-        val activeCardIds = activeCards.mapTo(mutableSetOf()) { it.id }
-        val subjectOfCard = cards.associate { it.id to it.subjectId }
+        val activeCardIds = cardRefs.filterNot { it.archived }.mapTo(mutableSetOf()) { it.id }
+        val subjectOfCard = cardRefs.associate { it.id to it.subjectId }
         val itemsBySubject = subquestions
             .filter { it.active && it.cardId in activeCardIds }
             .groupBy { subjectOfCard[it.cardId] }

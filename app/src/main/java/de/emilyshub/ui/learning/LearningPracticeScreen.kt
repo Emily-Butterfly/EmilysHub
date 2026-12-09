@@ -95,14 +95,16 @@ fun LearningPracticeScreen(
     var sequenceEvaluation by rememberSaveable(session.step) { mutableStateOf<SequenceEvaluation?>(null) }
 
     val today by remember(day) { day.dates() }.collectAsState(initial = day.today())
-    val roundData by remember(learning, day, subjectId, selection, session.round.asked) {
+    val rawRoundData by remember(learning, day, subjectId, selection) {
         day.dates().flatMapLatest { d ->
-            learning.observeRound(subjectId, selection, d, askedInRound = session.round.asked)
+            learning.observeRound(subjectId, selection, d)
         }
     }.collectAsState(initial = null)
     val scope = rememberCoroutineScope()
 
-    val data = roundData
+    val data = remember(rawRoundData, session.round.asked) {
+        rawRoundData?.forAsked(session.round.asked)
+    }
     LaunchedEffect(data?.remaining, data?.doneToday, session.onItsWay) {
         if (data != null) {
             session = session.settledBy(data.remaining, data.doneToday, LearningPrompt::key, LearningPrompt::demand)
@@ -326,6 +328,7 @@ fun LearningPracticeScreen(
                                     }
                                 }
                             } else if (shown.isImageOcclusion) {
+                                val occlusions = remember(shown.card.occlusionJson) { shown.occlusions }
                                 if (shown.card.text.isNotBlank()) {
                                     Text(
                                         text = shown.card.text,
@@ -337,7 +340,7 @@ fun LearningPracticeScreen(
                                     LearningImageOcclusionPracticeView(
                                         learning = learning,
                                         imageId = imgId,
-                                        rects = shown.occlusions,
+                                        rects = occlusions,
                                         activeGroup = shown.subquestion.subquestionKey,
                                         revealed = revealed,
                                     )
@@ -349,7 +352,7 @@ fun LearningPracticeScreen(
                                     )
                                 }
                                 if (revealed) {
-                                    val labels = shown.occlusions
+                                    val labels = occlusions
                                         .filter { it.group == shown.subquestion.subquestionKey && it.label.isNotBlank() }
                                         .joinToString(", ") { it.label }
                                     if (labels.isNotEmpty()) {
@@ -379,15 +382,21 @@ fun LearningPracticeScreen(
                                     }
                                 }
                             } else if (!revealed) {
+                                val promptText = remember(shown.card.text, shown.subquestion.subquestionKey) {
+                                    shown.promptText
+                                }
                                 Text(
-                                    text = shown.promptText,
+                                    text = promptText,
                                     style = MaterialTheme.typography.bodyLarge,
                                 )
                             } else {
                                 val highlight = MaterialTheme.colorScheme.primary
-                                val annotated = remember(shown.revealedSegments, highlight) {
+                                val revealedSegments = remember(shown.card.text, shown.subquestion.subquestionKey) {
+                                    shown.revealedSegments
+                                }
+                                val annotated = remember(revealedSegments, highlight) {
                                     buildAnnotatedString {
-                                        for (segment in shown.revealedSegments) {
+                                        for (segment in revealedSegments) {
                                             when (segment) {
                                                 is ClozeSegment.Plain -> append(segment.text)
                                                 is ClozeSegment.Answer -> withStyle(
