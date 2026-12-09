@@ -3,6 +3,7 @@ package de.emilyshub.ui.learning
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -49,8 +51,8 @@ import de.emilyshub.ui.launchNow
 import de.emilyshub.ui.plusFabSpace
 
 /**
- * Manages all **Fächer** in **Lernen** (active and archived): create, rename, archive/unarchive,
- * and delete (directly when empty, or after explicit confirmation when non-empty).
+ * Manages all **Fächer** in **Lernen** (active and archived): create, rename, pin, move to folder,
+ * archive/unarchive, and delete (directly when empty, or after explicit confirmation when non-empty).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,9 +62,11 @@ fun SubjectListScreen(
     onBack: () -> Unit,
 ) {
     val subjects by remember(learning) { learning.observeSubjects() }.collectAsState(initial = null)
+    val folders by remember(learning) { learning.observeFolders() }.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var createOpen by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Subject?>(null) }
+    var moving by remember { mutableStateOf<Subject?>(null) }
     var confirmDelete by remember { mutableStateOf<Pair<Subject, Int>?>(null) }
 
     Scaffold(
@@ -108,7 +112,10 @@ fun SubjectListScreen(
                         items(active, key = { it.id }) { subject ->
                             SubjectRow(
                                 subject = subject,
+                                folderLabel = subject.folderId?.let { folderPathLabel(folders, it) }.orEmpty(),
                                 onOpen = { onOpenSubject(subject.id) },
+                                onTogglePin = { scope.launchNow { learning.setSubjectPinned(subject.id, !subject.pinned) } },
+                                onMove = { moving = subject },
                                 onRename = { renaming = subject },
                                 onToggleArchive = { scope.launchNow { learning.setSubjectArchived(subject.id, true) } },
                                 onDelete = {
@@ -138,7 +145,10 @@ fun SubjectListScreen(
                         items(archived, key = { it.id }) { subject ->
                             SubjectRow(
                                 subject = subject,
+                                folderLabel = subject.folderId?.let { folderPathLabel(folders, it) }.orEmpty(),
                                 onOpen = { onOpenSubject(subject.id) },
+                                onTogglePin = { scope.launchNow { learning.setSubjectPinned(subject.id, !subject.pinned) } },
+                                onMove = { moving = subject },
                                 onRename = { renaming = subject },
                                 onToggleArchive = { scope.launchNow { learning.setSubjectArchived(subject.id, false) } },
                                 onDelete = {
@@ -179,6 +189,19 @@ fun SubjectListScreen(
         )
     }
 
+    moving?.let { target ->
+        ChooseFolderDialog(
+            title = stringResource(R.string.learning_subject_move),
+            folders = folders,
+            currentFolderId = target.folderId,
+            onDismiss = { moving = null },
+            onConfirm = { newFolderId ->
+                moving = null
+                scope.launchNow { learning.setSubjectFolder(target.id, newFolderId) }
+            },
+        )
+    }
+
     confirmDelete?.let { (subject, count) ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
@@ -206,7 +229,10 @@ fun SubjectListScreen(
 @Composable
 private fun SubjectRow(
     subject: Subject,
+    folderLabel: String,
     onOpen: () -> Unit,
+    onTogglePin: () -> Unit,
+    onMove: () -> Unit,
     onRename: () -> Unit,
     onToggleArchive: () -> Unit,
     onDelete: () -> Unit,
@@ -222,18 +248,55 @@ private fun SubjectRow(
                 .fillMaxWidth()
                 .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = subject.name,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
-            )
+            if (subject.pinned) {
+                Icon(
+                    imageVector = Icons.Filled.Star,
+                    contentDescription = stringResource(R.string.learning_pinned_section),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = subject.name,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                if (folderLabel.isNotEmpty()) {
+                    Text(
+                        text = folderLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             Box {
                 IconButton(onClick = { menuOpen = true }) {
                     Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.learning_more_options))
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (!subject.archived) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(
+                                        if (subject.pinned) R.string.learning_subject_unpin else R.string.learning_subject_pin,
+                                    ),
+                                )
+                            },
+                            onClick = {
+                                menuOpen = false
+                                onTogglePin()
+                            },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.learning_subject_move)) },
+                        onClick = {
+                            menuOpen = false
+                            onMove()
+                        },
+                    )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.learning_subject_rename)) },
                         onClick = {

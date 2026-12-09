@@ -692,6 +692,44 @@ class LearningTest {
         val topicsAfterDeactivate = learning.observeTopics(subjectId).first().associateBy { it.topic.name }
         assertEquals(2, topicsAfterDeactivate.getValue("Analgetika").inactiveCardCount)
         assertEquals(1, topicsAfterDeactivate.getValue("Betablocker").inactiveCardCount)
+
+        // Inactive card search observes all inactive cards and allows activating a single card.
+        val inactive = learning.observeInactiveCards(subjectId).first()
+        assertEquals(3, inactive.size)
+        val metoprolol = inactive.single { it.searchable.contains("metoprolol") }
+        assertEquals("Betablocker", metoprolol.topicName)
+        learning.setCardArchived(metoprolol.id, archived = false)
+        assertEquals(2, learning.observeInactiveCards(subjectId).first().size)
+        assertEquals(1, learning.observeCards(subjectId).first().size)
+    }
+
+    @Test
+    fun `subject folders support nesting cycle protection safe deletion and subject pinning`() = runBlocking {
+        val klinikId = (learning.createFolder("Klinik") as FolderSaveResult.Saved).id
+        val chirurgieId = (learning.createFolder("Chirurgie", parentId = klinikId) as FolderSaveResult.Saved).id
+
+        // Duplicate sibling name is rejected, same name under another parent is allowed.
+        assertEquals(FolderSaveResult.Duplicate, learning.createFolder("Chirurgie", parentId = klinikId))
+        val vorklinikId = (learning.createFolder("Vorklinik") as FolderSaveResult.Saved).id
+
+        // Moving a folder into itself or a descendant is rejected with Cycle.
+        assertEquals(FolderSaveResult.Cycle, learning.moveFolder(klinikId, klinikId))
+        assertEquals(FolderSaveResult.Cycle, learning.moveFolder(klinikId, chirurgieId))
+
+        val orthoId = (learning.createSubject("Orthopädie", folderId = chirurgieId) as SubjectSaveResult.Saved).id
+        assertEquals(chirurgieId, learning.observeSubject(orthoId).first()?.folderId)
+
+        // Pinning and moving a subject.
+        learning.setSubjectPinned(orthoId, true)
+        assertTrue(learning.observeSubject(orthoId).first()!!.pinned)
+        learning.setSubjectFolder(orthoId, vorklinikId)
+        assertEquals(vorklinikId, learning.observeSubject(orthoId).first()?.folderId)
+        learning.setSubjectFolder(orthoId, chirurgieId)
+
+        // Deleting Chirurgie lifts Orthopädie up to Klinik without deleting the subject.
+        learning.deleteFolder(chirurgieId)
+        assertEquals(klinikId, learning.observeSubject(orthoId).first()?.folderId)
+        assertEquals(listOf(klinikId, vorklinikId).toSet(), learning.observeFolders().first().map { it.id }.toSet())
     }
 }
 

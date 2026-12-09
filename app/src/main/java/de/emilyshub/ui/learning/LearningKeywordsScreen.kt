@@ -64,10 +64,16 @@ fun LearningKeywordsScreen(
     onBack: () -> Unit,
 ) {
     val keywords by remember(learning) { learning.observeKeywords() }.collectAsState(initial = emptyList())
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var createOpen by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<LearningKeyword?>(null) }
     var deleting by remember { mutableStateOf<LearningKeyword?>(null) }
     val scope = rememberCoroutineScope()
+
+    val filteredKeywords = remember(keywords, searchQuery) {
+        val needle = de.emilyshub.data.InputText.searchable(searchQuery)
+        if (needle.isEmpty()) keywords else keywords.filter { de.emilyshub.data.InputText.searchable(it.name).contains(needle) }
+    }
 
     Scaffold(
         topBar = {
@@ -96,7 +102,25 @@ fun LearningKeywordsScreen(
                 contentPadding = PaddingValues(16.dp).plusFabSpace(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(keywords, key = { it.id }) { keyword ->
+                item(key = "keyword_search") {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        label = { Text(stringResource(R.string.learning_keywords_search)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (filteredKeywords.isEmpty()) {
+                    item(key = "keyword_search_empty") {
+                        Text(
+                            text = stringResource(R.string.learning_keywords_search_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                items(filteredKeywords, key = { it.id }) { keyword ->
                     var menuOpen by remember { mutableStateOf(false) }
                     ElevatedCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

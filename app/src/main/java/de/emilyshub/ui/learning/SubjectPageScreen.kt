@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -67,8 +68,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.emilyshub.Day
 import de.emilyshub.R
+import de.emilyshub.data.InputText
 import de.emilyshub.learning.CardSummary
 import de.emilyshub.learning.ClozeText
+import de.emilyshub.learning.InactiveCardItem
 import de.emilyshub.learning.Learning
 import de.emilyshub.learning.LearningExam
 import de.emilyshub.learning.LearningExamDraft
@@ -121,6 +124,7 @@ fun SubjectPageScreen(
     }.collectAsState(initial = null)
     val topics by remember(learning, subjectId) { learning.observeTopics(subjectId) }.collectAsState(initial = emptyList())
     val cards by remember(learning, subjectId) { learning.observeCards(subjectId) }.collectAsState(initial = emptyList())
+    val inactiveCards by remember(learning, subjectId) { learning.observeInactiveCards(subjectId) }.collectAsState(initial = emptyList())
     val keywords by remember(learning) { learning.observeKeywords() }.collectAsState(initial = emptyList())
     val evaluation by remember(learning, day, subjectId) {
         day.dates().flatMapLatest { d -> learning.observeEvaluation(subjectId, d) }
@@ -147,6 +151,7 @@ fun SubjectPageScreen(
     var deletingTopic by remember { mutableStateOf<LearningTopic?>(null) }
     var subjectMenuOpen by remember { mutableStateOf(false) }
     var settingLimit by rememberSaveable { mutableStateOf(false) }
+    var inactiveSearchOpen by rememberSaveable { mutableStateOf(false) }
     var pickedLearningFile by remember { mutableStateOf<LearningFile?>(null) }
     val scope = rememberCoroutineScope()
     val pickLearningFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -202,6 +207,15 @@ fun SubjectPageScreen(
                                     pickLearningFile.launch(arrayOf("*/*"))
                                 },
                             )
+                            if (!archived && inactiveCards.isNotEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.learning_inactive_search_open)) },
+                                    onClick = {
+                                        subjectMenuOpen = false
+                                        inactiveSearchOpen = true
+                                    },
+                                )
+                            }
                             if (!archived && cards.isNotEmpty()) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.learning_subject_deactivate_all)) },
@@ -211,7 +225,7 @@ fun SubjectPageScreen(
                                     },
                                 )
                             }
-                            if (!archived && topics.any { it.inactiveCardCount > 0 }) {
+                            if (!archived && inactiveCards.isNotEmpty()) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.learning_subject_activate_all)) },
                                     onClick = {
@@ -313,6 +327,8 @@ fun SubjectPageScreen(
                 }
                 TAB_CARDS -> CardsTab(
                     cards = cards,
+                    inactiveCount = inactiveCards.size,
+                    archived = archived,
                     topics = topics,
                     keywords = keywords,
                     topicFilterId = topicFilterId,
@@ -323,11 +339,22 @@ fun SubjectPageScreen(
                     onStuckOnlyChange = { stuckOnly = it },
                     onPractiseKeyword = onPractiseKeyword,
                     onOpenCard = onOpenCard,
+                    onOpenInactiveSearch = { inactiveSearchOpen = true },
                     onPractiseGenerator = { onPractiseSelection(LearningSelection.Generator(it)) },
                 )
                 else -> SubjectEvaluationTab(evaluation)
             }
         }
+    }
+
+    if (inactiveSearchOpen) {
+        InactiveCardsSearchDialog(
+            inactiveCards = inactiveCards,
+            onActivateCard = { cardId ->
+                scope.launchNow { learning.setCardArchived(cardId, archived = false) }
+            },
+            onDismiss = { inactiveSearchOpen = false },
+        )
     }
 
     when (val file = pickedLearningFile) {
@@ -943,6 +970,8 @@ private fun LazyListScope.topicItems(
 @Composable
 private fun CardsTab(
     cards: List<CardSummary>,
+    inactiveCount: Int,
+    archived: Boolean,
     topics: List<TopicSummary>,
     keywords: List<LearningKeyword>,
     topicFilterId: Long?,
@@ -953,15 +982,32 @@ private fun CardsTab(
     onStuckOnlyChange: (Boolean) -> Unit,
     onPractiseKeyword: (Long) -> Unit,
     onOpenCard: (Long) -> Unit,
+    onOpenInactiveSearch: () -> Unit,
     onPractiseGenerator: (Long) -> Unit,
 ) {
     if (cards.isEmpty()) {
-        val message = if (topics.any { it.inactiveCardCount > 0 }) {
-            R.string.learning_cards_inactive_hint
+        if (inactiveCount > 0) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = stringResource(R.string.learning_cards_inactive_hint),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!archived) {
+                    OutlinedButton(onClick = onOpenInactiveSearch) {
+                        Text("${stringResource(R.string.learning_inactive_search_open)} ($inactiveCount)")
+                    }
+                }
+            }
         } else {
-            R.string.learning_cards_empty
+            PlaceholderScreen(stringResource(R.string.learning_cards_empty), PaddingValues())
         }
-        PlaceholderScreen(stringResource(message), PaddingValues())
         return
     }
     val visibleTopics = remember(topics) {
@@ -985,6 +1031,11 @@ private fun CardsTab(
     ) {
         item(key = "filters") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!archived && inactiveCount > 0) {
+                    OutlinedButton(onClick = onOpenInactiveSearch) {
+                        Text("${stringResource(R.string.learning_inactive_search_open)} ($inactiveCount)")
+                    }
+                }
                 if (visibleTopics.isNotEmpty()) {
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -1374,3 +1425,98 @@ private fun TopicNameDialog(
 private const val TAB_TOPICS = 0
 private const val TAB_CARDS = 1
 private const val TAB_EVALUATION = 2
+private const val INACTIVE_SEARCH_RENDER_LIMIT = 100
+
+/**
+ * Dialog to search within a subject's inactive (archived) cards and activate individual cards (#216).
+ */
+@Composable
+private fun InactiveCardsSearchDialog(
+    inactiveCards: List<InactiveCardItem>,
+    onActivateCard: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val matches = remember(inactiveCards, query) {
+        val tokens = InputText.searchable(query).split(' ').filter { it.isNotEmpty() }
+        if (tokens.isEmpty()) {
+            inactiveCards
+        } else {
+            inactiveCards.filter { item -> tokens.all { token -> item.searchable.contains(token) } }
+        }
+    }
+    val visible = remember(matches) { matches.take(INACTIVE_SEARCH_RENDER_LIMIT) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.learning_inactive_search_title, inactiveCards.size)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text(stringResource(R.string.learning_inactive_search_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (matches.size > visible.size) {
+                    Text(
+                        text = stringResource(R.string.learning_inactive_search_showing, visible.size, matches.size),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (visible.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.learning_inactive_search_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 380.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(visible, key = { it.id }) { item ->
+                            ElevatedCard(Modifier.fillMaxWidth()) {
+                                Column(
+                                    Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = item.preview,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 4,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val meta = listOfNotNull(
+                                        item.topicName,
+                                        item.source.ifEmpty { null },
+                                        item.edition.ifEmpty { null },
+                                    ).joinToString(" · ")
+                                    if (meta.isNotEmpty()) {
+                                        Text(
+                                            text = meta,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    OutlinedButton(onClick = { onActivateCard(item.id) }) {
+                                        Text(stringResource(R.string.learning_inactive_card_activate))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) }
+        },
+    )
+}
+

@@ -13,6 +13,32 @@ import java.time.Instant
  */
 @Dao
 interface LearningDao {
+    // --- Subject Folders (Ordner für Fächer, #216) ---
+
+    @Query("SELECT * FROM lern_ordner ORDER BY id")
+    fun observeFolders(): Flow<List<SubjectFolder>>
+
+    @Query("SELECT * FROM lern_ordner")
+    suspend fun allFolders(): List<SubjectFolder>
+
+    @Query("SELECT * FROM lern_ordner WHERE id = :id")
+    suspend fun folder(id: Long): SubjectFolder?
+
+    @Insert
+    suspend fun insertFolder(folder: SubjectFolder): Long
+
+    @Update
+    suspend fun updateFolder(folder: SubjectFolder)
+
+    @Query("DELETE FROM lern_ordner WHERE id = :id")
+    suspend fun deleteFolder(id: Long)
+
+    @Query("UPDATE lern_faecher SET folder_id = :toFolderId WHERE folder_id = :fromFolderId")
+    suspend fun moveSubjectsFromFolder(fromFolderId: Long, toFolderId: Long?)
+
+    @Query("UPDATE lern_ordner SET parent_id = :toParentId WHERE parent_id = :fromParentId")
+    suspend fun moveChildFolders(fromParentId: Long, toParentId: Long?)
+
     // --- Subjects (Fächer) ---
 
     @Query("SELECT * FROM lern_faecher ORDER BY id")

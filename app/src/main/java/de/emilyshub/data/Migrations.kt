@@ -1274,4 +1274,27 @@ val MIGRATION_80_81 = object : Migration(80, 81) {
     }
 }
 
+/**
+ * 81 → 82: Nestable subject folders (`lern_ordner`) and `folder_id` + `pinned` on `lern_faecher` (#216).
+ */
+val MIGRATION_81_82 = object : Migration(81, 82) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `lern_ordner` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`name` TEXT NOT NULL, " +
+                "`parent_id` INTEGER, " +
+                "`created_at` TEXT NOT NULL, " +
+                "FOREIGN KEY(`parent_id`) REFERENCES `lern_ordner`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL)",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_lern_ordner_parent_id` ON `lern_ordner` (`parent_id`)")
+        db.execSQL(
+            "ALTER TABLE `lern_faecher` ADD COLUMN `folder_id` INTEGER " +
+                "REFERENCES `lern_ordner`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL",
+        )
+        db.execSQL("ALTER TABLE `lern_faecher` ADD COLUMN `pinned` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_lern_faecher_folder_id` ON `lern_faecher` (`folder_id`)")
+    }
+}
+
 

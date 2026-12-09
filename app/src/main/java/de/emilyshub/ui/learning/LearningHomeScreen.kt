@@ -7,14 +7,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -44,7 +50,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import de.emilyshub.Day
 import de.emilyshub.R
+import de.emilyshub.data.InputText
 import de.emilyshub.learning.Learning
+import de.emilyshub.learning.Subject
+import de.emilyshub.learning.SubjectFolder
 import de.emilyshub.learning.SubjectSaveResult
 import de.emilyshub.learning.SubjectWorkload
 import de.emilyshub.learningcore.RoundOptions
@@ -118,9 +127,10 @@ fun LearningMenu(
 }
 
 /**
- * Start page of **Lernen** under Sonstiges (CONTEXT.md; #197, #198):
- * shows each active **Fach** with today's due and new Teilfragen separately and direct "Üben" / "5 Teilfragen" /
- * "Nicht gewusste üben" actions, plus cross-subject **Schlagwörter** when present. Archived subjects are excluded.
+ * Start page of **Lernen** under Sonstiges (CONTEXT.md; #197, #198, #216):
+ * shows pinned subjects at the top, nestable folders & active **Fächer** with today's due and new Teilfragen separately
+ * and direct "Üben" / "5 Teilfragen" / "Nicht gewusste üben" actions, plus a collapsed, searchable cross-subject
+ * **Schlagwörter** section at the bottom. Archived subjects are excluded.
  */
 @OptIn(ExperimentalCoroutinesApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -136,8 +146,30 @@ fun LearningHomeScreen(
     val workloads by remember(learning, day) {
         day.dates().flatMapLatest(learning::observeHomeWorkloads)
     }.collectAsState(initial = null)
+    val folders by remember(learning) { learning.observeFolders() }.collectAsState(initial = emptyList())
     val keywords by remember(learning) { learning.observeKeywords() }.collectAsState(initial = emptyList())
-    var createOpen by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    var currentFolderId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var keywordsExpanded by rememberSaveable { mutableStateOf(false) }
+    var keywordQuery by rememberSaveable { mutableStateOf("") }
+
+    var createSubjectOpen by rememberSaveable { mutableStateOf(false) }
+    var createFolderOpen by rememberSaveable { mutableStateOf(false) }
+    var renamingFolder by remember { mutableStateOf<SubjectFolder?>(null) }
+    var movingFolder by remember { mutableStateOf<SubjectFolder?>(null) }
+    var deletingFolder by remember { mutableStateOf<SubjectFolder?>(null) }
+    var movingSubject by remember { mutableStateOf<Subject?>(null) }
+
+    val activeFolderId = currentFolderId?.takeIf { id -> folders.any { it.id == id } }
+    val breadcrumb = remember(folders, activeFolderId) { folderPath(folders, activeFolderId) }
+    val currentFolders = remember(folders, activeFolderId) {
+        folders.filter { it.parentId == activeFolderId }
+    }
+    val filteredKeywords = remember(keywords, keywordQuery) {
+        val needle = InputText.searchable(keywordQuery)
+        if (needle.isEmpty()) keywords else keywords.filter { InputText.searchable(it.name).contains(needle) }
+    }
 
     Box(
         Modifier
@@ -147,54 +179,175 @@ fun LearningHomeScreen(
         val list = workloads
         when {
             list == null -> Unit
-            list.isEmpty() -> PlaceholderScreen(stringResource(R.string.learning_empty), PaddingValues())
-            else -> LazyColumn(
-                contentPadding = PaddingValues(16.dp).plusFabSpace(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(list, key = { it.subject.id }) { workload ->
-                    ElevatedCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenSubject(workload.subject.id) },
-                    ) {
-                        Column(
-                            Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+            list.isEmpty() && folders.isEmpty() ->
+                PlaceholderScreen(stringResource(R.string.learning_empty), PaddingValues())
+            else -> {
+                val pinnedWorkloads = remember(list) { list.filter { it.subject.pinned } }
+                val currentWorkloads = remember(list, activeFolderId) {
+                    list.filter { w ->
+                        w.subject.folderId == activeFolderId &&
+                            (activeFolderId != null || !w.subject.pinned)
+                    }
+                }
+                LazyColumn(
+                    contentPadding = PaddingValues(16.dp).plusFabSpace(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item(key = "folder_bar") {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
+                            if (activeFolderId != null) {
+                                IconButton(
+                                    onClick = {
+                                        currentFolderId = breadcrumb.dropLast(1).lastOrNull()?.id
+                                    },
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = stringResource(R.string.learning_folder_up),
+                                    )
+                                }
+                                Text(
+                                    text = breadcrumb.joinToString(" / ") { it.name },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .semantics { heading() },
+                                )
+                            } else {
+                                Box(Modifier.weight(1f))
+                            }
+                            OutlinedButton(onClick = { createFolderOpen = true }) {
+                                Text(stringResource(R.string.learning_folder_create))
+                            }
+                        }
+                    }
+
+                    if (activeFolderId == null && pinnedWorkloads.isNotEmpty()) {
+                        item(key = "pinned_header") {
                             Text(
-                                text = workload.subject.name,
-                                style = MaterialTheme.typography.titleMedium,
+                                text = stringResource(R.string.learning_pinned_section),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.semantics { heading() },
                             )
-                            SubjectWorkloadLine(
+                        }
+                        items(pinnedWorkloads, key = { "pinned_${it.subject.id}" }) { workload ->
+                            SubjectHomeCard(
                                 workload = workload,
+                                folderHint = workload.subject.folderId?.let { folderPathLabel(folders, it) },
+                                onOpen = { onOpenSubject(workload.subject.id) },
                                 onPractice = { onPractice(workload.subject.id, RoundOptions.Default) },
                                 onSmallRound = { onPractice(workload.subject.id, RoundOptions.Small) },
                                 onPractiseMissed = { onPractiseMissed(workload.subject.id) },
+                                onTogglePin = {
+                                    scope.launchNow {
+                                        learning.setSubjectPinned(workload.subject.id, !workload.subject.pinned)
+                                    }
+                                },
+                                onMove = { movingSubject = workload.subject },
                             )
                         }
                     }
-                }
-                if (keywords.isNotEmpty()) {
-                    item(key = "keywords") {
-                        ElevatedCard(Modifier.fillMaxWidth()) {
-                            Column(
-                                Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.learning_keywords_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    modifier = Modifier.semantics { heading() },
-                                )
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+
+                    items(currentFolders, key = { "folder_${it.id}" }) { folder ->
+                        val childFolderCount = folders.count { it.parentId == folder.id }
+                        val childSubjectCount = list.count { it.subject.folderId == folder.id }
+                        FolderHomeCard(
+                            folder = folder,
+                            childFolderCount = childFolderCount,
+                            childSubjectCount = childSubjectCount,
+                            onOpen = { currentFolderId = folder.id },
+                            onRename = { renamingFolder = folder },
+                            onMove = { movingFolder = folder },
+                            onDelete = { deletingFolder = folder },
+                        )
+                    }
+
+                    items(currentWorkloads, key = { it.subject.id }) { workload ->
+                        SubjectHomeCard(
+                            workload = workload,
+                            folderHint = null,
+                            onOpen = { onOpenSubject(workload.subject.id) },
+                            onPractice = { onPractice(workload.subject.id, RoundOptions.Default) },
+                            onSmallRound = { onPractice(workload.subject.id, RoundOptions.Small) },
+                            onPractiseMissed = { onPractiseMissed(workload.subject.id) },
+                            onTogglePin = {
+                                scope.launchNow {
+                                    learning.setSubjectPinned(workload.subject.id, !workload.subject.pinned)
+                                }
+                            },
+                            onMove = { movingSubject = workload.subject },
+                        )
+                    }
+
+                    if (activeFolderId != null && currentFolders.isEmpty() && currentWorkloads.isEmpty()) {
+                        item(key = "folder_empty") {
+                            Text(
+                                text = stringResource(R.string.learning_folder_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    if (keywords.isNotEmpty()) {
+                        item(key = "keywords") {
+                            ElevatedCard(Modifier.fillMaxWidth()) {
+                                Column(
+                                    Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    keywords.forEach { kw ->
-                                        OutlinedButton(onClick = { onPractiseKeyword(kw.id) }) {
-                                            Text(kw.name)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { keywordsExpanded = !keywordsExpanded },
+                                    ) {
+                                        Text(
+                                            text = "${stringResource(R.string.learning_keywords_title)} (${keywords.size})",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .semantics { heading() },
+                                        )
+                                        Icon(
+                                            imageVector = if (keywordsExpanded) {
+                                                Icons.Filled.KeyboardArrowUp
+                                            } else {
+                                                Icons.Filled.KeyboardArrowDown
+                                            },
+                                            contentDescription = stringResource(R.string.learning_keywords_toggle),
+                                        )
+                                    }
+                                    if (keywordsExpanded) {
+                                        OutlinedTextField(
+                                            value = keywordQuery,
+                                            onValueChange = { keywordQuery = it },
+                                            label = { Text(stringResource(R.string.learning_keywords_search)) },
+                                            singleLine = true,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        if (filteredKeywords.isEmpty()) {
+                                            Text(
+                                                text = stringResource(R.string.learning_keywords_search_empty),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        } else {
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                filteredKeywords.forEach { kw ->
+                                                    OutlinedButton(onClick = { onPractiseKeyword(kw.id) }) {
+                                                        Text(kw.name)
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -205,7 +358,7 @@ fun LearningHomeScreen(
             }
         }
         FloatingActionButton(
-            onClick = { createOpen = true },
+            onClick = { createSubjectOpen = true },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(16.dp),
@@ -214,14 +367,243 @@ fun LearningHomeScreen(
         }
     }
 
-    if (createOpen) {
+    if (createSubjectOpen) {
         SubjectNameDialog(
             title = stringResource(R.string.learning_subject_create),
             initialName = "",
-            onDismiss = { createOpen = false },
-            onConfirm = { name -> learning.createSubject(name) },
-            onSaved = { createOpen = false },
+            onDismiss = { createSubjectOpen = false },
+            onConfirm = { name -> learning.createSubject(name, folderId = activeFolderId) },
+            onSaved = { createSubjectOpen = false },
         )
+    }
+
+    if (createFolderOpen) {
+        FolderNameDialog(
+            title = stringResource(R.string.learning_folder_create),
+            initialName = "",
+            onDismiss = { createFolderOpen = false },
+            onConfirm = { name -> learning.createFolder(name, parentId = activeFolderId) },
+            onSaved = { createFolderOpen = false },
+        )
+    }
+
+    renamingFolder?.let { target ->
+        FolderNameDialog(
+            title = stringResource(R.string.learning_folder_rename),
+            initialName = target.name,
+            onDismiss = { renamingFolder = null },
+            onConfirm = { name -> learning.renameFolder(target.id, name) },
+            onSaved = { renamingFolder = null },
+        )
+    }
+
+    movingFolder?.let { target ->
+        ChooseFolderDialog(
+            title = stringResource(R.string.learning_folder_move),
+            folders = folders,
+            currentFolderId = target.parentId,
+            excludedFolderIds = folderSubtreeIds(folders, target.id),
+            onDismiss = { movingFolder = null },
+            onConfirm = { newParent ->
+                movingFolder = null
+                scope.launchNow { learning.moveFolder(target.id, newParent) }
+            },
+        )
+    }
+
+    deletingFolder?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deletingFolder = null },
+            title = { Text(stringResource(R.string.learning_folder_delete)) },
+            text = { Text(stringResource(R.string.learning_folder_delete_body, target.name)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deletingFolder = null
+                        if (currentFolderId == target.id) currentFolderId = target.parentId
+                        scope.launchNow { learning.deleteFolder(target.id) }
+                    },
+                ) { Text(stringResource(R.string.learning_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingFolder = null }) { Text(stringResource(R.string.learning_cancel)) }
+            },
+        )
+    }
+
+    movingSubject?.let { target ->
+        ChooseFolderDialog(
+            title = stringResource(R.string.learning_subject_move),
+            folders = folders,
+            currentFolderId = target.folderId,
+            onDismiss = { movingSubject = null },
+            onConfirm = { newFolderId ->
+                movingSubject = null
+                scope.launchNow { learning.setSubjectFolder(target.id, newFolderId) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun FolderHomeCard(
+    folder: SubjectFolder,
+    childFolderCount: Int,
+    childSubjectCount: Int,
+    onOpen: () -> Unit,
+    onRename: () -> Unit,
+    onMove: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    ElevatedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.List,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = folder.name,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                val meta = buildList {
+                    if (childFolderCount > 0) add("$childFolderCount Ordner")
+                    if (childSubjectCount > 0) add("$childSubjectCount ${if (childSubjectCount == 1) "Fach" else "Fächer"}")
+                }.joinToString(" · ")
+                if (meta.isNotEmpty()) {
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.learning_more_options))
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.learning_folder_rename)) },
+                        onClick = {
+                            menuOpen = false
+                            onRename()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.learning_folder_move)) },
+                        onClick = {
+                            menuOpen = false
+                            onMove()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.learning_folder_delete)) },
+                        onClick = {
+                            menuOpen = false
+                            onDelete()
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubjectHomeCard(
+    workload: SubjectWorkload,
+    folderHint: String?,
+    onOpen: () -> Unit,
+    onPractice: () -> Unit,
+    onSmallRound: () -> Unit,
+    onPractiseMissed: () -> Unit,
+    onTogglePin: () -> Unit,
+    onMove: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    ElevatedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen),
+    ) {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (workload.subject.pinned) {
+                    Icon(
+                        imageVector = Icons.Filled.Star,
+                        contentDescription = stringResource(R.string.learning_pinned_section),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = workload.subject.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    if (!folderHint.isNullOrEmpty()) {
+                        Text(
+                            text = folderHint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.learning_more_options))
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(
+                                        if (workload.subject.pinned) R.string.learning_subject_unpin else R.string.learning_subject_pin,
+                                    ),
+                                )
+                            },
+                            onClick = {
+                                menuOpen = false
+                                onTogglePin()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.learning_subject_move)) },
+                            onClick = {
+                                menuOpen = false
+                                onMove()
+                            },
+                        )
+                    }
+                }
+            }
+            SubjectWorkloadLine(
+                workload = workload,
+                onPractice = onPractice,
+                onSmallRound = onSmallRound,
+                onPractiseMissed = onPractiseMissed,
+            )
+        }
     }
 }
 

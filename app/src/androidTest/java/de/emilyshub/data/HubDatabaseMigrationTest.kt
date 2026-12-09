@@ -1864,6 +1864,34 @@ class HubDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun `version 81 moves to version 82 adding lern_ordner and folder_id and pinned on lern_faecher`() {
+        createAtVersion(81) { db ->
+            db.execSQL("INSERT INTO lern_faecher (id, name, archived, new_per_day, created_at) VALUES (1, 'Pharmakologie', 0, 10, '2026-10-20T08:00:00Z')")
+        }
+
+        withMigratedDatabase { database ->
+            val ldao = database.learning()
+            val subject = ldao.subject(1L)!!
+            assertEquals(null, subject.folderId)
+            assertEquals(false, subject.pinned)
+
+            val klinikId = ldao.insertFolder(
+                de.emilyshub.learning.SubjectFolder(
+                    name = "Klinik",
+                    createdAt = Instant.parse("2026-10-20T08:00:00Z"),
+                ),
+            )
+            ldao.updateSubject(subject.copy(folderId = klinikId, pinned = true))
+            val updated = ldao.subject(1L)!!
+            assertEquals(klinikId, updated.folderId)
+            assertEquals(true, updated.pinned)
+
+            ldao.deleteFolder(klinikId)
+            assertEquals("ON DELETE SET NULL clears folder_id on lern_faecher", null, ldao.subject(1L)?.folderId)
+        }
+    }
+
     /** Every to-do, open or ticked off, with its checklist, tags and places. */
     private suspend fun HubDatabase.allTodos(): List<TodoWithDetails> = todos().observeOpenOrDoneSince(Instant.EPOCH).first()
 

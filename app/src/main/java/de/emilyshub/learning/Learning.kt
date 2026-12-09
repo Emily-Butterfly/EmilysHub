@@ -168,6 +168,25 @@ data class TopicSummary(
     val inactiveCardCount: Int = 0,
 )
 
+/** Result of creating, renaming, or moving a [SubjectFolder] (#216). */
+sealed interface FolderSaveResult {
+    data class Saved(val id: Long) : FolderSaveResult
+    data object Blank : FolderSaveResult
+    data object TooLong : FolderSaveResult
+    data object Duplicate : FolderSaveResult
+    data object Cycle : FolderSaveResult
+}
+
+/** Lightweight projection of an inactive (archived) non-generator card for searching and individual activation (#216). */
+data class InactiveCardItem(
+    val id: Long,
+    val preview: String,
+    val topicName: String?,
+    val source: String,
+    val edition: String,
+    val searchable: String,
+)
+
 /** A group of topics assigned to one [exam], or without an exam (`exam == null`). */
 data class LearningTopicGroup(
     val exam: LearningExamStatus?,
@@ -387,6 +406,84 @@ class Learning(
     private val onWorkloadDone: suspend (subjectId: Long) -> Unit = {},
 ) {
 
+    // --- Subject Folders (Ordner für Fächer, #216) ---
+
+    /** All subject folders ordered by name. */
+    fun observeFolders(): Flow<List<SubjectFolder>> =
+        database().learning().observeFolders().map { list ->
+            list.sortedWith(compareBy(InputText.byName) { it.name })
+        }.flowOn(io)
+
+    /** Creates a new [SubjectFolder] with [name] inside [parentId] (null = top-level). */
+    suspend fun createFolder(name: String, parentId: Long? = null): FolderSaveResult = withContext(io) {
+        val clean = InputText.singleLine(name)
+        if (!InputText.isVisible(clean)) return@withContext FolderSaveResult.Blank
+        if (clean.length > SubjectFolder.NAME_MAX) return@withContext FolderSaveResult.TooLong
+        val dao = database().learning()
+        val all = dao.allFolders()
+        if (parentId != null && all.none { it.id == parentId }) return@withContext FolderSaveResult.Blank
+        val key = InputText.searchable(clean)
+        if (all.any { it.parentId == parentId && InputText.searchable(it.name) == key }) {
+            return@withContext FolderSaveResult.Duplicate
+        }
+        val id = dao.insertFolder(SubjectFolder(name = clean, parentId = parentId, createdAt = clock.instant()))
+        FolderSaveResult.Saved(id)
+    }
+
+    /** Renames [id] to [name] (unique among sibling folders). */
+    suspend fun renameFolder(id: Long, name: String): FolderSaveResult = withContext(io) {
+        val clean = InputText.singleLine(name)
+        if (!InputText.isVisible(clean)) return@withContext FolderSaveResult.Blank
+        if (clean.length > SubjectFolder.NAME_MAX) return@withContext FolderSaveResult.TooLong
+        val dao = database().learning()
+        val all = dao.allFolders()
+        val existing = all.firstOrNull { it.id == id } ?: return@withContext FolderSaveResult.Blank
+        val key = InputText.searchable(clean)
+        if (all.any { it.id != id && it.parentId == existing.parentId && InputText.searchable(it.name) == key }) {
+            return@withContext FolderSaveResult.Duplicate
+        }
+        dao.updateFolder(existing.copy(name = clean))
+        FolderSaveResult.Saved(id)
+    }
+
+    /** Moves folder [id] into [newParentId] (null = top-level), rejecting cycles and sibling name collisions. */
+    suspend fun moveFolder(id: Long, newParentId: Long?): FolderSaveResult = withContext(io) {
+        if (newParentId == id) return@withContext FolderSaveResult.Cycle
+        val dao = database().learning()
+        val all = dao.allFolders()
+        val byId = all.associateBy { it.id }
+        val existing = byId[id] ?: return@withContext FolderSaveResult.Blank
+        if (existing.parentId == newParentId) return@withContext FolderSaveResult.Saved(id)
+        if (newParentId != null) {
+            if (newParentId !in byId) return@withContext FolderSaveResult.Blank
+            // Walk up from target parent to reject moving a folder into one of its own descendants.
+            var cursor: Long? = newParentId
+            val visited = mutableSetOf<Long>()
+            while (cursor != null) {
+                if (cursor == id || !visited.add(cursor)) return@withContext FolderSaveResult.Cycle
+                cursor = byId[cursor]?.parentId
+            }
+        }
+        val key = InputText.searchable(existing.name)
+        if (all.any { it.id != id && it.parentId == newParentId && InputText.searchable(it.name) == key }) {
+            return@withContext FolderSaveResult.Duplicate
+        }
+        dao.updateFolder(existing.copy(parentId = newParentId))
+        FolderSaveResult.Saved(id)
+    }
+
+    /** Deletes folder [id], lifting its direct child folders and subjects up to its parent folder. */
+    suspend fun deleteFolder(id: Long) = withContext(io + NonCancellable) {
+        val db = database()
+        val dao = db.learning()
+        db.withTransaction {
+            val existing = dao.folder(id) ?: return@withTransaction
+            dao.moveChildFolders(fromParentId = id, toParentId = existing.parentId)
+            dao.moveSubjectsFromFolder(fromFolderId = id, toFolderId = existing.parentId)
+            dao.deleteFolder(id)
+        }
+    }
+
     // --- Subjects (Fächer) ---
 
     /** All subjects (active and archived), ordered by name. */
@@ -405,10 +502,11 @@ class Learning(
     fun observeSubject(id: Long): Flow<Subject?> =
         database().learning().observeSubject(id).flowOn(io)
 
-    /** Creates a new **Fach** with [name] and [newPerDay] new Teilfragen per day. */
+    /** Creates a new **Fach** with [name], [newPerDay] new Teilfragen per day, and optional enclosing [folderId]. */
     suspend fun createSubject(
         name: String,
         newPerDay: Int = Subject.DEFAULT_NEW_PER_DAY,
+        folderId: Long? = null,
     ): SubjectSaveResult = withContext(io) {
         val clean = InputText.singleLine(name)
         if (!InputText.isVisible(clean)) return@withContext SubjectSaveResult.Blank
@@ -418,9 +516,70 @@ class Learning(
         if (dao.allSubjects().any { InputText.searchable(it.name) == key }) {
             return@withContext SubjectSaveResult.Duplicate
         }
+        val validFolderId = folderId?.takeIf { dao.folder(it) != null }
         val clamped = newPerDay.coerceIn(Subject.MIN_NEW_PER_DAY, Subject.MAX_NEW_PER_DAY)
-        val id = dao.insertSubject(Subject(name = clean, newPerDay = clamped, createdAt = clock.instant()))
+        val id = dao.insertSubject(
+            Subject(name = clean, newPerDay = clamped, createdAt = clock.instant(), folderId = validFolderId),
+        )
         SubjectSaveResult.Saved(id)
+    }
+
+    /** Moves [subjectId] into [folderId] (null = top-level in Lernen; #216). */
+    suspend fun setSubjectFolder(subjectId: Long, folderId: Long?) = withContext(io + NonCancellable) {
+        val dao = database().learning()
+        val existing = dao.subject(subjectId) ?: return@withContext
+        val target = folderId?.takeIf { dao.folder(it) != null }
+        if (existing.folderId != target) {
+            dao.updateSubject(existing.copy(folderId = target))
+        }
+    }
+
+    /** Pins or unpins [subjectId] at the top of Lernen (#216). */
+    suspend fun setSubjectPinned(subjectId: Long, pinned: Boolean) = withContext(io + NonCancellable) {
+        val dao = database().learning()
+        val existing = dao.subject(subjectId) ?: return@withContext
+        if (existing.pinned != pinned) {
+            dao.updateSubject(existing.copy(pinned = pinned))
+        }
+    }
+
+    /** Observes all inactive (archived) non-generator cards of [subjectId] for search and individual activation (#216). */
+    fun observeInactiveCards(subjectId: Long): Flow<List<InactiveCardItem>> {
+        val dao = database().learning()
+        return combine(dao.observeCards(subjectId), dao.observeTopics(subjectId)) { cards, topics ->
+            val topicNames = topics.associate { it.id to it.name }
+            cards
+                .filter { it.archived && it.kind != LearningCard.KIND_GENERATOR }
+                .map { card ->
+                    val topicName = card.topicId?.let(topicNames::get)
+                    val preview = when (card.kind) {
+                        LearningCard.KIND_SEQUENCE ->
+                            de.emilyshub.learningcore.SequenceCard.parse(card.text)?.let { seq ->
+                                seq.prompt.ifEmpty { seq.steps.joinToString(" → ") }
+                            } ?: card.text
+                        else -> ClozeText.parse(card.text).plainText
+                    }
+                    val combinedSearch = buildString {
+                        append(card.searchText.ifBlank { preview })
+                        if (!topicName.isNullOrBlank()) {
+                            append(' ')
+                            append(topicName)
+                        }
+                        if (card.note.isNotBlank()) {
+                            append(' ')
+                            append(card.note)
+                        }
+                    }
+                    InactiveCardItem(
+                        id = card.id,
+                        preview = preview,
+                        topicName = topicName,
+                        source = card.source,
+                        edition = card.edition,
+                        searchable = InputText.searchable(combinedSearch),
+                    )
+                }
+        }.flowOn(io)
     }
 
     /** Renames an existing **Fach** [id] to [name]. */

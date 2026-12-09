@@ -353,6 +353,7 @@ class Backups(
             "lern_karte_schlagwoerter" to dao::learningCardKeywords,
             "lern_bilder" to dao::learningImages,
             "lern_settings" to dao::learningSettings,
+            "lern_ordner" to dao::learningFolders,
         )
         check(reads.keys == tables) { "Each table is to be read back: ${tables - reads.keys}" }
         try {

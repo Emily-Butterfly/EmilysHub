@@ -13,10 +13,48 @@ import java.time.Instant
 import java.time.LocalDate
 
 /**
- * A **Fach** in **Lernen** (CONTEXT.md; ADR 0005; #197), e.g. Physiologie, Anatomie, Neurologie.
+ * A nestable folder (**Ordner**) for organizing **Fächer** in **Lernen** (#216), e.g. Klinik → Chirurgie.
+ * Deleting a folder lifts its direct child folders and subjects one level up (`ON DELETE SET NULL`).
+ */
+@Entity(
+    tableName = "lern_ordner",
+    foreignKeys = [
+        ForeignKey(
+            entity = SubjectFolder::class,
+            parentColumns = ["id"],
+            childColumns = ["parent_id"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+    indices = [Index("parent_id")],
+)
+data class SubjectFolder(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    @ColumnInfo(name = "parent_id") val parentId: Long? = null,
+    @ColumnInfo(name = "created_at") val createdAt: Instant,
+) {
+    companion object {
+        const val NAME_MAX = 100
+    }
+}
+
+/**
+ * A **Fach** in **Lernen** (CONTEXT.md; ADR 0005; #197, #216), e.g. Physiologie, Anatomie, Neurologie.
  * Archived subjects keep all their data but are excluded from active workloads and practice.
  */
-@Entity(tableName = "lern_faecher")
+@Entity(
+    tableName = "lern_faecher",
+    foreignKeys = [
+        ForeignKey(
+            entity = SubjectFolder::class,
+            parentColumns = ["id"],
+            childColumns = ["folder_id"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+    indices = [Index("folder_id")],
+)
 data class Subject(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
@@ -25,6 +63,10 @@ data class Subject(
     @ColumnInfo(name = "created_at") val createdAt: Instant,
     /** Per-subject daily backlog limit (20–500, step 10; #199); null means no per-subject limit. */
     @ColumnInfo(name = "daily_limit") val dailyLimit: Int? = null,
+    /** Optional enclosing [SubjectFolder] (#216); null means top-level in Lernen. */
+    @ColumnInfo(name = "folder_id") val folderId: Long? = null,
+    /** Pinned subjects are kept at the top of Lernen (#216). */
+    @ColumnInfo(defaultValue = "0") val pinned: Boolean = false,
 ) {
     companion object {
         const val NAME_MAX = 100

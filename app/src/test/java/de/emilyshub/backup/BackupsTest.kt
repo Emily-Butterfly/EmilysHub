@@ -1063,7 +1063,7 @@ class BackupsTest {
             setOf(
                 "lern_faecher", "lern_themen", "lern_karten", "lern_teilfragen", "lern_protokoll",
                 "lern_pruefungen", "lern_schlagwoerter", "lern_thema_schlagwoerter", "lern_karte_schlagwoerter",
-                "lern_bilder", "lern_settings",
+                "lern_bilder", "lern_settings", "lern_ordner",
             ),
             added,
         )
@@ -1085,7 +1085,7 @@ class BackupsTest {
         assertEquals(
             setOf(
                 "lern_pruefungen", "lern_schlagwoerter", "lern_thema_schlagwoerter", "lern_karte_schlagwoerter",
-                "lern_bilder", "lern_settings",
+                "lern_bilder", "lern_settings", "lern_ordner",
             ),
             added,
         )
@@ -1113,8 +1113,8 @@ class BackupsTest {
         assertTrue(cards.isNotEmpty())
         assertTrue(cards.all { it.learnKey == null && !it.archived && it.imageId == null })
         assertEquals(
-            made - setOf("lern_bilder", "lern_karten", "lern_settings", "lern_faecher"),
-            restored - setOf("lern_bilder", "lern_karten", "lern_settings", "lern_faecher"),
+            made - setOf("lern_bilder", "lern_karten", "lern_settings", "lern_ordner", "lern_faecher"),
+            restored - setOf("lern_bilder", "lern_karten", "lern_settings", "lern_ordner", "lern_faecher"),
         )
     }
 
@@ -1131,8 +1131,8 @@ class BackupsTest {
         val reviews = runBlocking { app.testDatabase.backup().learningReviews() }
         assertTrue(reviews.all { it.origin == de.emilyshub.learning.LearningReview.ORIGIN_CARD })
         assertEquals(
-            made - setOf("lern_bilder", "lern_karten", "lern_settings", "lern_faecher"),
-            restored - setOf("lern_bilder", "lern_karten", "lern_settings", "lern_faecher"),
+            made - setOf("lern_bilder", "lern_karten", "lern_settings", "lern_ordner", "lern_faecher"),
+            restored - setOf("lern_bilder", "lern_karten", "lern_settings", "lern_ordner", "lern_faecher"),
         )
     }
 
@@ -1146,12 +1146,15 @@ class BackupsTest {
         restore(old)
 
         val restored = everything()
-        assertEquals(setOf("lern_bilder", "lern_settings"), tablesSince(79))
+        assertEquals(setOf("lern_bilder", "lern_settings", "lern_ordner"), tablesSince(79))
         assertTrue(restored.getValue("lern_bilder").isEmpty())
         val cards = runBlocking { app.testDatabase.learning().cardsOf(1L) }
         assertTrue(cards.isNotEmpty())
         assertTrue(cards.all { it.imageId == null && it.occlusionJson == null })
-        assertEquals(made - setOf("lern_bilder", "lern_karten", "lern_settings", "lern_faecher"), restored - setOf("lern_bilder", "lern_karten", "lern_settings", "lern_faecher"))
+        assertEquals(
+            made - setOf("lern_bilder", "lern_karten", "lern_settings", "lern_ordner", "lern_faecher"),
+            restored - setOf("lern_bilder", "lern_karten", "lern_settings", "lern_ordner", "lern_faecher"),
+        )
     }
 
     @Test
@@ -1164,12 +1167,34 @@ class BackupsTest {
         restore(old)
 
         val restored = everything()
-        assertEquals(setOf("lern_settings"), tablesSince(80))
+        assertEquals(setOf("lern_settings", "lern_ordner"), tablesSince(80))
         assertTrue(restored.getValue("lern_settings").isEmpty())
+        assertTrue(restored.getValue("lern_ordner").isEmpty())
         val subjects = runBlocking { app.testDatabase.learning().allSubjects() }
         assertTrue(subjects.isNotEmpty())
-        assertTrue(subjects.all { it.dailyLimit == null })
-        assertEquals(made - setOf("lern_settings", "lern_faecher"), restored - setOf("lern_settings", "lern_faecher"))
+        assertTrue(subjects.all { it.dailyLimit == null && it.folderId == null && !it.pinned })
+        assertEquals(
+            made - setOf("lern_settings", "lern_ordner", "lern_faecher"),
+            restored - setOf("lern_settings", "lern_ordner", "lern_faecher"),
+        )
+    }
+
+    @Test
+    fun `a backup of version 81 restores cleanly with empty lern_ordner and unpinned root subjects`() {
+        val made = someOfEverything()
+        val file = exported()
+        val old = sealed(asOf(81, contentOf(file)), attachmentsOf(file))
+
+        changeEverything()
+        restore(old)
+
+        val restored = everything()
+        assertEquals(setOf("lern_ordner"), tablesSince(81))
+        assertTrue(restored.getValue("lern_ordner").isEmpty())
+        val subjects = runBlocking { app.testDatabase.learning().allSubjects() }
+        assertTrue(subjects.isNotEmpty())
+        assertTrue(subjects.all { it.folderId == null && !it.pinned })
+        assertEquals(made - setOf("lern_ordner", "lern_faecher"), restored - setOf("lern_ordner", "lern_faecher"))
     }
 
     @Test
@@ -1295,8 +1320,17 @@ class BackupsTest {
                 ),
             )
             val ldao = app.testDatabase.learning()
+            val folderId = ldao.insertFolder(
+                de.emilyshub.learning.SubjectFolder(name = "Vorklinik", createdAt = app.clock.now),
+            )
             val subjectId = ldao.insertSubject(
-                de.emilyshub.learning.Subject(name = "Physiologie", createdAt = app.clock.now, dailyLimit = 80),
+                de.emilyshub.learning.Subject(
+                    name = "Physiologie",
+                    createdAt = app.clock.now,
+                    dailyLimit = 80,
+                    folderId = folderId,
+                    pinned = true,
+                ),
             )
             ldao.setSettings(de.emilyshub.learning.LearningSettings(dailyLimit = 240))
             val examId = ldao.insertExam(
