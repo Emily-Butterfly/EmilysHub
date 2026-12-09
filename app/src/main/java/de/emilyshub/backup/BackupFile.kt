@@ -56,7 +56,8 @@ object BackupFile {
     private const val FORMAT_1 = 1
     private const val FORMAT_2 = 2
     private const val FORMAT_3 = 3
-    private const val FORMAT = 4
+    private const val FORMAT_4 = 4
+    private const val FORMAT = 5
     private val MAGIC = "EMHB".toByteArray()
     private const val NONCE_BYTES = 12
     private const val TAG_BYTES = 16
@@ -65,7 +66,7 @@ object BackupFile {
     private const val WRITE_BUFFER_BYTES = 64 * 1024
     private val random = SecureRandom()
 
-    /** Writes a backup of format 4 to [output]: its [content] first, then each attachment in order, then the end. */
+    /** Writes a backup of format 5 to [output]: its [content] first, then each attachment in order, then the end. */
     class Writer internal constructor(private val output: DataOutputStream, private val key: BackupKey, format: Int = FORMAT) {
         private val header = keyHeader(format, key)
         private var index = 0L
@@ -154,7 +155,7 @@ object BackupFile {
         }
     }
 
-    /** A backup of format 4 to be written to [output] with [key], its [content] first; finish it with [Writer.finish]. */
+    /** A backup of format 5 to be written to [output] with [key], its [content] first; finish it with [Writer.finish]. */
     fun writer(output: OutputStream, key: BackupKey, content: ByteArray): Writer = writer(output, key, content, FORMAT)
 
     private fun writer(output: OutputStream, key: BackupKey, content: ByteArray, format: Int): Writer {
@@ -171,7 +172,7 @@ object BackupFile {
         val format = stream.read()
         if (format > FORMAT) throw BackupException(BackupProblem.NewerVersion)
         return when (format) {
-            FORMAT_2, FORMAT_3, FORMAT -> {
+            FORMAT_2, FORMAT_3, FORMAT_4, FORMAT -> {
                 val rest = ByteArray(KEY_HEADER_BYTES - MAGIC.size - 1)
                 if (readUpTo(stream, rest) < rest.size) damaged()
                 val header = MAGIC + byteArrayOf(format.toByte()) + rest

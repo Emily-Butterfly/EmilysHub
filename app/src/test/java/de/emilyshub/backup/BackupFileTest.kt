@@ -113,7 +113,7 @@ class BackupFileTest {
 
     @Test
     fun `a backup of a newer format is refused as such`() {
-        val file = BackupFile.seal(content, key).also { it[VERSION_AT] = 5 }
+        val file = BackupFile.seal(content, key).also { it[VERSION_AT] = 6 }
 
         assertProblem(BackupProblem.NewerVersion) { BackupFile.open(file, PASSWORD) }
     }

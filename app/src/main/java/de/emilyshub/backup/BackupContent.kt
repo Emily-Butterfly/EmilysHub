@@ -1,5 +1,8 @@
 package de.emilyshub.backup
 
+import android.util.JsonReader
+import android.util.JsonToken
+import android.util.JsonWriter
 import de.emilyshub.data.HubDatabase
 import de.emilyshub.doku.DokuDatabase
 import de.emilyshub.island.IslandFile
@@ -8,9 +11,19 @@ import de.emilyshub.tracking.TrackingDatabase
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.FilterInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.io.OutputStream
+import java.io.OutputStreamWriter
 import java.time.Instant
 import java.time.format.DateTimeParseException
 import java.util.Base64
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 
 /** The [rows] of a table under its [columns], each value a Long, a Double, a String or null, as SQLite keeps them. */
 class TableRows(val columns: List<String>, val rows: List<List<Any?>>)
@@ -21,18 +34,13 @@ data class BackupAttachment(val file: String, val bytes: Long)
 /**
  * All data of the app as a backup holds it (SPEC.md §10): the rows of each of the [tables], from a database of the
  * [schema] version given, as they were when [created]; the [doku] and [tracking] each in its own encryption, if it
- * has a password. As JSON: {"schema": 16, "created": "2026-10-23T05:00:00Z", "tables": {"routines": {"columns":
- * ["id", ...], "rows": [[1, ...], ...]}, ...}, "doku": {"schema": 4, "keys": "<Base64>", "database": 1234,
- * "wal": 56, "files": [["<name>", 789], ...]}}, the Doku's write-ahead log only if it has one, its own files only if it
- * has any, the Doku only if there is one, and "tracking" as "doku"; and, if there are any, the [attachments] that follow
- * the content in the file, in their order: "attachments": [["<file>", 1234], ...].
+ * has a password.
  *
- * The review logs ([REVIEW_LOG_TABLES]) and the islands' database and log are not in the content but follow it as
- * records of their own ([records]), each cut into pieces of at most [PIECE_BYTES], their sizes in the content, then
- * each of the islands' own files, the photos of Tracking's events (#133), in a record of its own: so that they do not
- * share the content's [BackupFile.MAX_BYTES] with all else, and are read one by one. Before format 4 of [BackupFile]
- * the review logs were in the content's tables, and before format 3 the islands' database and log were in the content,
- * in Base64; such backups still open.
+ * The review logs ([REVIEW_LOG_TABLES]), bulk learning card tables ([LEARNING_DATA_TABLES], GZIP-compressed), and the
+ * islands' database and log are not in the main content JSON but follow it as chunked records ([records]), each cut
+ * into pieces of at most [PIECE_BYTES], their sizes recorded in the content: so large decks (e.g. tens of thousands of
+ * medical cards) neither hit [BackupFile.MAX_BYTES] nor blow up heap memory. Older formats (1–4) with those tables
+ * inline still open seamlessly.
  */
 class BackupContent(
     val schema: Int,
@@ -50,52 +58,68 @@ class BackupContent(
     private val reviewLogsBytes: ByteArray? by lazy {
         val logs = tables.filter { (name, table) -> name in REVIEW_LOG_TABLES && table.rows.isNotEmpty() }
         if (logs.isEmpty()) return@lazy null
-        val bytes = tablesJson(logs).toString().toByteArray()
+        val bytes = writeTablesToBytes(logs, compress = false)
         if (bytes.size > MAX_REVIEW_LOGS_BYTES) throw BackupException(BackupProblem.TooLarge)
+        bytes
+    }
+
+    /**
+     * GZIP-compressed bulk learning tables ([LEARNING_DATA_TABLES]) that have at least one row, carried in chunked
+     * [PIECE_BYTES] records right after [reviewLogsBytes] so large imported decks never exceed [BackupFile.MAX_BYTES]
+     * or exhaust Android heap memory during backup export/restore.
+     */
+    private val learningDataBytes: ByteArray? by lazy {
+        val bulk = tables.filter { (name, table) -> name in LEARNING_DATA_TABLES && table.rows.isNotEmpty() }
+        if (bulk.isEmpty()) return@lazy null
+        val bytes = writeTablesToBytes(bulk, compress = true)
+        if (bytes.size > MAX_LEARNING_DATA_BYTES) throw BackupException(BackupProblem.TooLarge)
         bytes
     }
 
     fun toJson(): ByteArray {
         val reviewLogs = reviewLogsBytes
-        val mainTables = if (reviewLogs == null) {
-            tables
-        } else {
-            tables.filter { (name, table) -> name !in REVIEW_LOG_TABLES || table.rows.isEmpty() }
+        val learningData = learningDataBytes
+        val mainTables = tables.filter { (name, table) ->
+            val inReview = reviewLogs != null && name in REVIEW_LOG_TABLES && table.rows.isNotEmpty()
+            val inLearning = learningData != null && name in LEARNING_DATA_TABLES && table.rows.isNotEmpty()
+            !inReview && !inLearning
         }
-        val root = JSONObject().put(SCHEMA, schema).put(CREATED, created.toString()).put(TABLES, tablesJson(mainTables))
-        reviewLogs?.let { root.put(REVIEW_LOGS, it.size) }
-        doku?.let { root.put(DOKU, islandJson(it)) }
-        tracking?.let { root.put(TRACKING, islandJson(it)) }
-        if (attachments.isNotEmpty()) {
-            root.put(ATTACHMENTS, JSONArray(attachments.map { JSONArray(listOf(it.file, it.bytes)) }))
+        val out = ByteArrayOutputStream()
+        JsonWriter(OutputStreamWriter(out, Charsets.UTF_8)).use { writer ->
+            writer.beginObject()
+            writer.name(SCHEMA).value(schema)
+            writer.name(CREATED).value(created.toString())
+            writer.name(TABLES)
+            writeTables(writer, mainTables)
+            reviewLogs?.let { writer.name(REVIEW_LOGS).value(it.size) }
+            learningData?.let { writer.name(LEARNING_DATA).value(it.size) }
+            doku?.let {
+                writer.name(DOKU)
+                writeIsland(writer, it)
+            }
+            tracking?.let {
+                writer.name(TRACKING)
+                writeIsland(writer, it)
+            }
+            if (attachments.isNotEmpty()) {
+                writer.name(ATTACHMENTS).beginArray()
+                attachments.forEach { att ->
+                    writer.beginArray().value(att.file).value(att.bytes).endArray()
+                }
+                writer.endArray()
+            }
+            writer.endObject()
         }
-        return root.toString().toByteArray()
+        return out.toByteArray()
     }
-
-    private fun tablesJson(source: Map<String, TableRows>): JSONObject {
-        val json = JSONObject()
-        source.forEach { (name, table) ->
-            val rows = JSONArray()
-            table.rows.forEach { row -> rows.put(JSONArray(row.map { it ?: JSONObject.NULL })) }
-            json.put(name, JSONObject().put(COLUMNS, JSONArray(table.columns)).put(ROWS, rows))
-        }
-        return json
-    }
-
-    private fun islandJson(island: IslandSnapshot): JSONObject = JSONObject()
-        .put(SCHEMA, island.schema)
-        .put(KEYS, Base64.getEncoder().encodeToString(island.sealedKeys))
-        .put(DATABASE, island.database.size)
-        .apply { island.wal?.let { put(WAL, it.size) } }
-        .apply { if (island.files.isNotEmpty()) put(FILES, JSONArray(island.files.map { JSONArray(listOf(it.name, it.bytes)) })) }
 
     /**
-     * The records that follow the content, before the [attachments]: the review logs (if any), then the Doku's
-     * database and log, each in pieces of at most [PIECE_BYTES], and its own files, one each; then Tracking's. Made
-     * one by one as they are written.
+     * The records that follow the content, before the [attachments]: review logs (if any), then GZIP-compressed
+     * learning card data (if any), then Doku's database/log/files, then Tracking's.
      */
     fun records(): Sequence<ByteArray> =
         (reviewLogsBytes?.let(::pieces) ?: emptySequence()) +
+            (learningDataBytes?.let(::pieces) ?: emptySequence()) +
             listOfNotNull(doku, tracking).asSequence().flatMap { island ->
                 listOfNotNull(island.database, island.wal).asSequence().flatMap(::pieces) + island.files.asSequence().map { it.read() }
             }
@@ -110,6 +134,7 @@ class BackupContent(
         private const val COLUMNS = "columns"
         private const val ROWS = "rows"
         private const val REVIEW_LOGS = "review_logs"
+        private const val LEARNING_DATA = "learning_data"
         private const val DOKU = "doku"
         private const val TRACKING = "tracking"
         private const val KEYS = "keys"
@@ -118,22 +143,83 @@ class BackupContent(
         private const val ATTACHMENTS = "attachments"
         private const val FILES = "files"
 
-        /** The largest piece of a review-log payload or an island's database or log, one record each. */
+        /** The largest piece of a review-log, learning-data, or island payload, one record each. */
         const val PIECE_BYTES = 4 * 1024 * 1024
 
         /** The largest review-log payload a backup carries across its [REVIEW_LOGS] records (ADR 0006). */
         const val MAX_REVIEW_LOGS_BYTES = 64 * 1024 * 1024
 
+        /** The largest compressed learning-data payload a backup carries across its [LEARNING_DATA] records. */
+        const val MAX_LEARNING_DATA_BYTES = 64 * 1024 * 1024
+
+        /** Hard cap on uncompressed bytes read from a GZIP [LEARNING_DATA] stream (Zip-Bomb guard, SPEC §9). */
+        const val MAX_LEARNING_DATA_UNCOMPRESSED_BYTES = 256L * 1024L * 1024L
+
         /** Append-only review-log tables carried in the [REVIEW_LOGS] record when non-empty (ADR 0006). */
         internal val REVIEW_LOG_TABLES = setOf("card_reviews", "lern_protokoll")
 
+        /** Bulk learning card tables carried GZIP-compressed in [LEARNING_DATA] records when non-empty. */
+        internal val LEARNING_DATA_TABLES = setOf("lern_karten", "lern_teilfragen", "lern_karte_schlagwoerter")
+
+        private fun writeTablesToBytes(source: Map<String, TableRows>, compress: Boolean): ByteArray {
+            val out = ByteArrayOutputStream()
+            val target: OutputStream = if (compress) GZIPOutputStream(out) else out
+            JsonWriter(OutputStreamWriter(target, Charsets.UTF_8)).use { writer ->
+                writeTables(writer, source)
+            }
+            return out.toByteArray()
+        }
+
+        private fun writeTables(writer: JsonWriter, source: Map<String, TableRows>) {
+            writer.beginObject()
+            source.forEach { (name, table) ->
+                writer.name(name).beginObject()
+                writer.name(COLUMNS).beginArray()
+                table.columns.forEach(writer::value)
+                writer.endArray()
+                writer.name(ROWS).beginArray()
+                table.rows.forEach { row ->
+                    writer.beginArray()
+                    row.forEach { cell ->
+                        when (cell) {
+                            null -> writer.nullValue()
+                            is Long -> writer.value(cell)
+                            is Int -> writer.value(cell.toLong())
+                            is Double -> writer.value(cell)
+                            is String -> writer.value(cell)
+                            is Boolean -> writer.value(cell)
+                            else -> writer.value(cell.toString())
+                        }
+                    }
+                    writer.endArray()
+                }
+                writer.endArray()
+                writer.endObject()
+            }
+            writer.endObject()
+        }
+
+        private fun writeIsland(writer: JsonWriter, island: IslandSnapshot) {
+            writer.beginObject()
+            writer.name(SCHEMA).value(island.schema)
+            writer.name(KEYS).value(Base64.getEncoder().encodeToString(island.sealedKeys))
+            writer.name(DATABASE).value(island.database.size)
+            island.wal?.let { writer.name(WAL).value(it.size) }
+            if (island.files.isNotEmpty()) {
+                writer.name(FILES).beginArray()
+                island.files.forEach { file ->
+                    writer.beginArray().value(file.name).value(file.bytes).endArray()
+                }
+                writer.endArray()
+            }
+            writer.endObject()
+        }
+
         /**
          * Read strictly: a key missing or unknown, or a value of another type, counts as damage, as does nesting deeper
-         * than a backup has, which the parser would follow until its stack ran out. One of a newer version of the app
-         * is told as such ([BackupProblem.NewerVersion]) before anything else is read; then the review logs and the
-         * islands' databases and logs are read from the [records] that follow the content, and their own files, each
-         * laid aside with [layAside], given the island ("doku" or "tracking"), the file's name and its bytes: none if
-         * it is no name of such a file.
+         * than a backup has. One of a newer version of the app is told as such ([BackupProblem.NewerVersion]) before
+         * anything else is read; then review logs, learning data, and islands' databases/logs/files are read from
+         * [records] in order.
          */
         fun fromJson(
             json: ByteArray,
@@ -142,8 +228,8 @@ class BackupContent(
         ): BackupContent = try {
             if (depthOf(json) > MAX_DEPTH) damaged()
             val root = JSONObject(String(json, Charsets.UTF_8))
-            // Older backups, and those made without review logs, a Doku, Tracking or attachments, have none.
-            if (root.keySet() - REVIEW_LOGS - DOKU - TRACKING - ATTACHMENTS != setOf(SCHEMA, CREATED, TABLES)) damaged()
+            // Older backups, and those made without review logs, learning data, Doku, Tracking or attachments, have none.
+            if (root.keySet() - REVIEW_LOGS - LEARNING_DATA - DOKU - TRACKING - ATTACHMENTS != setOf(SCHEMA, CREATED, TABLES)) damaged()
             val schema = root.get(SCHEMA) as? Int ?: damaged()
             val doku = if (root.has(DOKU)) root.getJSONObject(DOKU) else null
             val tracking = if (root.has(TRACKING)) root.getJSONObject(TRACKING) else null
@@ -154,10 +240,15 @@ class BackupContent(
             val tables = root.getJSONObject(TABLES)
             val mainTables = tables.keySet().associateWith { tableRows(tables.getJSONObject(it)) }
             val reviewLogs = if (root.has(REVIEW_LOGS)) reviewLogs(root.get(REVIEW_LOGS), mainTables.keys, records) else emptyMap()
+            val learningData = if (root.has(LEARNING_DATA)) {
+                learningData(root.get(LEARNING_DATA), mainTables.keys + reviewLogs.keys, records)
+            } else {
+                emptyMap()
+            }
             BackupContent(
                 schema = schema,
                 created = Instant.parse(root.get(CREATED) as? String ?: damaged()),
-                tables = mainTables + reviewLogs,
+                tables = mainTables + reviewLogs + learningData,
                 doku = doku?.let { island(it, records) { name, bytes -> layAside(DOKU, name, bytes) } },
                 tracking = tracking?.let { island(it, records) { name, bytes -> layAside(TRACKING, name, bytes) } },
                 attachments = if (root.has(ATTACHMENTS)) attachments(root.getJSONArray(ATTACHMENTS)) else emptyList(),
@@ -168,6 +259,8 @@ class BackupContent(
             throw BackupException(BackupProblem.Damaged, e)
         } catch (e: IllegalArgumentException) {
             // Base64 that is none.
+            throw BackupException(BackupProblem.Damaged, e)
+        } catch (e: IOException) {
             throw BackupException(BackupProblem.Damaged, e)
         }
 
@@ -184,10 +277,119 @@ class BackupContent(
             if (size <= 0L) damaged()
             val bytes = carried(size, MAX_REVIEW_LOGS_BYTES, records)
             if (depthOf(bytes) > MAX_DEPTH - 1) damaged()
-            val json = JSONObject(String(bytes, Charsets.UTF_8))
-            val names = json.keySet()
-            if (names.isEmpty() || names.any { it !in REVIEW_LOG_TABLES || it in existing }) damaged()
-            return names.associateWith { tableRows(json.getJSONObject(it)) }
+            return readTablesStreaming(ByteArrayInputStream(bytes), REVIEW_LOG_TABLES, existing)
+        }
+
+        /**
+         * The GZIP-compressed bulk learning tables carried in their own record(s), strictly checked against
+         * [LEARNING_DATA_TABLES], existing table names, and [MAX_LEARNING_DATA_UNCOMPRESSED_BYTES] (Zip-Bomb guard).
+         */
+        private fun learningData(value: Any, existing: Set<String>, records: () -> ByteArray?): Map<String, TableRows> {
+            val size = when (value) {
+                is Int -> value.toLong()
+                is Long -> value
+                else -> damaged()
+            }
+            if (size <= 0L) damaged()
+            val compressed = carried(size, MAX_LEARNING_DATA_BYTES, records)
+            return GZIPInputStream(ByteArrayInputStream(compressed)).use { gzip ->
+                readTablesStreaming(
+                    LimitedInputStream(gzip, MAX_LEARNING_DATA_UNCOMPRESSED_BYTES),
+                    LEARNING_DATA_TABLES,
+                    existing,
+                )
+            }
+        }
+
+        /** Stream-parses a `{ tableName: { "columns": [...], "rows": [[...]] } }` JSON object without building a DOM tree. */
+        private fun readTablesStreaming(
+            input: InputStream,
+            allowedTables: Set<String>,
+            existing: Set<String>,
+        ): Map<String, TableRows> {
+            val result = linkedMapOf<String, TableRows>()
+            JsonReader(InputStreamReader(input, Charsets.UTF_8)).use { reader ->
+                reader.beginObject()
+                while (reader.hasNext()) {
+                    val name = reader.nextName()
+                    if (name !in allowedTables || name in existing || name in result) damaged()
+                    result[name] = readTableRowsStreaming(reader)
+                }
+                reader.endObject()
+                if (reader.peek() != JsonToken.END_DOCUMENT) damaged()
+            }
+            if (result.isEmpty()) damaged()
+            return result
+        }
+
+        private fun readTableRowsStreaming(reader: JsonReader): TableRows {
+            var columns: List<String>? = null
+            var rows: List<List<Any?>>? = null
+            reader.beginObject()
+            while (reader.hasNext()) {
+                when (reader.nextName()) {
+                    COLUMNS -> {
+                        if (columns != null) damaged()
+                        val cols = mutableListOf<String>()
+                        reader.beginArray()
+                        while (reader.hasNext()) {
+                            if (reader.peek() != JsonToken.STRING) damaged()
+                            cols += reader.nextString()
+                        }
+                        reader.endArray()
+                        columns = cols
+                    }
+                    ROWS -> {
+                        if (rows != null) damaged()
+                        val rowList = mutableListOf<List<Any?>>()
+                        reader.beginArray()
+                        while (reader.hasNext()) {
+                            val row = mutableListOf<Any?>()
+                            reader.beginArray()
+                            while (reader.hasNext()) {
+                                row += when (reader.peek()) {
+                                    JsonToken.NULL -> {
+                                        reader.nextNull()
+                                        null
+                                    }
+                                    JsonToken.STRING -> reader.nextString()
+                                    JsonToken.NUMBER -> {
+                                        val raw = reader.nextString()
+                                        raw.toLongOrNull() ?: raw.toDoubleOrNull() ?: damaged()
+                                    }
+                                    else -> damaged()
+                                }
+                            }
+                            reader.endArray()
+                            rowList += row
+                        }
+                        reader.endArray()
+                        rows = rowList
+                    }
+                    else -> damaged()
+                }
+            }
+            reader.endObject()
+            return TableRows(columns ?: damaged(), rows ?: damaged())
+        }
+
+        private class LimitedInputStream(input: InputStream, private val maxBytes: Long) : FilterInputStream(input) {
+            private var seen = 0L
+
+            override fun read(): Int {
+                val b = super.read()
+                if (b != -1 && ++seen > maxBytes) throw BackupException(BackupProblem.TooLarge)
+                return b
+            }
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                val n = super.read(b, off, len)
+                if (n > 0) {
+                    seen += n
+                    if (seen > maxBytes) throw BackupException(BackupProblem.TooLarge)
+                }
+                return n
+            }
         }
 
         /**

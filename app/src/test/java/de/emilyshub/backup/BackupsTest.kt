@@ -1033,6 +1033,10 @@ class BackupsTest {
         val rawContent = JSONObject(String(opened.plaintext, Charsets.UTF_8))
         assertTrue(rawContent.has("review_logs"))
         assertFalse(rawContent.getJSONObject("tables").has("lern_protokoll"))
+        assertTrue(rawContent.has("learning_data"))
+        assertFalse(rawContent.getJSONObject("tables").has("lern_karten"))
+        assertFalse(rawContent.getJSONObject("tables").has("lern_teilfragen"))
+        assertFalse(rawContent.getJSONObject("tables").has("lern_karte_schlagwoerter"))
 
         changeEverything()
         restore(file)
@@ -1462,17 +1466,32 @@ class BackupsTest {
 
     private fun restore(file: ByteArray, password: String = PASSWORD) = runBlocking { backups.restore(open(file, password)) }
 
-    /** The backup's JSON with any out-of-band review_logs folded back into "tables", as format-3 backups kept them. */
+    /** The backup's JSON with any out-of-band review_logs and learning_data folded back into "tables". */
     private fun contentOf(file: ByteArray): JSONObject {
         val opened = BackupFile.open(file, PASSWORD)
         val content = JSONObject(String(opened.plaintext, Charsets.UTF_8))
+        var offset = 0
         if (content.has("review_logs")) {
             val size = content.remove("review_logs").let { (it as Number).toInt() }
             val pieces = (size + BackupContent.PIECE_BYTES - 1) / BackupContent.PIECE_BYTES
-            val combined = ByteArrayOutputStream().apply { opened.attachments.take(pieces).forEach(::write) }.toByteArray()
+            val combined = ByteArrayOutputStream().apply {
+                opened.attachments.subList(offset, offset + pieces).forEach(::write)
+            }.toByteArray()
+            offset += pieces
             val logs = JSONObject(String(combined, Charsets.UTF_8))
             val tables = content.getJSONObject("tables")
             logs.keys().forEachRemaining { name -> tables.put(name, logs.getJSONObject(name)) }
+        }
+        if (content.has("learning_data")) {
+            val size = content.remove("learning_data").let { (it as Number).toInt() }
+            val pieces = (size + BackupContent.PIECE_BYTES - 1) / BackupContent.PIECE_BYTES
+            val compressed = ByteArrayOutputStream().apply {
+                opened.attachments.subList(offset, offset + pieces).forEach(::write)
+            }.toByteArray()
+            val plain = java.util.zip.GZIPInputStream(ByteArrayInputStream(compressed)).use { it.readBytes() }
+            val bulk = JSONObject(String(plain, Charsets.UTF_8))
+            val tables = content.getJSONObject("tables")
+            bulk.keys().forEachRemaining { name -> tables.put(name, bulk.getJSONObject(name)) }
         }
         return content
     }
@@ -1487,15 +1506,18 @@ class BackupsTest {
         return BackupFile.seal(content.toString().toByteArray(), key(), carried)
     }
 
-    /** The attachments [file] carries after its content (excluding any review_logs pieces folded into [contentOf]). */
+    /** The attachments [file] carries after its content (excluding any review_logs and learning_data pieces folded into [contentOf]). */
     private fun attachmentsOf(file: ByteArray): List<ByteArray> {
         val opened = BackupFile.open(file, PASSWORD)
         val content = JSONObject(String(opened.plaintext, Charsets.UTF_8))
-        val skip = if (content.has("review_logs")) {
+        var skip = 0
+        if (content.has("review_logs")) {
             val size = (content.get("review_logs") as Number).toInt()
-            (size + BackupContent.PIECE_BYTES - 1) / BackupContent.PIECE_BYTES
-        } else {
-            0
+            skip += (size + BackupContent.PIECE_BYTES - 1) / BackupContent.PIECE_BYTES
+        }
+        if (content.has("learning_data")) {
+            val size = (content.get("learning_data") as Number).toInt()
+            skip += (size + BackupContent.PIECE_BYTES - 1) / BackupContent.PIECE_BYTES
         }
         return opened.attachments.drop(skip)
     }
